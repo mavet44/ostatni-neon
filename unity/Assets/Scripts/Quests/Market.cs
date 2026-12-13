@@ -108,6 +108,10 @@ namespace LastNeon.Quests
             if (good == null) return 0;
             float evalFactor = trader != null ? trader.PriceMultiplier() : 1f;
             float price = good.basePrice * RegionModifier() * evalFactor;
+            // Emergencja: lancuchy interakcji systemow (susza/konflikty/rozkwit) zmieniaja ceny regionu.
+            var emergent = LastNeon.NEON.EmergentSystem.Instance;
+            if (emergent != null && System.Enum.TryParse<LastNeon.Core.RegionId>(region, out var regionId))
+                price *= emergent.PriceMultiplier(regionId);
             // Scarcity: low stock raises the price.
             if (good.stock <= 2) price *= 1.3f;
             return Mathf.Max(1, Mathf.RoundToInt(price));

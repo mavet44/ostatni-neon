@@ -564,3 +564,7 @@ NEON nie jest częścią kodu gry. Architektura docelowa:
   Nanite dla ruin, HLOD, limity cieni i cząsteczek Niagara per poziom jakości.
 - Poziomy jakości grafiki (Niska/Średnia/Wysoka/Ultra) w ustawieniach gry
   mapowane na Scalability Groups UE5.
+
+## Warstwa emergentna NEON-a (2026-12-13)
+
+Decyzja Marcusa: świat ma być emergentny — zachowania wyłaniają się z interakcji systemów, nie ze skryptów. `Source/LastNeon/Emergent/` (`UEmergentSubsystem` + `EmergentTypes.h`): 10 reguł mnożących sygnały pogody × gatunków × karmy × sejsmiki × gospodarki × plotki; łańcuchy rodzą się powyżej progu 0,35, wzmacniają i wygasają ze stanem świata. Integracja: NeonWorldSubsystem (regiony/gatunki/głos NEON-a), WeatherSubsystem, SeismicSubsystem (reakcja na wstrząs), KarmaComponent, ReputationSubsystem. Konsumenci: agresja wilków (NeonWolfAIController), ceny rynku (MarketComponent), tempo plotek (ReputationSubsystem). Online rdzeń NEON-a jest źródłem prawdy (GET /emergent, POST /emergent/evaluate; księga decyzji + SCI po stronie rdzenia), offline lokalna symulacja tych samych reguł. Szczegóły: `docs/EMERGENT.md`.

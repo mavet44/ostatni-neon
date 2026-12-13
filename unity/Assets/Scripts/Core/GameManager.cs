@@ -85,6 +85,8 @@ namespace LastNeon.Core
         {
             if (LastNeon.NEON.KarmaSystem.Instance == null)
                 new GameObject("KarmaSystem").AddComponent<LastNeon.NEON.KarmaSystem>();
+            if (LastNeon.NEON.EmergentSystem.Instance == null)
+                new GameObject("EmergentSystem").AddComponent<LastNeon.NEON.EmergentSystem>();
             if (LastNeon.NPC.NpcDeathConsequences.Instance == null)
                 new GameObject("NpcDeathConsequences").AddComponent<LastNeon.NPC.NpcDeathConsequences>();
             if (LastNeon.Quests.ContractSystem.Instance == null)
@@ -288,6 +290,7 @@ namespace LastNeon.Core
             // Systemy swiata: karma, kontrakty, smierci NPC.
             EnsureWorldSystems();
             if (LastNeon.NEON.KarmaSystem.Instance != null) LastNeon.NEON.KarmaSystem.Instance.LoadFromSave(save);
+            if (LastNeon.NEON.EmergentSystem.Instance != null) LastNeon.NEON.EmergentSystem.Instance.LoadFromSave(save);
             if (LastNeon.Quests.ContractSystem.Instance != null) LastNeon.Quests.ContractSystem.Instance.LoadFromSave(save);
             if (LastNeon.NPC.NpcDeathConsequences.Instance != null) LastNeon.NPC.NpcDeathConsequences.Instance.LoadFromSave(save);
         }
@@ -337,6 +340,7 @@ namespace LastNeon.Core
             BoatTravel boat = PlayerObject.GetComponent<BoatTravel>();
             if (boat != null) boat.SaveTo(CurrentSave);
             if (LastNeon.NEON.KarmaSystem.Instance != null) LastNeon.NEON.KarmaSystem.Instance.SaveTo(CurrentSave);
+            if (LastNeon.NEON.EmergentSystem.Instance != null) LastNeon.NEON.EmergentSystem.Instance.SaveTo(CurrentSave);
             if (LastNeon.Quests.ContractSystem.Instance != null) LastNeon.Quests.ContractSystem.Instance.SaveTo(CurrentSave);
             if (LastNeon.NPC.NpcDeathConsequences.Instance != null) LastNeon.NPC.NpcDeathConsequences.Instance.SaveTo(CurrentSave);
 

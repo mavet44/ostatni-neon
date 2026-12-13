@@ -290,6 +290,44 @@ namespace LastNeon.NEON
     }
 
     [Serializable]
+    public class EmergentScopeDto
+    {
+        public string region = "";
+        public bool global;
+    }
+
+    [Serializable]
+    public class EmergentChainDto
+    {
+        public string id = "";
+        public string rule_id = "";
+        public string name_pl = "";
+        public EmergentScopeDto scope = new EmergentScopeDto();
+        public float intensity;
+        public string narrative = "";
+        public string decision_id = "";
+        public string sci_claim_id = "";
+    }
+
+    [Serializable]
+    public class EmergentResponse
+    {
+        public bool ok;
+        public string model = "";
+        public int generation;
+        public EmergentChainDto[] active_chains = Array.Empty<EmergentChainDto>();
+        public EmergentChainDto[] new_chains = Array.Empty<EmergentChainDto>();
+        public string[] decisions_registered = Array.Empty<string>();
+    }
+
+    [Serializable]
+    public class EmergentEvaluateRequest
+    {
+        public bool apply_effects = true;
+        public bool register = true;
+    }
+
+    [Serializable]
     public class AdminMessageRequest
     {
         public string from = "Marcus";
@@ -315,6 +353,7 @@ namespace LastNeon.NEON
         public bool IsOnline { get; private set; }
         public WorldStateResponse LastWorldState { get; private set; }
         public ReputationResponse LastReputation { get; private set; }
+        public EmergentResponse LastEmergent { get; private set; }
 
         public event Action<DeedResponse> OnDeedJudged;
         public event Action<WorldStateResponse> OnWorldState;
@@ -323,6 +362,7 @@ namespace LastNeon.NEON
         public event Action<QBrainForecastResponse> OnForecast;
         public event Action<QpyProgramResponse> OnQpyProgram;
         public event Action<ReputationResponse> OnReputation;
+        public event Action<EmergentResponse> OnEmergent;
         public event Action<string> OnOfflineFallback;   // endpoint that fell back
         public event Action<bool> OnConnectionChanged;
 
@@ -561,6 +601,23 @@ namespace LastNeon.NEON
                     directSight = directSight
                 }, cb,
                 () => new WitnessResponse { ok = false, rumourStarted = "Plotka lokalna (offline)." }));
+        }
+
+        /// <summary>Emergencja: pobiera aktywne lancuchy interakcji systemow z rdzenia.</summary>
+        public void FetchEmergent(Action<EmergentResponse> cb = null)
+        {
+            StartCoroutine(GetJson<EmergentResponse>("/emergent",
+                r => { LastEmergent = r; OnEmergent?.Invoke(r); cb?.Invoke(r); },
+                () => new EmergentResponse { ok = false, model = "Emergencja NEON-a (offline)" }));
+        }
+
+        /// <summary>Emergencja: prosi rdzen o ewaluacje lancuchow (ksiega decyzji + SCI po stronie rdzenia).</summary>
+        public void ReportEmergentEvaluation(Action<EmergentResponse> cb = null)
+        {
+            StartCoroutine(PostJson<EmergentEvaluateRequest, EmergentResponse>("/emergent/evaluate",
+                new EmergentEvaluateRequest(),
+                r => { LastEmergent = r; OnEmergent?.Invoke(r); cb?.Invoke(r); },
+                () => new EmergentResponse { ok = false, model = "Emergencja NEON-a (offline)" }));
         }
 
         public void FetchAdminMessages(Action<AdminMessagesResponse> cb)

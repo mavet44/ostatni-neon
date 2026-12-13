@@ -44,6 +44,11 @@ niego czyny graczy i pobiera stan świata, a rdzeń:
   - prowadzi kontrakty karier (contracts.py): łowcy nagród (tablice
     w miastach/portach) i gildia zabójców (tajne zlecenia, trucizny);
     weryfikacja karmiczna prawdą o zabójstwach,
+  - prowadzi warstwę emergentną (emergent.py): zachowania świata
+    wyłaniają się z interakcji systemów (pogoda × gatunki × karma ×
+    sejsmika × gospodarka × plotka), a nie wyłącznie ze skryptów;
+    łańcuchy emergentne trafiają do księgi decyzji i weryfikacji SCI,
+    Q-BRAIN prognozuje ich trajektorie (/emergent),
   - prowadzi Algorithmic Responsibility: system odpowiedzialności
     algorytmicznej — księgę decyzji z przesłankami (SCI, projekcje
     Q-BRAIN), oczekiwanymi i rzeczywistymi skutkami, błędami i korektami;
@@ -72,6 +77,7 @@ from urllib.parse import parse_qs, urlparse
 
 import archipelago
 import contracts
+import emergent
 import karma
 import qbrain4d
 import reputation
@@ -569,9 +575,12 @@ class NeonCore:
         sci_changed = sci.ensure_sci_state(self.state, contract=qbrain_contract())
         archipelago_changed = archipelago.ensure_archipelago_state(self.state)
         karma_changed = karma.ensure_karma_state(self.state)
+        emergent_before = len(self.state.get('emergent', {}).get('active_chains', [])) if isinstance(self.state.get('emergent'), dict) else -1
+        emergent.ensure_emergent_state(self.state)
+        emergent_changed = emergent_before == -1
         contracts_changed = contracts.ensure_contracts_state(self.state)
         contracts_changed = contracts.refresh_contracts(self.state) or contracts_changed
-        if qbrain_changed or qpy_changed or reputation_changed or responsibility_changed or sci_changed or archipelago_changed or karma_changed or contracts_changed or timeline_after != timeline_before:
+        if qbrain_changed or qpy_changed or reputation_changed or responsibility_changed or sci_changed or archipelago_changed or karma_changed or contracts_changed or emergent_changed or timeline_after != timeline_before:
             self.save()
 
     # -- wczytywanie / tworzenie stanu ------------------------------------
@@ -620,6 +629,7 @@ class NeonCore:
         # Migracja archipelagu: wyspy, porty, trasy morskie, mosty; karma i kontrakty karier.
         archipelago.ensure_archipelago_state(state)
         karma.ensure_karma_state(state)
+        emergent.ensure_emergent_state(state)
         contracts.ensure_contracts_state(state)
         contracts.refresh_contracts(state)
         # Migracja starszych stanów: uzupełnij aktywność sejsmiczną regionów.
@@ -896,7 +906,10 @@ class NeonCore:
         with self.lock:
             user_message = self._append_admin_message(self.state, sender, text)
             lowered = text.lower()
-            if "karma" in lowered or "karm" in lowered:
+            if "emerg" in lowered or "łańcuch" in lowered or "lancuch" in lowered or "wyłania" in lowered or "wylania" in lowered:
+                reply = self._append_admin_message(
+                    self.state, "NEON", emergent.admin_text(self.state))
+            elif "karma" in lowered or "karm" in lowered:
                 focus_player = next(
                     (name for name in self.state.get("players", {}) if name.lower() in lowered),
                     None)
@@ -1436,6 +1449,7 @@ class NeonCore:
                 "migrations": [dict(m) for m in state.get("migrations", [])],
                 "karma": karma.karma_summary(state),
                 "contracts": contracts.contracts_summary(state),
+                "emergent": emergent.emergent_summary(state),
                 "qbrain": {
                     "model": qbrain4d.MODEL_NAME,
                     "version": qbrain4d.MODEL_VERSION,
@@ -1499,7 +1513,9 @@ class NeonCore:
                     "metaseed": {"model": "METASeed", "version": metaseed.METASEED_VERSION},
                     "archipelago": {"model": "Archipelag Meta Universum", "version": archipelago.ARCHIPELAGO_VERSION, "islands": len(archipelago.ISLANDS)},
                     "karma": {"model": "Karma NEON-a", "version": karma.KARMA_VERSION},
-                    "contracts": {"model": "Kontrakty NEON-a", "version": contracts.CONTRACTS_VERSION}}
+                    "contracts": {"model": "Kontrakty NEON-a", "version": contracts.CONTRACTS_VERSION},
+                    "emergent": {"model": "Emergencja NEON-a", "version": emergent.EMERGENT_VERSION,
+                                 "active_chains": len(emergent.ensure_emergent_state(self.state)["active_chains"])}}
 
     # -- Q-BRAIN 4D: oś czasu, projekcje, prognozy, symulacje czynów ---------
 
@@ -1871,6 +1887,32 @@ class NeonCore:
             return result
 
     # -- ewolucja z samokrytycyzmem -------------------------------------------
+
+    # -- Emergencja: zachowania świata z interakcji systemów ------------------
+
+    def emergent_view(self):
+        with self.lock:
+            result = emergent.emergent_view(self.state)
+            self.save()
+            return result
+
+    def emergent_evaluate(self, payload=None):
+        with self.lock:
+            payload = dict(payload or {})
+            result = emergent.evaluate_emergent(
+                self.state,
+                apply_effects=payload.get("apply_effects", True) is not False,
+                register=payload.get("register", True) is not False,
+                contract=qbrain_contract(),
+            )
+            self.save()
+            return result
+
+    def emergent_forecast(self, horizon_generations=5):
+        with self.lock:
+            result = emergent.forecast_emergent(self.state, horizon_generations=horizon_generations)
+            self.save()
+            return result
 
     def evolve(self):
         with self.lock:
@@ -2316,6 +2358,13 @@ class NeonCore:
             )
             responsibility_decisions.append(quake_decision["id"])
 
+        # Emergencja: po zastosowaniu wariantu ewolucji interakcje systemów
+        # (pogoda × gatunki × karma × sejsmika × gospodarka × plotka) mogą
+        # wyłonić łańcuchy emergentne; NEON rejestruje je w księdze decyzji
+        # i weryfikuje twierdzenia o nich przez SCI.
+        emergent_report = emergent.evaluate_emergent(state, contract=qbrain_contract())
+        responsibility_decisions.extend(emergent_report["decisions_registered"])
+
         event = state["event"]
         neon_message = (
             f"Pokolenie {generation}. Wydarzenie: {event['title']} ({event['region']}). "
@@ -2333,6 +2382,8 @@ class NeonCore:
                if new_species else "")
             + f"Korekta algorytmu: {adjustment['adjustment']}. "
             + (f"Powroty karmy: {', '.join(r['player'] + ' (' + r['effect'] + ')' for r in karma_returns)}. " if karma_returns else "")
+            + (f"Emergencja: {', '.join(c['name_pl'] + ' (' + c['id'] + ', ' + format(c['intensity'], '.2f') + ')' for c in emergent_report['new_chains'])}. " if emergent_report["new_chains"] else "")
+            + (f"Aktywne łańcuchy emergentne: {len(emergent_report['active_chains'])}. " if emergent_report["active_chains"] else "")
             + (f"Migracje archipelagu: {', '.join(m['species'] + ' ' + str(m['from_island']) + '->' + str(m['to_island']) + ' (' + m['mode'] + ')' for m in state.get('migrations', []))}. " if state.get('migrations') else "")
             + sci_decision["self_criticism_sentence"]
         )
@@ -2373,6 +2424,14 @@ class NeonCore:
             "species_changes": species_changes,
             "migrations": [dict(m) for m in state.get("migrations", [])],
             "karma_returns": karma_returns,
+            "emergent": {
+                "new_chains": emergent_report["new_chains"],
+                "active_chains": emergent_report["active_chains"],
+                "expired_chains": emergent_report["expired_chains"],
+                "decisions_registered": emergent_report["decisions_registered"],
+                "sci_claims": emergent_report["sci_claims"],
+                "economy": emergent_report["economy"],
+            },
             "karma": karma.karma_summary(state),
             "contracts": contracts.contracts_summary(state),
             "new_species": new_species,
@@ -2483,6 +2542,11 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
             self._handle_karma(core, query)
         elif path == "/contracts":
             self._handle_contracts(core, query)
+        elif path == "/emergent":
+            self._send_json(200, core.emergent_view())
+        elif path == "/emergent/forecast":
+            horizon = _query_int(query, "horizon", 5)
+            self._send_json(200, core.emergent_forecast(horizon_generations=horizon))
         elif path == "/archipelago":
             self._send_json(200, core.archipelago_view())
         elif path == "/qpy/program":
@@ -2618,13 +2682,15 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
             self._handle_responsibility_decision(core)
         elif path == "/responsibility/evaluate":
             self._handle_responsibility_evaluate(core)
+        elif path == "/emergent/evaluate":
+            self._handle_emergent_evaluate(core)
         elif path == "/contracts/accept":
             self._handle_contracts_accept(core)
         elif path == "/contracts/complete":
             self._handle_contracts_complete(core)
         elif path == "/admin/messages":
             self._handle_admin_message(core)
-        elif path in ("/health", "/world-state", "/reputation", "/karma", "/contracts", "/archipelago", "/qbrain/timeline", "/qbrain/forecast", "/qpy/program", "/qpy/conflicts", "/sci/claims", "/sci/errors", "/sci/status", "/metaseed/state", "/metaseed/memory", "/metaseed/plan", "/responsibility/decisions", "/responsibility/decision", "/responsibility/errors", "/responsibility/audit"):
+        elif path in ("/health", "/world-state", "/reputation", "/karma", "/contracts", "/archipelago", "/emergent", "/emergent/forecast", "/qbrain/timeline", "/qbrain/forecast", "/qpy/program", "/qpy/conflicts", "/sci/claims", "/sci/errors", "/sci/status", "/metaseed/state", "/metaseed/memory", "/metaseed/plan", "/responsibility/decisions", "/responsibility/decision", "/responsibility/errors", "/responsibility/audit"):
             self._send_error_json(405, f"Metoda POST niedozwolona dla {path}; użyj GET.")
         else:
             self._send_error_json(404, f"Nieznana ścieżka: {path}")
@@ -2643,6 +2709,13 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
         player_values = query.get("player") or []
         player = player_values[0].strip() if player_values else None
         self._send_json(200, core.contracts_view(player=player or None))
+
+    def _handle_emergent_evaluate(self, core):
+        payload = self._read_optional_json_body()
+        if payload is None:
+            return
+        result = core.emergent_evaluate(payload)
+        self._send_json(200 if result.get("ok") else 400, result)
 
     def _handle_contracts_accept(self, core):
         payload = self._read_json_body()

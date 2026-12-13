@@ -3,6 +3,7 @@
 #include "NPC/NPCPsychologyComponent.h"
 #include "FateComponent.h"
 #include "NeonWorldSubsystem.h"
+#include "Emergent/EmergentSubsystem.h"
 #include "PlayerAccountSubsystem.h"
 #include "LastNeonPlayerState.h"
 #include "World/WorldMapSubsystem.h"
@@ -313,10 +314,20 @@ void UReputationSubsystem::PropagateRumors(float NowSessionTime)
 	{
 		FRumor& Rumor = Rumors[Index];
 
+		// Emergencja: krucza poczta plotek skraca czas hopa (kruki niosa plotki).
+		float HopSeconds = RumorSpreadSecondsPerHop;
+		if (UWorld* World = GetWorld())
+		{
+			if (UEmergentSubsystem* Emergent = World->GetSubsystem<UEmergentSubsystem>())
+			{
+				HopSeconds /= FMath::Max(0.25f, Emergent->GetRumorSpeedMultiplier());
+			}
+		}
+
 		while (Rumor.CurrentHop < MaxRumorHops - 1)
 		{
 			const float NextHopTime = Rumor.CreatedSessionTime
-				+ static_cast<float>(Rumor.CurrentHop + 2) * RumorSpreadSecondsPerHop;
+				+ static_cast<float>(Rumor.CurrentHop + 2) * HopSeconds;
 			if (NowSessionTime < NextHopTime)
 			{
 				break;

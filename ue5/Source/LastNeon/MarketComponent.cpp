@@ -2,6 +2,7 @@
 #include "InventoryComponent.h"
 #include "FateComponent.h"
 #include "NeonWorldSubsystem.h"
+#include "Emergent/EmergentSubsystem.h"
 #include "NPC/NPCPsychologyComponent.h"
 #include "NPC/ReputationSubsystem.h"
 #include "Kismet/GameplayStatics.h"
@@ -129,7 +130,15 @@ int32 UMarketComponent::GetBuyPrice(ELastNeonResource Resource, AActor* Player) 
 	{
 		return 1;
 	}
-	const float Price = BasePrice * GetRegionPriceMultiplier(Resource) * GetFatePriceMultiplier(Player);
+	float Price = BasePrice * GetRegionPriceMultiplier(Resource) * GetFatePriceMultiplier(Player);
+	// Emergencja: lancuchy gospodarcze regionu (susza/konflikty/rozkwit) zmieniaja ceny.
+	if (UWorld* World = GetWorld())
+	{
+		if (UEmergentSubsystem* Emergent = World->GetSubsystem<UEmergentSubsystem>())
+		{
+			Price *= Emergent->GetPriceMultiplier(MarketRegion);
+		}
+	}
 	return FMath::Max(1, FMath::RoundToInt(Price));
 }
 

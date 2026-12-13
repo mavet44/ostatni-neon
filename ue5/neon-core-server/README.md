@@ -921,3 +921,9 @@ a nie na prawdziwą moralność gracza — prawdę zna tylko NEON
 pole `witnesses` w `POST /deed` albo osobno przez `POST /witness`,
 gdy NPC zobaczy czyn. `GET /world-state` pozostaje bez zmian
 (kontrakt UE5); reputacja jest osobnym endpointem.
+
+## Warstwa emergentna (emergent.py)
+
+Decyzja admina Marcusa (2026-12-13): świat ma być emergentny — zachowania wyłaniają się z interakcji systemów (pogoda × gatunki × karma × sejsmika × gospodarka × plotka), nie ze skryptów. Moduł `emergent.py`: 10 reguł interakcji; łańcuchy emergentne rodzą się, gdy iloczyn sygnałów przekracza 0,35, wzmacniają się i wygasają ze stanem świata; efekty działają jako ułamkowa presja na pola regionów, ceny i fitness. Każdy łańcuch trafia do księgi decyzji (typ `emergent_event`, z przesłankami) i jest weryfikowany przez SCI (twierdzenie `emergent_chain`); Q-BRAIN prognozuje trajektorie i kandydatów.
+
+Endpointy: `GET /emergent` (aktywne łańcuchy), `POST /emergent/evaluate` (ewaluacja teraz; `apply_effects`, `register`), `GET /emergent/forecast` (prognoza Q-BRAIN). Ewaluacja odbywa się też automatycznie po `POST /evolve`. Czat admina: słowa „emergencja", „łańcuch", „wyłania" zwracają raport łańcuchów. Szczegóły: `../docs/EMERGENT.md`.

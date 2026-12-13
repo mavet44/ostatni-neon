@@ -138,6 +138,10 @@ namespace LastNeon.Creatures
             else if (fate == "Clean") aggression *= 0.5f;
             if (CoreBridge.IsNight()) aggression *= 1.4f;
             aggression *= 1f + CoreBridge.GetWeatherSeverity() * 0.35f;
+            // Emergencja: burza neonowa x stado -> nocne polowania (EmergentSystem).
+            var emergent = LastNeon.NEON.EmergentSystem.Instance;
+            if (emergent != null && System.Enum.TryParse<Core.RegionId>(CoreBridge.GetCurrentRegionName(), out var wolfRegion))
+                aggression *= emergent.WolfAggressionMultiplier(wolfRegion);
             aggression *= 1f + Mathf.Min(PackSize() - 1, 5) * 0.08f;
             if (Health < maxHealth * 0.3f) aggression *= 0.4f;
             return aggression;

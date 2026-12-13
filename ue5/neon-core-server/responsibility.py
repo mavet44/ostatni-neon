@@ -59,6 +59,7 @@ DECISION_TYPES = (
     "metaseed_plan",
     "karma_consequence",
     "contract",
+    "emergent_event",
     "admin_command",
     "game_report",
 )

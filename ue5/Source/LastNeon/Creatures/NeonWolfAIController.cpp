@@ -4,6 +4,8 @@
 #include "SurvivalComponent.h"
 #include "NeonWorldSubsystem.h"
 #include "WeatherSubsystem.h"
+#include "Emergent/EmergentSubsystem.h"
+#include "World/WorldMapSubsystem.h"
 #include "QPY/SpatialProgramSubsystem.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -124,6 +126,17 @@ float ANeonWolfAIController::ComputeAggression(AActor* Player) const
 	if (UWeatherSubsystem* Weather = GetWorld()->GetSubsystem<UWeatherSubsystem>())
 	{
 		Aggression *= Weather->GetCreatureActivityMultiplier();
+	}
+
+	// Emergencja: burza x stado x noc -> nocne polowania (bez skryptu).
+	if (UEmergentSubsystem* Emergent = GetWorld()->GetSubsystem<UEmergentSubsystem>())
+	{
+		ELastNeonRegion WolfRegion = ELastNeonRegion::BielskoBiala;
+		if (UWorldMapSubsystem* WorldMap = GetWorld()->GetSubsystem<UWorldMapSubsystem>())
+		{
+			WolfRegion = WorldMap->GetRegionAtLocation(GetPawn() ? GetPawn()->GetActorLocation() : FVector::ZeroVector);
+		}
+		Aggression *= Emergent->GetWolfAggressionMultiplier(WolfRegion);
 	}
 
 	return Aggression;

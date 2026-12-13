@@ -86,6 +86,9 @@ namespace LastNeon.NPC
         private void Update()
         {
             float days = Time.deltaTime * daysPerSecond;
+            // Emergencja: krucza poczta plotek przyspiesza propagacje reputacji.
+            var emergent = LastNeon.NEON.EmergentSystem.Instance;
+            if (emergent != null) days *= emergent.RumorSpeedMultiplier();
             TickRumours(days);
 
             _syncTimer -= Time.deltaTime;

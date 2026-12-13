@@ -55,6 +55,11 @@ namespace LastNeon.Core
         public string[] activeContractTargets = new string[0];
         public int[] activeContractTypes = new int[0];
 
+        // --- Emergencja NEON-a (EmergentSystem): aktywne lancuchy interakcji systemow ---
+        public string[] emergentChainRuleIds = new string[0];
+        public string[] emergentChainScopes = new string[0];
+        public float[] emergentChainIntensities = new float[0];
+
         // --- Swiat po smierciach NPC (NpcDeathConsequences) ---
         public string[] deadNpcIds = new string[0];
         public string[] capturedNpcIds = new string[0];

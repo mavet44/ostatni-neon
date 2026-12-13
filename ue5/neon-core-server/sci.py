@@ -1588,6 +1588,57 @@ def _verify_evolution_variant(state, claim, contract=None, projection=None):
     return VERDICT_REFUTED, 0.18, "Twierdzenie o optymalności wariantu ewolucji było sprzeczne z projekcją Q-BRAIN.", correction, error, evidence
 
 
+def _verify_emergent_chain(state, claim, contract=None):
+    """Weryfikacja twierdzenia o łańcuchu emergentnym na sygnałach świata.
+
+    Łańcuch jest wsparty dowodami, gdy istnieje w aktywnym stanie
+    emergencji i jego intensywność przekracza próg podtrzymania; gdy
+    łańcucha nie ma albo sygnały go nie podtrzymują, SCI odrzuca
+    twierdzenie o emergencji jako nieudowodnione.
+    """
+    params = claim.get("parameters") or {}
+    chain_id = params.get("chain_id") or claim.get("subject")
+    em = state.get("emergent") or {}
+    chain = next((c for c in em.get("active_chains", []) if c.get("id") == chain_id), None)
+    evidence = []
+    if chain is None:
+        evidence.append(_evidence(
+            "emergent_chain_absent", "against", "Emergencja NEON-a",
+            f"Łańcuch {chain_id} nie występuje wśród aktywnych łańcuchów emergentnych; "
+            "sygnały świata nie podtrzymują twierdzenia o jego emergencji.",
+            0.7, {"chain_id": chain_id}))
+        correction, error = _make_correction(
+            state, claim,
+            f"Łańcuch emergentny {chain_id} nie jest aktywny w bieżącym stanie świata; "
+            "emergencję można twierdzić tylko przy sygnałach przekraczających próg interakcji.",
+            {"kind": "emergent_chain", "chain_id": chain_id, "active": False},
+            0.62,
+            "Twierdzenie o emergencji wymaga aktywnego łańcucha i mierzalnych przesłanek sygnałowych.",
+        )
+        for item in evidence:
+            _append_evidence(claim, item)
+        return VERDICT_REFUTED, 0.24, "Brak aktywnego łańcucha emergentnego — twierdzenie odrzucone.", correction, error, evidence
+
+    intensity = float(chain.get("intensity", 0.0))
+    premises = chain.get("premises") or {}
+    evidence.append(_evidence(
+        "emergent_chain_active", "for", "Emergencja NEON-a",
+        f"Łańcuch {chain_id} ({chain.get('name_pl')}) jest aktywny: intensywność {intensity:.2f}, "
+        f"systemy {', '.join(chain.get('systems', []))}, przesłanki sygnałowe zapisane przy wyłonieniu.",
+        _clamp(0.45 + intensity * 0.45, 0.0, 0.95),
+        {"chain_id": chain_id, "intensity": intensity, "premises": premises,
+         "scope": chain.get("scope"), "decision_id": chain.get("decision_id")}))
+    if intensity >= 0.35:
+        verdict, confidence = VERDICT_SUPPORTED, _clamp(0.5 + intensity * 0.35, 0.0, 0.9)
+        summary = "Łańcuch emergentny aktywny i podtrzymywany sygnałami świata; emergencja wsparta dowodami."
+    else:
+        verdict, confidence = VERDICT_PARTIALLY_SUPPORTED, 0.45
+        summary = "Łańcuch istnieje, ale intensywność jest poniżej progu wyłonienia; emergencja częściowo wsparta, łańcuch gaśnie."
+    for item in evidence:
+        _append_evidence(claim, item)
+    return verdict, confidence, summary, None, None, evidence
+
+
 def _verify_generic(state, claim, contract=None):
     evidence = [
         _evidence(
@@ -1635,6 +1686,8 @@ def verify_claim(state, claim_id=None, payload=None, contract=None, projection=N
         verdict, confidence, summary, correction, error, evidence = _verify_player_morality(state, claim, contract=contract)
     elif kind == "evolution_variant":
         verdict, confidence, summary, correction, error, evidence = _verify_evolution_variant(state, claim, contract=contract, projection=projection)
+    elif kind == "emergent_chain":
+        verdict, confidence, summary, correction, error, evidence = _verify_emergent_chain(state, claim, contract=contract)
     else:
         verdict, confidence, summary, correction, error, evidence = _verify_generic(state, claim, contract=contract)
 

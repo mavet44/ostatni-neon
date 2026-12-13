@@ -71,3 +71,7 @@ Logowanie admina jest ukryte (długie przytrzymanie logo → kod admina). Panele
 - Rozkład ciał: CorpseSystem + Corpse (30 min–3 h czasu gry; świeże → rozkład → szczątki → zniknięcie; padlinożercy; pochówek = czyn czysty; ograbienie przy świadkach = czyn winny).
 - Ukryte logowanie admina: AdminAccess + HiddenAdminLogin (długie przytrzymanie logo → kod admina); panele NEON-a pod AdminGate.
 - Sekwencja startu: Amazing Legacy (BETA) → LAST NEON → tytuł/logowanie.
+
+## Warstwa emergentna NEON-a (2026-12-13)
+
+Decyzja Marcusa: świat ma być emergentny — zachowania wyłaniają się z interakcji systemów, nie ze skryptów. `Assets/Scripts/NEON/EmergentSystem.cs`: 10 reguł mnożących sygnały pogody × stworzeń × karmy × sejsmiki × gospodarki × plotki (te same co rdzeń NEON-a i UE5); łańcuchy rodzą się powyżej progu 0,35, wzmacniają i wygasają ze stanem świata. Integracja: WeatherSystem, KarmaSystem, SeismicSystem, WorldMap, ReputationSystem; konsumenci: agresja wilków (NeonWolfAI), ceny (Market), tempo plotek (ReputationSystem), bonus many. Zapis łańcuchów w PlayerSaveData; synchronizacja z rdzeniem przez NeonCoreClient (FetchEmergent / ReportEmergentEvaluation). Szczegóły: `ue5/docs/EMERGENT.md`.
