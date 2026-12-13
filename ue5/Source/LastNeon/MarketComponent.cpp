@@ -2,6 +2,8 @@
 #include "InventoryComponent.h"
 #include "FateComponent.h"
 #include "NeonWorldSubsystem.h"
+#include "NPC/NPCPsychologyComponent.h"
+#include "NPC/ReputationSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 
 UMarketComponent::UMarketComponent()
@@ -95,12 +97,26 @@ float UMarketComponent::GetRegionPriceMultiplier(ELastNeonResource Resource) con
 
 float UMarketComponent::GetFatePriceMultiplier(AActor* Player) const
 {
-	if (Player)
+	if (!Player)
 	{
-		if (UFateComponent* Fate = Player->FindComponentByClass<UFateComponent>())
+		return 1.0f;
+	}
+
+	// Etap 7: rynek NPC ceny bierze z psychologii właściciela — handlarz
+	// reaguje na to, jak ON widzi gracza (czysty rabat 0.8-0.9, winny przy
+	// chciwym handlu 1.6), a nie na prawdziwą moralność gracza.
+	if (AActor* MarketOwner = GetOwner())
+	{
+		if (UNPCPsychologyComponent* Psychology = MarketOwner->FindComponentByClass<UNPCPsychologyComponent>())
 		{
-			return Fate->GetMarketPriceMultiplier();
+			return Psychology->GetPriceMultiplierForPlayer(UReputationSubsystem::ResolvePlayerName(Player));
 		}
+	}
+
+	// Rynek bez psychologii (np. automatyczny kram): fallback do prawdy o graczu.
+	if (UFateComponent* Fate = Player->FindComponentByClass<UFateComponent>())
+	{
+		return Fate->GetMarketPriceMultiplier();
 	}
 	return 1.0f;
 }
@@ -139,6 +155,19 @@ bool UMarketComponent::Buy(AActor* Player, ELastNeonResource Resource, int32 Amo
 	{
 		return false;
 	}
+
+	// Etap 7: handlarz, który widzi gracza jako winnego (strach, odmowa,
+	// konfrontacja, alarm, polowanie), zamyka handel — transakcja odrzucona.
+	if (AActor* MarketOwner = GetOwner())
+	{
+		if (UNPCPsychologyComponent* Psychology = MarketOwner->FindComponentByClass<UNPCPsychologyComponent>())
+		{
+			if (!Psychology->CanTradeWithPlayer(UReputationSubsystem::ResolvePlayerName(Player)))
+			{
+				return false;
+			}
+		}
+	}
 	UInventoryComponent* Inventory = Player->FindComponentByClass<UInventoryComponent>();
 	if (!Inventory)
 	{
@@ -168,6 +197,18 @@ bool UMarketComponent::Sell(AActor* Player, ELastNeonResource Resource, int32 Am
 	if (!Player || Amount <= 0 || Resource == ELastNeonResource::Coins)
 	{
 		return false;
+	}
+
+	// Etap 7: odmowa handlu działa w obie strony (skup też zamknięty).
+	if (AActor* MarketOwner = GetOwner())
+	{
+		if (UNPCPsychologyComponent* Psychology = MarketOwner->FindComponentByClass<UNPCPsychologyComponent>())
+		{
+			if (!Psychology->CanTradeWithPlayer(UReputationSubsystem::ResolvePlayerName(Player)))
+			{
+				return false;
+			}
+		}
 	}
 	UInventoryComponent* Inventory = Player->FindComponentByClass<UInventoryComponent>();
 	if (!Inventory)

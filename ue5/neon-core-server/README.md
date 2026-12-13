@@ -5,6 +5,9 @@ Serwer jest osobny od kodu gry UE5: gra wysyła do niego czyny graczy i pobiera
 stan świata, a NEON na serwerze:
 
 - utrzymuje moralność i ścieżkę losu każdego gracza (**Pure / Neutral / Guilty**),
+- zna **prawdę** o czynach, ale NPC znają tylko **reputację**: świadkowie
+  i plotki propagowane w czasie budują postrzeganie gracza w każdym
+  regionie (`reputation.py`; szczegóły: „Reputacja i plotki” poniżej),
 - prowadzi ewolucję świata z **samokrytycyzmem** (3 warianty, scoring, ryzyka),
 - generuje wydarzenie dnia i korekty algorytmu z obserwacji świata,
 - prowadzi **czat admina** (Marcus ↔ NEON).
@@ -126,6 +129,112 @@ twoją ofiarę. Świat pamięta czystych.”, moralność ≤ −30 → „Twoje
 obciążają twój los. Odkupienie jest możliwe — jeśli zechcesz.”
 Każdy czyn trafia do historii (`deed_history`) w pliku stanu.
 
+Opcjonalne pole `witnesses` zgłasza świadków czynu i buduje **reputację**
+gracza u NPC (patrz „Reputacja i plotki”). Dwie formy: liczba
+(tylu świadków osobistych w regionie czynu) albo lista obiektów
+`{witness_id, witness_name, region, personal, strength}`
+(`personal` domyślnie `true`, `strength` 0..1 domyślnie 1.0,
+`region` domyślnie region czynu). Odpowiedź `/deed` zawiera wtedy
+dodatkowe pole `reputation` (stare pola bez zmian — zgodność wsteczna
+z klientem UE5):
+
+```bash
+curl -X POST http://127.0.0.1:8777/deed \
+  -H 'Content-Type: application/json' \
+  -d '{"deed": "HarmedSurvivor", "player": "Marcus", "region": "Krakow", "witnesses": 2}'
+```
+
+```json
+"reputation": {
+  "witnesses_applied": 2,
+  "region": "Krakow",
+  "region_perceived_morality": -61.6,
+  "region_perceived_path": "Guilty",
+  "confidence_region": 0.55,
+  "bounty_active": true,
+  "note": "NEON zna prawdę; NPC znają tylko reputację."
+}
+```
+
+Czyn **bez świadków** zmienia tylko prawdę znaną NEON-owi — NPC
+w regionie nadal widzą gracza jak wcześniej (np. winny bez świadków
+uchodzi za neutralnego, dopóki plotka nie dotrze).
+
+### `POST /witness`
+
+Rejestruje świadka czynu gracza. Świadek zmienia tylko **reputację**
+(postrzeganie NPC), nie prawdziwą moralność — prawdę zapisuje
+wyłącznie `POST /deed`. Świadek osobisty (`personal: true`) daje
+silny wkład w swoim regionie i tworzy plotkę; świadek z drugiej ręki
+(`personal: false`) daje słabszy wkład i nie tworzy nowej plotki.
+
+Pola: `player` (wymagane), `deed` (wymagane), `region` (wymagane),
+`witness_id`, `witness_name`, `personal` (domyślnie `true`),
+`strength` 0..1 (domyślnie 1.0), `timestamp` (sekundy unix albo
+ISO 8601). Błędy walidacji zwracają 400.
+
+```bash
+curl -X POST http://127.0.0.1:8777/witness \
+  -H 'Content-Type: application/json' \
+  -d '{"player": "Marcus", "deed": "HarmedSurvivor", "region": "Krakow", "witness_id": "npc-1", "personal": true}'
+```
+
+```json
+{
+  "ok": true,
+  "player": "Marcus",
+  "deed": "HarmedSurvivor",
+  "region": "Krakow",
+  "perceived_morality_region": -30.8,
+  "perceived_path_region": "Guilty",
+  "confidence_region": 0.4,
+  "rumor_created": true,
+  "bounty_active": false
+}
+```
+
+### `GET /reputation`
+
+Widok reputacji gracza: prawda NEON-a vs postrzeganie NPC w regionach.
+Parametr `player` jest wymagany (brak → 400); opcjonalny `region`
+ogranicza widok do jednego regionu, a opcjonalny `now` (sekundy unix
+albo ISO 8601) liczy widok dla innego czasu t — np. projekcję,
+kiedy plotka dotrze do sąsiadów.
+
+```bash
+curl "http://127.0.0.1:8777/reputation?player=Marcus"
+curl "http://127.0.0.1:8777/reputation?player=Marcus&region=Krakow"
+```
+
+```json
+{
+  "ok": true,
+  "player": "Marcus",
+  "true_morality": -20.0,
+  "true_fate_path": "Neutral",
+  "regions": {
+    "Krakow": {
+      "perceived_morality": -100.0,
+      "perceived_path": "Guilty",
+      "confidence": 0.95,
+      "witnessed_deeds": 5,
+      "rumors_heard": 0,
+      "active_rumors": 0,
+      "bounty": true
+    }
+  },
+  "divergence": [
+    {"region": "Krakow", "true_path": "Neutral", "perceived_path": "Guilty",
+     "true_morality": -20.0, "perceived_morality": -100.0, "gap": -80.0}
+  ],
+  "bounty": {"active": true, "regions": ["Krakow"]},
+  "note": "NEON zna prawdę; NPC znają tylko reputację."
+}
+```
+
+`GET /world-state` **nie** zawiera reputacji — kształt kontraktu UE5
+pozostaje bez zmian; reputacja jest osobnym endpointem.
+
 ### `POST /evolve`
 
 Wykonuje jeden cykl ewolucji świata z samokrytycyzmem (szczegóły poniżej)
@@ -152,7 +261,9 @@ curl http://127.0.0.1:8777/admin/messages
 ### `POST /admin/messages`
 
 Wysyła wiadomość do NEON-a. NEON odpowiada według reguł (dopasowanie bez
-rozróżniania wielkości liter): „status”/„raport” → podsumowanie świata;
+rozróżniania wielkości liter): „reputac…”/„plotk…”/„świadk…” → raport
+prawda vs reputacja (z nazwą gracza w wiadomości raport dotyczy tylko
+jego); „status”/„raport” → podsumowanie świata;
 „ewolucja”/„cykl” → wykonanie cyklu ewolucji i raport; „gatunk…” → lista
 gatunków z fitness; „region…” → poziomy regionów; w przeciwnym razie
 potwierdzenie z pokoleniem i wydarzeniem dnia. Odpowiedź NEON-a jest
@@ -163,6 +274,110 @@ curl -X POST http://127.0.0.1:8777/admin/messages \
   -H 'Content-Type: application/json' \
   -d '{"from": "Marcus", "text": "NEON, status świata"}'
 ```
+
+## Q-BRAIN 4D — model obliczeniowy NEON-a
+
+> Q-BRAIN 4D — koncepcja przestrzennego modelu obliczeniowego 3D/4D. Czas jest w nim zmienną obliczeniową, a nie dowodem na fizyczne istnienie dodatkowego wymiaru przestrzennego.
+
+Moduł `qbrain4d.py` traktuje świat jako przestrzeń 3D powiązaną ze
+zmienną czasu `t`: pamięta snapshoty pokoleń, projektuje warianty
+przyszłości i symuluje konsekwencje czynów. Pełna koncepcja:
+`../docs/QBRAIN4D.md`.
+
+### `GET /qbrain/timeline`
+
+Oś czasu świata: wpisy historyczne, pełne snapshoty pokoleń,
+zdarzenia czynów i bieżące `t`.
+
+```bash
+curl 'http://127.0.0.1:8777/qbrain/timeline?limit=80'
+```
+
+### `POST /qbrain/project`
+
+Projekcja wariantów ewolucji (łagodny/zrównoważony/odważny) na
+N pokoleń. Zwraca trajektorie, ryzyko, niepewność, odrzucone
+warianty i rekomendację Q-BRAIN. Projekcja nie mutuje świata.
+
+```bash
+curl -X POST http://127.0.0.1:8777/qbrain/project \
+  -H 'Content-Type: application/json' \
+  -d '{"generations": 5}'
+```
+
+### `GET /qbrain/forecast`
+
+Prognoza regionów (trendy neon/magia/zagrożenie/roślinność),
+ryzyka sejsmicznego, migracji stworzeń i pogody w horyzoncie czasu.
+Prognoza nie tworzy sejsmiki w regionach bezpiecznych.
+
+```bash
+curl 'http://127.0.0.1:8777/qbrain/forecast?horizon_generations=5&horizon_days=7'
+```
+
+### `POST /qbrain/simulate-deed`
+
+Symulacja konsekwencji czynu gracza przed decyzją NEON-a:
+moralność, ścieżka losu, mnożniki rynku i agresji stworzeń,
+zadanie losu oraz delta ryzyka względem scenariusza bez czynu.
+Symulacja **nie rejestruje czynu** i nie zmienia moralności gracza.
+
+```bash
+curl -X POST http://127.0.0.1:8777/qbrain/simulate-deed \
+  -H 'Content-Type: application/json' \
+  -d '{"player": "Marcus", "deed": "RescuedFromRubble", "region": "Krakow", "generations": 5}'
+```
+
+`POST /evolve` korzysta z Q-BRAIN przy wyborze wariantu: NEON
+porównuje trajektorie kilku pokoleń i odrzuca warianty, których
+przyszłość przekracza próg bezpieczeństwa. `POST /deed` również
+najpierw symuluje konsekwencje czynu i zwraca je w polu
+`qbrain_simulation`. Czat admina odpowiada na „Q-BRAIN”, „projekcję”,
+„prognozę” i „oś czasu”.
+
+## METASeed — cyfrowy mózg NEON-a
+
+> METASeed — sztuczny system poznawczy. Projekt architektury cyfrowego
+> mózgu obejmującego percepcję, pamięć, uczenie, rozumowanie,
+> planowanie, model świata i refleksję.
+
+Moduł `metaseed.py` orkiestruje moduły rdzenia (Q-BRAIN 4D, QPY
+SPATIAL, SCI, ewolucja, reputacja) w cykl poznawczy: percepcja →
+model świata → rozumowanie → planowanie → działanie → refleksja →
+uczenie. Szczegóły architektury: `../docs/METASEED.md`.
+
+### `GET /metaseed/state`
+
+Stan warstw: liczniki percepcji/pamięci, wagi uczenia, plan, rejestr
+twierdzeń SCI, ostatni cykl.
+
+```bash
+curl http://127.0.0.1:8777/metaseed/state
+```
+
+### `POST /metaseed/cycle`
+
+Pełny cykl poznawczy. Payload opcjonalny: `observations` (lista
+obserwacji `{kind, region, player, detail}`), `generations`
+(horyzont projekcji Q-BRAIN, 1–25). Odpowiedź: raport warstw krok
+po kroku (wnioski, plan, refleksja SCI, korekty wag).
+
+```bash
+curl -X POST http://127.0.0.1:8777/metaseed/cycle \
+  -H 'Content-Type: application/json' \
+  -d '{"observations":[{"kind":"deed","player":"Marcus","region":"BielskoBiala","detail":{"deed":"HelpedSurvivor","weight":6}}],"generations":5}'
+```
+
+### `GET /metaseed/memory?limit=40`
+
+Pamięć epizodyczna (zdarzenia z czasem Q-BRAIN) i semantyczna
+(fakty o regionach/graczach/gatunkach). Pamięć proceduralna to
+programy QPY (`GET /qpy/program`).
+
+### `GET /metaseed/plan`
+
+Bieżący plan pokolenia NEON-a: cele, wariant ewolucji, działania
+(zadania losu, ratunkowe, obserwacje regionów) oraz wagi decyzji.
 
 ## Połączenie z UE5
 
@@ -182,7 +397,13 @@ do działania gry, ale to on jest źródłem prawdy o świecie, gdy działa.
 ## Samokrytycyzm NEON-a
 
 Przed każdym cyklem ewolucji NEON generuje **3 warianty** i ocenia je,
-zamiast działać impulsywnie (reguły zgodne z `NeonWorldSubsystem.cpp`):
+zamiast działać impulsywnie (reguły zgodne z `NeonWorldSubsystem.cpp`).
+Od etapu 5 ocena jest oparta o Q-BRAIN 4D: każdy wariant jest
+symulowany na horyzoncie 5 pokoleń, a wynik decyzyjny uwzględnia
+trajektorię fitness, ryzyko wymarcia, przewagę lidera, niestabilność
+regionów, ryzyko sejsmiczne dla domów i niepewność projekcji.
+Poniższa tabela opisuje bazowy scoring jednego kroku, zachowany
+w odpowiedzi jako `legacy_one_step_score`:
 
 | Wariant | Skala mutacji | Scoring |
 |---|---|---|
@@ -232,7 +453,10 @@ swoje decyzje i przyjmuje polecenia bez restartu serwera.
 ## Plik stanu `world-state.json`
 
 Zawiera m.in.: `generation`, `species`, `regions`, `event`, `players`
-(moralność i ścieżka losu per gracz), `deed_history`, `algorithm_adjustments`,
+(moralność i ścieżka losu per gracz — prawda NEON-a), `reputation`
+(świadkowie, wkłady i plotki per gracz — postrzeganie NPC; starszy stan
+jest automatycznie uzupełniany o tę strukturę przy starcie serwera),
+`deed_history`, `algorithm_adjustments`,
 `self_critique` wraz z historią, `admin_messages` oraz `log` (historia
 pokoleń, maks. 60 wpisów). Plik można edytować ręcznie przy wyłączonym
 serwerze; uszkodzony plik zostanie przy starcie zachowany jako kopia
@@ -274,3 +498,85 @@ region: +magia (szczeliny runiczne), -roślinność, +zagrożenie.
   portal kosztuje energię i manę po stronie gry (`APortalActor`).
 - Migracja stanu: starszy `world-state.json` z 5 regionami jest
   automatycznie uzupełniany o brakujące regiony przy starcie serwera.
+
+
+## Reputacja i plotki (prawda vs reputacja)
+
+NEON zna **prawdę** o czynach gracza (`players`: moralność −100..100,
+ścieżka Pure ≥ 30 / Guilty ≤ −30). NPC znają tylko **reputację** —
+postrzeganie budowane przez świadków i plotki, osobno dla każdego
+z 19 regionów. Dzięki temu psychologia świata działa jak u ludzi:
+winny bez świadków uchodzi za czystego, dopóki plotka nie dotrze,
+a zniekształcona plotka może zaszkodzić czystemu. Model mieszka
+w module `reputation.py` (funkcje czyste na stanie, jak `qbrain4d.py`);
+serwer wystawia go przez `POST /witness`, `GET /reputation`,
+pole `witnesses` w `POST /deed` oraz czat admina („reputacja”).
+
+### Czas jako zmienna obliczeniowa (Q-BRAIN 4D)
+
+Czas t jest liczony w dniach unix (`timestamp / 86400`), a propagacja
+i zanikanie są funkcjami **czasu zdarzeń**, nie liczby kroków symulacji.
+Widok reputacji można więc policzyć dla dowolnego `now` (przeszłość,
+teraźniejszość, projekcja przyszłości), bez mutowania świata.
+
+### Model liczbowy
+
+- **Świadek osobisty** (`personal: true`): wkład do swojego regionu
+  `waga_czynu × 2.2 × strength`, zanikanie `exp(−wiek_dni / 90)`.
+  Świadkowie wzmacniają czyn: jeden świadek `HarmedSurvivor` (−14)
+  to −30.8 postrzeganej moralności, dwóch to −61.6 (nagroda), trzech −92.4.
+- **Świadek z drugiej ręki** (`personal: false`): wkład
+  `waga × 1.3 × 0.6 × strength × zniekształcenie`, zanikanie
+  `exp(−wiek / 30)`; nie tworzy nowej plotki.
+- **Plotka**: powstaje przy każdym świadku osobistym (strength 0.6).
+  Dociera do regionu pochodzenia po **0.25 dnia** z wkładem
+  `waga × 1.3 × 0.6 × zniekształcenie`, a do sąsiadów co **+1 dzień
+  na hop** (dotarcie: 0.25 + hop × 1.0 dnia) ze strength mnożonym
+  przez 0.55 na hop; maksymalnie **3 hopy**. Zanikanie plotki
+  `exp(−wiek_od_dotarcia / 30)`. Zniekształcenie: czyn negatywny
+  ×1.15 (złe wieści rosną), pozytywny ×0.9 (dobre słabną).
+  Sąsiedztwa regionów (`REGION_NEIGHBORS`) to symetryczna mapa
+  geograficzna Polski, np. Kraków: Bielsko-Biała, Katowice, Kielce,
+  Rzeszów; plotka z Krakowa dociera do Bielska-Białej po 1.25 dnia,
+  do Opola (2 hopy) po 2.25 dnia, a dalej niż 3 hopy nie dociera.
+- **Postrzegana moralność regionu**: `clamp(suma aktywnych wkładów
+  w czasie t, −100, 100)`; postrzegana ścieżka tymi samymi progami
+  co prawda (Pure ≥ 30, Guilty ≤ −30).
+- **Pewność regionu** (`confidence`): przy świadkach osobistych
+  `min(0.95, 0.25 + 0.15 × witnessed_deeds)`; przy samej plotce
+  maksymalnie 0.5; bez informacji 0.0.
+- **Rozbieżność** (`divergence`): regiony, gdzie reputacja różni się
+  od prawdy — inna ścieżka postrzegana niż prawdziwa **lub** różnica
+  moralności co najmniej 10 punktów (NPC „nie wiedzą” o winie, którą
+  NEON już zapisał, nawet gdy obie ścieżki są Neutral).
+- **Nagroda za głowę** (`bounty`): aktywna w regionie, gdy
+  postrzegana moralność ≤ −60.
+
+### Przykład: winny bez świadków
+
+```bash
+# Czyn bez świadków: NEON zapisuje prawdę −14 (Neutral), NPC widzą 0.
+curl -X POST http://127.0.0.1:8777/deed -H 'Content-Type: application/json' \
+  -d '{"player": "Marcus", "deed": "HarmedSurvivor", "region": "Krakow"}'
+curl "http://127.0.0.1:8777/reputation?player=Marcus&region=Krakow"
+# → true_morality −14.0, perceived_morality 0.0, divergence: [Krakow]
+
+# Trzech świadków: Kraków widzi już Guilty i aktywną nagrodę,
+# a Bielsko-Biała wciąż 0 — plotka dotrze tam dopiero po 1.25 dnia.
+curl -X POST http://127.0.0.1:8777/witness -H 'Content-Type: application/json' \
+  -d '{"player": "Marcus", "deed": "HarmedSurvivor", "region": "Krakow", "witness_id": "npc-1"}'
+curl "http://127.0.0.1:8777/reputation?player=Marcus&region=BielskoBiala"
+
+# Projekcja: jak Bielsko-Biała zobaczy Marcusa za 1.3 dnia (parametr now).
+curl "http://127.0.0.1:8777/reputation?player=Marcus&region=BielskoBiala&now=1766112320"
+```
+
+### Użycie w grze (UE5)
+
+NPC powinni reagować na **postrzeganą** moralność swojego regionu
+(`perceived_morality` / `perceived_path` z `GET /reputation`),
+a nie na prawdziwą moralność gracza — prawdę zna tylko NEON
+(zadania losu, komunikaty, odkupienie). Gra zgłasza świadków przez
+pole `witnesses` w `POST /deed` albo osobno przez `POST /witness`,
+gdy NPC zobaczy czyn. `GET /world-state` pozostaje bez zmian
+(kontrakt UE5); reputacja jest osobnym endpointem.

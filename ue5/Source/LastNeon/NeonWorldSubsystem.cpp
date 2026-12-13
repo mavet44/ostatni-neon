@@ -2,6 +2,10 @@
 #include "Engine/DirectionalLight.h"
 #include "Kismet/GameplayStatics.h"
 #include "QuestComponent.h"
+#include "QBRAIN/QBRAINSubsystem.h"
+#include "PlayerAccountSubsystem.h"
+#include "FateComponent.h"
+#include "World/WorldMapSubsystem.h"
 #include "HttpModule.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
@@ -84,6 +88,12 @@ void UNeonWorldSubsystem::StartWorldClock()
 		World->GetTimerManager().SetTimer(WorldClockTimer, this, &UNeonWorldSubsystem::UpdateSunAndMoon, 1.0f, true);
 		UpdateSunAndMoon();
 		RequestWorldStateFromCore();
+		if (UQBRAINSubsystem* QBRAIN = GetGameInstance()->GetSubsystem<UQBRAINSubsystem>())
+		{
+			// Q-BRAIN 4D: oś czasu i prognozy dla decyzji NEON-a oraz HUD admina.
+			QBRAIN->RequestTimeline();
+			QBRAIN->RequestForecast();
+		}
 	}
 }
 
@@ -207,10 +217,38 @@ void UNeonWorldSubsystem::ApplyEvolutionVariant(int32 VariantIndex, FRandomStrea
 {
 	const float MutationScale = VariantIndex == 0 ? 0.04f : (VariantIndex == 1 ? 0.09f : 0.18f);
 
+	FString LeaderName;
+	float LeaderFitness = -FLT_MAX;
+	for (const FNeonSpeciesState& S : Species)
+	{
+		if (S.Fitness > LeaderFitness)
+		{
+			LeaderFitness = S.Fitness;
+			LeaderName = S.Name;
+		}
+	}
+	const int32 Month = FDateTime::Now().GetMonth();
+	const bool bWinter = Month == 12 || Month == 1 || Month == 2;
+
 	for (FNeonSpeciesState& S : Species)
 	{
-		const float Drift = Stream.FRandRange(-MutationScale, MutationScale);
-		S.Fitness = FMath::Clamp(S.Fitness + Drift, 0.3f, 2.0f);
+		const float Before = S.Fitness;
+		float Drift = Stream.FRandRange(-MutationScale, MutationScale);
+		// Zabezpieczenia Q-BRAIN 4D — identyczne jak w projekcji rdzenia:
+		// hamulec lidera, ochrona niszy słabego gatunku i limit kary zimowej.
+		if (LeaderFitness > 1.3f && S.Name == LeaderName && Drift > 0.0f)
+		{
+			Drift *= 0.45f;
+		}
+		if (Before < 0.7f)
+		{
+			Drift = FMath::Max(Drift, -0.01f) + 0.015f;
+		}
+		if (bWinter && S.Traits.Contains(TEXT("wytrzymałość")))
+		{
+			Drift = FMath::Max(Drift, -0.05f);
+		}
+		S.Fitness = FMath::Clamp(Before + Drift, 0.3f, 2.0f);
 
 		if (S.Fitness > 1.15f && Stream.FRand() < 0.35f)
 		{
@@ -504,34 +542,75 @@ void UNeonWorldSubsystem::OnEvolveResponse(FHttpRequestPtr Request, FHttpRespons
 
 void UNeonWorldSubsystem::RunLocalEvolutionCycle()
 {
-	WorldGeneration++;
-
 	const FDateTime Now = FDateTime::Now();
-	FRandomStream Stream(Now.GetYear() * 10000 + Now.GetMonth() * 100 + Now.GetDay() + WorldGeneration * 7919);
+	const int32 BaseSeed = Now.GetYear() * 10000 + Now.GetMonth() * 100 + Now.GetDay()
+		+ (WorldGeneration + 1) * 7919;
 
-	// Samokrytycyzm: wygeneruj 3 warianty, oceń ryzyka, wybierz najlepszy.
+	// Q-BRAIN 4D: samokrytycyzm oparty o projekcję trajektorii w czasie.
+	// Czas jest zmienną obliczeniową t — NEON porównuje warianty na
+	// horyzoncie pokoleń i odrzuca te, których przyszłość jest ryzykowna.
 	int32 BestVariant = 1;
-	float BestScore = -FLT_MAX;
-	for (int32 Variant = 0; Variant < 3; ++Variant)
+	FString QBRAINReason;
+	if (UQBRAINSubsystem* QBRAIN = GetGameInstance()->GetSubsystem<UQBRAINSubsystem>())
 	{
-		const float Score = ScoreEvolutionVariant(Variant, Stream);
-		if (Score > BestScore)
+		BestVariant = QBRAIN->ChooseEvolutionVariantLocal(5, QBRAINReason);
+	}
+	else
+	{
+		FRandomStream ScoreStream(BaseSeed);
+		float BestScore = -FLT_MAX;
+		for (int32 Variant = 0; Variant < 3; ++Variant)
 		{
-			BestScore = Score;
-			BestVariant = Variant;
+			const float Score = ScoreEvolutionVariant(Variant, ScoreStream);
+			if (Score > BestScore)
+			{
+				BestScore = Score;
+				BestVariant = Variant;
+			}
 		}
 	}
 
+	WorldGeneration++;
+	FRandomStream Stream(BaseSeed + BestVariant * 100003);
 	ApplyEvolutionVariant(BestVariant, Stream);
 	GenerateDailyEvent();
+	if (UQBRAINSubsystem* QBRAIN = GetGameInstance()->GetSubsystem<UQBRAINSubsystem>())
+	{
+		QBRAIN->RefreshLocalAdminTimeline();
+	}
 
 	OnNeonMessage.Broadcast(
 		TEXT("NEON — ewolucja świata"),
-		FString::Printf(TEXT("Pokolenie %d. Wydarzenie: %s. Świat Meta Universum żyje i uczy się."), WorldGeneration, *TodaysEvent.Title));
+		FString::Printf(TEXT("Pokolenie %d. Wydarzenie: %s. %s"), WorldGeneration, *TodaysEvent.Title, *QBRAINReason));
 }
 
 void UNeonWorldSubsystem::OnPlayerDeed(AActor* Player, ELastNeonDeed Deed, float MoralityScore)
 {
+	// Q-BRAIN 4D symuluje konsekwencje czynu w czasie przed reakcją fabularną.
+	// MoralityScore przychodzi już po czynie, więc odtwarzamy moralność sprzed czynu.
+	if (UQBRAINSubsystem* QBRAIN = GetGameInstance()->GetSubsystem<UQBRAINSubsystem>())
+	{
+		FString PlayerName = TEXT("unknown");
+		if (UPlayerAccountSubsystem* Accounts = GetGameInstance()->GetSubsystem<UPlayerAccountSubsystem>())
+		{
+			if (Accounts->IsLoggedIn())
+			{
+				PlayerName = Accounts->GetCurrentAccount().Username;
+			}
+		}
+		ELastNeonRegion DeedRegion = TodaysEvent.Region;
+		if (Player && GetWorld())
+		{
+			if (UWorldMapSubsystem* WorldMap = GetWorld()->GetSubsystem<UWorldMapSubsystem>())
+			{
+				DeedRegion = WorldMap->GetRegionAtLocation(Player->GetActorLocation());
+			}
+		}
+		const float MoralityBefore = FMath::Clamp(
+			MoralityScore - UFateComponent::GetDeedWeight(Deed), -100.0f, 100.0f);
+		QBRAIN->SimulateDeed(PlayerName, Deed, DeedRegion, MoralityBefore, 5);
+	}
+
 	SendDeedToCore(Player, Deed, MoralityScore);
 
 	// Lokalna reakcja fabularna NEON-a (działa też offline).
@@ -842,5 +921,10 @@ void UNeonWorldSubsystem::OnCoreWorldStateResponse(FHttpRequestPtr Request, FHtt
 			TodaysEvent = CoreEvent;
 			OnWorldEvent.Broadcast(TodaysEvent);
 		}
+	}
+
+	if (UQBRAINSubsystem* QBRAIN = GetGameInstance()->GetSubsystem<UQBRAINSubsystem>())
+	{
+		QBRAIN->RefreshLocalAdminTimeline();
 	}
 }

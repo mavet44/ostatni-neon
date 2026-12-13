@@ -5,6 +5,7 @@
 #include "LastNeonTypes.h"
 #include "QuestTypes.h"
 #include "CraftingTypes.h"
+#include "NPC/NPCTypes.h"
 #include "LastNeonSaveGame.generated.h"
 
 /** Zapis postępu konta gracza (jeden slot na konto: "LastNeon_<username>"). */
@@ -57,6 +58,16 @@ public:
 	/** Artefakty gracza z craftingu (typ + poziom ulepszenia). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Save")
 	TArray<FOwnedArtifact> Artifacts;
+
+	/**
+	 * Stany psychologii NPC (etap 7): osobowość, emocje i pamięć czynów.
+	 * Zapisuje GameMode::SavePlayerProgress (ReputationSubsystem::
+	 * CollectNPCSaveStates), wczytuje LoadPlayerProgress przez
+	 * SetPendingNPCSaveStates — NPC spawnowani później odtwarzają stan
+	 * w BeginPlay, więc reputacja gracza przetrwa między sesjami.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Save")
+	TArray<FNPCSaveState> NPCStates;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Save")
 	ELastNeonRegion CurrentRegion = ELastNeonRegion::BielskoBiala;

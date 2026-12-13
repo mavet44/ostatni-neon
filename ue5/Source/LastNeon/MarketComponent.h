@@ -10,9 +10,12 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(FOnTradeCompleted, AActor*, Player
 /**
  * Rynek NPC: ceny zależne od regionu świata i losu gracza.
  * Groźny region podnosi ceny żywności i lekarstw, wysoki poziom
- * neonu obniża ceny odłamków. Czysty gracz płaci mniej niż winny
- * (FateComponent::GetMarketPriceMultiplier). Zapasy odnawiają się
- * każdego dnia świata.
+ * neonu obniża ceny odłamków. Czysty gracz płaci mniej niż winny:
+ * rynek NPC bierze ceny z psychologii właściciela (etap 7 —
+ * NPCPsychologyComponent: rabat dla czystego, chciwe ceny albo odmowa
+ * handlu dla winnego), a rynek bez psychologii wraca do prawdziwej
+ * moralności gracza (FateComponent::GetMarketPriceMultiplier).
+ * Zapasy odnawiają się każdego dnia świata.
  */
 UCLASS(ClassGroup = (LastNeon), meta = (BlueprintSpawnableComponent))
 class LASTNEON_API UMarketComponent : public UActorComponent

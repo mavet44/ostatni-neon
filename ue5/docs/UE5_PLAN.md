@@ -22,6 +22,7 @@ Virtual Shadow Maps, Niagara).
 | Konta i zapis postępu | `UPlayerAccountSubsystem`, `ULastNeonSaveGame` |
 | HUD mobilnego MMORPG | `ALastNeonHUD` + widgety UMG (status, zadania, minimapa, hotbar) |
 | NEON: ewolucja, wydarzenia, fabuła | `UNeonWorldSubsystem` ↔ zewnętrzny rdzeń NEON-a (API) |
+| Q-BRAIN 4D: model 3D + czas t | `QBRAIN/` — `UQBRAINSubsystem` (projekcje, prognozy, symulacje czynów, oś czasu admina) ↔ `neon-core-server/qbrain4d.py`; szczegóły: `docs/QBRAIN4D.md` |
 | Dzień/noc wg zegara | `UNeonWorldSubsystem::UpdateSunAndMoon` + DirectionalLight/SkyAtmosphere |
 | 30 FPS, tylko poziom | `ALastNeonGameMode` (SetMaxFPS) + Config (landscape) |
 | Ekran startowy Amazing Legacy → tytuł → logowanie | UMG: WBP_Splash, WBP_Title, WBP_Login (Blueprinty na klasach C++) |
@@ -36,6 +37,7 @@ Virtual Shadow Maps, Niagara).
 | Trzęsienia ziemi | `Seismic/` — `USeismicSubsystem` (tylko regiony sejsmiczne, od pierwszego dnia gry), szczeliny terenu, gruzowiska ratunkowe, wstrząsy wtórne |
 | Trwałość domu gracza | `ABuildingPieceActor` — naprawy (30% kosztu budowy) i wzmocnienia antysejsmiczne 0-3; obrażenia sejsmiczne stopniowe |
 | Multiplayer | `LastNeonServer` target, replikacja komponentów, `ALastNeonGameSession`, `ALastNeonPlayerState` (patrz `docs/MULTIPLAYER.md`) |
+| Architektura poznawcza NEON-a | METASeed: `UMetaSeedSubsystem` + panel admina `UMetaSeedAdminWidget`; rdzeń: `metaseed.py` (cykl percepcja→pamięć→model świata→rozumowanie→plan→refleksja SCI→uczenie), endpointy `/metaseed/*` (patrz `docs/METASEED.md`) |
 
 ## Etap 2 (zrealizowany w kodzie)
 
@@ -155,6 +157,113 @@ i `admin-notes.md`).
   z samokrytyką decyzji, portale w stanie i czacie admina („portale").
 
 
+## Etap 5 (zrealizowany w kodzie): Q-BRAIN 4D — model obliczeniowy NEON-a
+
+Decyzja Wiktora: „Q-BRAIN 4D — koncepcja przestrzennego modelu
+obliczeniowego 3D/4D. Czas jest w nim zmienną obliczeniową, a nie
+dowodem na fizyczne istnienie dodatkowego wymiaru przestrzennego.”
+
+Q-BRAIN 4D jest mózgiem obliczeniowym NEON-a: świat jest liczony jako
+przestrzeń 3D powiązana ze zmienną czasu `t` (historia stanów,
+bieżący stan, projekcje przyszłości). „4D” oznacza 3D + czas jako
+zmienną obliczeniową; model nie twierdzi, że istnieje dodatkowy
+fizyczny wymiar przestrzenny. Pełna koncepcja: `docs/QBRAIN4D.md`.
+
+- **Rdzeń NEON-a** (`neon-core-server/qbrain4d.py`): oś czasu świata
+  (snapshoty pokoleń i zdarzeń), projekcje wariantów ewolucji na
+  N pokoleń z oceną ryzyka i niepewności, prognozy regionów,
+  sejsmiki, migracji stworzeń i pogody oraz symulacje konsekwencji
+  czynów graczy. Endpointy: `GET /qbrain/timeline`,
+  `POST /qbrain/project`, `GET /qbrain/forecast`,
+  `POST /qbrain/simulate-deed`.
+- **Samokrytycyzm oparty o projekcję**: `POST /evolve` nie wybiera
+  już wariantu wyłącznie po wyniku jednego kroku. Q-BRAIN symuluje
+  trajektorie wariantów łagodnego, zrównoważonego i odważnego,
+  odrzuca trajektorie przekraczające próg bezpieczeństwa (krytyczny
+  fitness, wysokie ryzyko, ryzyko dla domów) i wybiera najlepszy
+  bilans rozwoju oraz bezpieczeństwa w horyzoncie czasu.
+  Zastosowanie wariantu używa zabezpieczeń modelu: hamulca lidera,
+  ochrony niszy słabych gatunków i limitu kary zimowej.
+- **Czyny graczy**: `POST /deed` najpierw wykonuje symulację
+  konsekwencji czynu w czasie (moralność, ścieżka losu, rynek,
+  agresja stworzeń, delta ryzyka), a dopiero potem rejestruje czyn.
+  Osobny endpoint `POST /qbrain/simulate-deed` symuluje bez mutacji
+  świata i bez rejestracji czynu.
+- **UE5** (`Source/LastNeon/QBRAIN/`): `UQBRAINSubsystem` pobiera
+  oś czasu, projekcje i prognozy z rdzenia, a bez rdzenia prowadzi
+  lokalną projekcję trendów. `UNeonWorldSubsystem` używa Q-BRAIN do
+  wyboru wariantu lokalnej ewolucji i symulacji czynów;
+  `USeismicSubsystem` moduluje harmonogram prognozą ryzyka (bez
+  omijania stref sejsmicznych i cooldownu silnych wstrząsów);
+  `UWeatherSubsystem` używa prognozy jako wag deterministycznego
+  wyboru pogody dnia.
+- **HUD admina**: `UQBRAINAdminTimelineWidget` pokazuje oś czasu
+  świata — przeszłość, bieżące `t` i projekcje — tylko w wersji
+  administracyjnej Marcusa. W edytorze należy utworzyć Blueprint
+  `WBP_QBRAINAdminTimeline` na klasie C++ i przypisać go w
+  `ALastNeonHUD::QBRAINAdminTimelineClass`.
+- **Granice modelu**: projekcje są scenariuszami, nie gwarancją;
+  niepewność rośnie z horyzontem, a decyzje graczy i rzadkie
+  wydarzenia mogą zmienić trajektorię. NEON raportuje wybraną
+  decyzję wraz z ryzykami i powodami odrzucenia innych wariantów.
+
+## Etap 7 (zrealizowany w kodzie): NPC reagują na moralność gracza
+
+Decyzja Wiktora (dosłownie): „I niech empc ty reagują na to czy ktoś
+jest niewinny lub neutralny czyli czysty oraz na winnego według
+moralności i psychologi". Pełna koncepcja: `docs/NPC_MORALITY.md`.
+
+- **Prawda vs reputacja**: NEON zna prawdę o czynach (moralność
+  −100..100 z `FateComponent`); NPC znają tylko reputację — własną
+  ocenę gracza zbudowaną z osobiście widzianych czynów i plotek.
+  Winny bez świadków uchodzi za czystego, dopóki plotka nie dotrze;
+  rozjazd prawdy i reputacji jest mechaniką gry.
+- **Psychologia NPC** (`Source/LastNeon/NPC/`): osobowość (odwaga,
+  empatia, chciwość, lojalność, strachliwość, sprawiedliwość),
+  emocje (strach, zaufanie, gniew, wdzięczność) i pamięć czynów
+  zanikająca w czasie (czas jako zmienna Q-BRAIN 4D: widziane 90 dni,
+  plotki 30 dni). Ocena per NPC: postrzegana moralność, ścieżka
+  i pewność.
+- **Reakcje**: czysty → zaufanie, pomoc, rabaty, schronienie, zadania
+  zaufania; neutralny → ostrożna uprzejmość i standardowe ceny;
+  winny → strach i unikanie, odmowa handlu albo ceny ×1,6, alarm
+  strażników, konfrontacja odważnych, polowanie łowców nagród przy
+  nagrodzie regionu (postrzegana moralność ≤ −60). Empatyczny NPC
+  oferuje winnemu zadanie odkupienia. Ceny rynku wynikają z oceny
+  konkretnego handlarza (`MarketComponent` + psychologia NPC).
+- **Reputacja i plotka** (`UReputationSubsystem`): czyn gracza widzą
+  NPC w promieniu 30 m z linią wzroku; plotka dociera do regionu
+  pochodzenia po 0,25 dnia i do sąsiadów co dzień (siła ×0,55 na
+  skok, maks. 3 skoki; złe wieści rosną ×1,15, dobre bledną ×0,9).
+- **Rdzeń NEON-a** (`neon-core-server/reputation.py`): `POST /witness`
+  (świadek czynu), `GET /reputation?player=` (prawda NEON-a,
+  postrzegana moralność per region, pewność, nagrody, regiony
+  rozjazdu prawdy i reputacji); `POST /deed` przyjmuje świadków.
+  `GET /world-state` bez zmian (kontrakt UE5).
+
+## Etap 9 (zrealizowany w kodzie): METASeed — cyfrowy mózg NEON-a
+
+Decyzja Marcusa: „METASeed — sztuczny system poznawczy. Projekt
+architektury cyfrowego mózgu obejmującego percepcję, pamięć, uczenie,
+rozumowanie, planowanie, model świata i refleksję."
+
+- METASeed jest architekturą nadrzędną NEON-a: orkiestruje Q-BRAIN 4D
+  (model świata: 3D + czas obliczeniowy), QPY SPATIAL (programowanie
+  przestrzenne = pamięć proceduralna i rozumowanie przestrzenne),
+  Self-Critical Intelligence (refleksja: twierdzenia, krytyka,
+  weryfikacja dowodów, poprawki), ewolucję (uczenie świata)
+  i reputację NPC (rozumowanie moralne) w jeden cykl poznawczy:
+  percepcja → model świata → rozumowanie → planowanie → działanie
+  → refleksja → uczenie.
+- Rdzeń: `metaseed.py` + endpointy `GET /metaseed/state`,
+  `POST /metaseed/cycle`, `GET /metaseed/memory`, `GET /metaseed/plan`;
+  pamięć epizodyczna/semantyczna, wagi decyzji korygowane po refleksji,
+  rejestr twierdzeń i dziennik błędów w stanie świata.
+- UE5: `UMetaSeedSubsystem` (klient cyklu, fallback offline)
+  i `UMetaSeedAdminWidget` (panel admina: cykl warstwa po warstwie).
+- Granice uczciwości: METASeed to architektura systemu poznawczego
+  gry, nie twierdzenie o świadomości/AGI. Szczegóły: `docs/METASEED.md`.
+
 ## NEON jako zewnętrzny rdzeń świata
 
 NEON nie jest częścią kodu gry. Architektura docelowa:
@@ -164,7 +273,11 @@ NEON nie jest częścią kodu gry. Architektura docelowa:
   czat z adminem Marcusem. Rdzeń uczy się maszynowo na danych rozgrywki.
   Implementacja etapu 2: `neon-core-server/` (Python, port 8777) —
   endpointy `POST /deed`, `GET /world-state`, `POST /evolve`,
-  `POST /earthquake`, `GET/POST /admin/messages`, `GET /health`; stan
+  `POST /earthquake`, `GET/POST /admin/messages`, `GET /health`;
+  etap 5 dodaje Q-BRAIN 4D (`qbrain4d.py`): `GET /qbrain/timeline`,
+  `POST /qbrain/project`, `GET /qbrain/forecast`,
+  `POST /qbrain/simulate-deed`; etap 7 dodaje reputację
+  (`reputation.py`): `POST /witness`, `GET /reputation`. Stan
   w `world-state.json` z historią pokoleń, czynów i czatu admina.
   Sejsmika: regiony mają `seismic_activity` (część zerowa — regiony
   bezpieczne; Bielsko-Biała i Wrocław zawsze 0); ewolucja przesuwa

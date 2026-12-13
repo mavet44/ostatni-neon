@@ -23,9 +23,12 @@ i Google Play; na czas rozwoju gra testowana jest na PC/Mac i urządzeniach.
 4. W edytorze utwórz mapę `Content/Maps/L_Poland_MetaUniversum` (patrz `Content/Maps/README.md`)
    z `NavMeshBoundsVolume` (AI wilków i golema) i Blueprinty widgetów
    (`WBP_StatusBar`, `WBP_QuestTracker`, `WBP_Minimap`, `WBP_Hotbar`,
-   `WBP_Splash`, `WBP_Title`, `WBP_Login`, `WBP_Settings`, `WBP_Loading`)
-   oparte o klasy C++ z folderu `Source/LastNeon/UI`; klasy menu przypisz
-   w `ALastNeonHUD` (SplashClass/TitleClass/LoginClass) — przepływ:
+   `WBP_Splash`, `WBP_Title`, `WBP_Login`, `WBP_Settings`, `WBP_Loading`,
+   `WBP_QBRAINAdminTimeline`)
+   oparte o klasy C++ z folderu `Source/LastNeon/UI` oraz
+   `Source/LastNeon/QBRAIN`; klasy menu przypisz
+   w `ALastNeonHUD` (SplashClass/TitleClass/LoginClass), a oś czasu
+   Q-BRAIN w `QBRAINAdminTimelineClass` (widoczna tylko dla admina) — przepływ:
    Splash → Tytuł → Logowanie → gra.
 5. Utwórz Blueprint postaci `BP_LastNeonCharacter` (rodzic: `LastNeonCharacter`),
    dodaj mesh postaci i animacje; ustaw go jako Default Pawn w GameMode mapy.
@@ -52,6 +55,8 @@ i Google Play; na czas rozwoju gra testowana jest na PC/Mac i urządzeniach.
   - `InventoryComponent` — zasoby i hotbar
   - `DestructionComponent` + `DestructibleActor` — destrukcja: zasoby bez XP
   - `NeonWorldSubsystem` — interfejs do rdzenia NEON-a: czas rzeczywisty, ewolucja, wydarzenia, fabuła
+  - `QBRAIN/` — Q-BRAIN 4D: model obliczeniowy 3D + czas t (projekcje wariantów, prognozy regionów/sejsmiki/migracji/pogody, symulacje czynów, oś czasu admina); czas jest zmienną obliczeniową, nie dowodem dodatkowego wymiaru przestrzennego
+  - `METASeed/` — METASeed: architektura poznawcza NEON-a (percepcja, pamięć, uczenie, rozumowanie, planowanie, model świata, refleksja SCI); klient cyklu poznawczego + panel admina Marcusa
   - `PlayerAccountSubsystem` — konta graczy, admin Marcus, zapis postępu
   - `LastNeonSaveGame` — zapis postępu konta (poziom, zasoby, zadania, artefakty)
   - `EchoCompanionActor` — Echo Technomanta (tylko wersja administracyjna)
@@ -74,6 +79,8 @@ i Google Play; na czas rozwoju gra testowana jest na PC/Mac i urządzeniach.
 - `Config/` — Lumen, Nanite, Virtual Shadow Maps, tylko poziom, 30 FPS
 - `Content/Maps/` — plan mapy Polski Meta Universum
 - `docs/UE5_PLAN.md` — plan przeniesienia z bety webowej i roadmapa
+- `docs/QBRAIN4D.md` — koncepcja Q-BRAIN 4D: przestrzenny model obliczeniowy 3D/4D NEON-a (czas jako zmienna obliczeniowa t)
+- `docs/METASEED.md` — METASeed: architektura cyfrowego mózgu NEON-a (7 warstw, cykl poznawczy, endpointy `/metaseed/*`)
 - `docs/MULTIPLAYER.md` — architektura multiplayer (dedicated server + rdzeń NEON-a), uruchomienie serwera
 - `Source/LastNeonServer.Target.cs` — target serwera dedykowanego
 

@@ -1,5 +1,6 @@
 #include "FateComponent.h"
 #include "NeonWorldSubsystem.h"
+#include "NPC/ReputationSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 
@@ -67,6 +68,17 @@ void UFateComponent::RegisterDeed(ELastNeonDeed Deed)
 		if (UNeonWorldSubsystem* Neon = GI->GetSubsystem<UNeonWorldSubsystem>())
 		{
 			Neon->OnPlayerDeed(GetOwner(), Deed, MoralityScore);
+		}
+
+		// Etap 7: świat NPC reaguje na czyn — świadkowie w zasięgu zapamiętują
+		// go osobiście, a plotka rusza w region i do sąsiadów (reputacja != prawda:
+		// czyn bez świadków nie zmienia tego, jak NPC widzą gracza).
+		if (UReputationSubsystem* Reputation = GI->GetSubsystem<UReputationSubsystem>())
+		{
+			if (AActor* DeedOwner = GetOwner())
+			{
+				Reputation->OnDeedCommitted(DeedOwner, Deed, DeedOwner->GetActorLocation());
+			}
 		}
 	}
 }

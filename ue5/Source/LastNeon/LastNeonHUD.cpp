@@ -7,6 +7,8 @@
 #include "UI/TitleWidget.h"
 #include "UI/LoginWidget.h"
 #include "UI/SettingsWidget.h"
+#include "QBRAIN/QBRAINAdminTimelineWidget.h"
+#include "QBRAIN/QBRAINSubsystem.h"
 #include "LastNeonCharacter.h"
 #include "QuestComponent.h"
 #include "NeonWorldSubsystem.h"
@@ -143,6 +145,21 @@ void ALastNeonHUD::ShowGameplayWidgets()
 		Hotbar->AddToViewport(1);
 	}
 
+	// Q-BRAIN 4D: oś czasu świata tylko dla admina Marcusa.
+	UPlayerAccountSubsystem* Accounts = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPlayerAccountSubsystem>() : nullptr;
+	if (QBRAINAdminTimelineClass && Accounts && Accounts->IsAdmin())
+	{
+		QBRAINAdminTimeline = CreateWidget<UQBRAINAdminTimelineWidget>(PC, QBRAINAdminTimelineClass);
+		QBRAINAdminTimeline->AddToViewport(2);
+		if (UQBRAINSubsystem* QBRAIN = GetGameInstance()->GetSubsystem<UQBRAINSubsystem>())
+		{
+			QBRAIN->RequestTimeline();
+			QBRAIN->RequestProjection();
+			QBRAIN->RequestForecast();
+			QBRAINAdminTimeline->RefreshFromQBRAIN(QBRAIN);
+		}
+	}
+
 	RefreshHUD();
 }
 
@@ -178,5 +195,12 @@ void ALastNeonHUD::RefreshHUD()
 	{
 		// Tracker pokazuje żywy postęp zadań z QuestComponent (cele z licznikami).
 		QuestTracker->SetQuests(Character->QuestComponent->GetTrackerStates());
+	}
+	if (QBRAINAdminTimeline && GetGameInstance())
+	{
+		if (UQBRAINSubsystem* QBRAIN = GetGameInstance()->GetSubsystem<UQBRAINSubsystem>())
+		{
+			QBRAINAdminTimeline->RefreshFromQBRAIN(QBRAIN);
+		}
 	}
 }

@@ -1,5 +1,6 @@
 #include "WeatherSubsystem.h"
 #include "NeonWorldSubsystem.h"
+#include "QBRAIN/QBRAINSubsystem.h"
 #include "LastNeonCharacter.h"
 #include "SurvivalComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -10,6 +11,11 @@
 void UWeatherSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+
+	if (UQBRAINSubsystem* QBRAIN = GetQBRAIN())
+	{
+		QBRAIN->OnForecastUpdated.AddDynamic(this, &UWeatherSubsystem::HandleQBRAINForecastUpdated);
+	}
 
 	LastWeatherDate = FDateTime::Now().GetDate();
 	RefreshDailyWeather();
@@ -45,6 +51,24 @@ bool UWeatherSubsystem::IsNeonStormForcedByEvent() const
 	return false;
 }
 
+UQBRAINSubsystem* UWeatherSubsystem::GetQBRAIN() const
+{
+	if (UWorld* World = GetWorld())
+	{
+		if (UGameInstance* GameInstance = World->GetGameInstance())
+		{
+			return GameInstance->GetSubsystem<UQBRAINSubsystem>();
+		}
+	}
+	return nullptr;
+}
+
+void UWeatherSubsystem::HandleQBRAINForecastUpdated(FQBRAINForecast Forecast)
+{
+	// Nowa prognoza Q-BRAIN może zmienić wagi pogody bieżącego dnia.
+	RefreshDailyWeather();
+}
+
 ELastNeonWeather UWeatherSubsystem::ComputeDailyWeather() const
 {
 	// Wydarzenie NEON-a ma pierwszeństwo nad losowaniem.
@@ -57,6 +81,26 @@ ELastNeonWeather UWeatherSubsystem::ComputeDailyWeather() const
 	// żeby pogoda i wydarzenie nie były skorelowane).
 	const FDateTime Now = FDateTime::Now();
 	FRandomStream Stream(Now.GetYear() * 372 + Now.GetMonth() * 31 + Now.GetDay() + 104729);
+
+	// Q-BRAIN 4D: prognoza w zmiennej czasu t dostarcza wag pogody.
+	// Wybór pozostaje deterministyczny dla daty, a wydarzenie NEON-a
+	// nadal ma pierwszeństwo (obsłużone powyżej).
+	if (UQBRAINSubsystem* QBRAIN = GetQBRAIN())
+	{
+		const FQBRAINWeatherForecast Forecast = QBRAIN->GetWeatherForecast();
+		if (Forecast.bAvailable)
+		{
+			const float Roll01 = Stream.FRand();
+			float Cumulative = Forecast.ClearProbability;
+			if (Roll01 < Cumulative) return ELastNeonWeather::Clear;
+			Cumulative += Forecast.RainProbability;
+			if (Roll01 < Cumulative) return ELastNeonWeather::Rain;
+			Cumulative += Forecast.SnowProbability;
+			if (Roll01 < Cumulative) return ELastNeonWeather::Snow;
+			return ELastNeonWeather::NeonStorm;
+		}
+	}
+
 	const int32 Roll = Stream.RandRange(0, 99);
 	const int32 Month = Now.GetMonth();
 
@@ -259,6 +303,10 @@ void UWeatherSubsystem::WeatherTick()
 	if (Today != LastWeatherDate)
 	{
 		LastWeatherDate = Today;
+		if (UQBRAINSubsystem* QBRAIN = GetQBRAIN())
+		{
+			QBRAIN->RequestForecast();
+		}
 		RefreshDailyWeather();
 	}
 	// Wydarzenie NEON-a mogło pojawić się po naszym losowaniu — burza ma pierwszeństwo.

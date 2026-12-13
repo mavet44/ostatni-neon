@@ -11,6 +11,7 @@ class UHotbarWidget;
 class USplashWidget;
 class UTitleWidget;
 class ULoginWidget;
+class UQBRAINAdminTimelineWidget;
 
 /**
  * HUD Last Neon w stylu mobilnych MMORPG: półprzezroczysty i czytelny,
@@ -49,6 +50,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Menu")
 	TSubclassOf<ULoginWidget> LoginClass;
 
+	/** Oś czasu Q-BRAIN 4D — tylko wersja administracyjna Marcusa. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Q-BRAIN 4D|Admin")
+	TSubclassOf<UQBRAINAdminTimelineWidget> QBRAINAdminTimelineClass;
+
 	UFUNCTION(BlueprintCallable, Category = "HUD")
 	void RefreshHUD();
 
@@ -72,6 +77,7 @@ private:
 	TObjectPtr<USplashWidget> Splash;
 	TObjectPtr<UTitleWidget> Title;
 	TObjectPtr<ULoginWidget> Login;
+	TObjectPtr<UQBRAINAdminTimelineWidget> QBRAINAdminTimeline;
 	bool bGameplayWidgetsShown = false;
 	float RefreshTimer = 0.0f;
 };

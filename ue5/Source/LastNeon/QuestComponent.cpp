@@ -263,6 +263,34 @@ void UQuestComponent::BuildCatalog()
 		Q.bRepeatable = true; // każdy silniejszy wstrząs może przynieść nowych ocalałych
 		AddQuest(Q);
 	}
+
+	// --- Zadania NPC (etap 7: oferuje je NPCCharacter::Interact wg psychologii) ---
+
+	{
+		FQuestDefinition Q;
+		Q.QuestId = TEXT("NPC_Trust_Escort");
+		Q.Title = TEXT("Zaufanie ocalałych");
+		Q.Description = TEXT("NPC ufają twoim czystym rękom. Uratuj 2 ocalałych, a wspólnota otworzy przed tobą drzwi.");
+		Q.Kind = EQuestKind::Fate;
+		Q.Objectives.Add(MakeObjective(EQuestObjectiveType::RescueSurvivor, ELastNeonResource::Wood, TEXT(""), 2));
+		Q.RewardXP = 160;
+		Q.RewardResources.Add(ELastNeonResource::Medicine, 2);
+		Q.DeedOnComplete = ELastNeonDeed::SavedLife;
+		AddQuest(Q);
+	}
+	{
+		FQuestDefinition Q;
+		Q.QuestId = TEXT("NPC_Redemption_Return");
+		Q.Title = TEXT("Zwrot długu");
+		Q.Description = TEXT("Empatyczny NPC daje ci szansę odkupienia: zbierz 5 żywności dla potrzebujących i odwiedź Dom NEON-a.");
+		Q.Kind = EQuestKind::Fate;
+		Q.Objectives.Add(MakeObjective(EQuestObjectiveType::CollectResource, ELastNeonResource::Food, TEXT(""), 5));
+		Q.Objectives.Add(MakeObjective(EQuestObjectiveType::VisitLocation, ELastNeonResource::Wood, TEXT("NeonHouse"), 1));
+		Q.RewardXP = 140;
+		Q.DeedOnComplete = ELastNeonDeed::HelpedSurvivor;
+		Q.bRepeatable = true; // odkupienie to droga, nie jednorazowy gest
+		AddQuest(Q);
+	}
 }
 
 FQuestDefinition UQuestComponent::BuildDynamicFateDefinition(const FLastNeonQuestState& State) const

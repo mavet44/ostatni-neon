@@ -12,6 +12,7 @@
 #include "InventoryComponent.h"
 #include "QuestComponent.h"
 #include "CraftingComponent.h"
+#include "NPC/ReputationSubsystem.h"
 #include "WeatherSubsystem.h"
 #include "World/WorldMapSubsystem.h"
 #include "World/WorldMapTypes.h"
@@ -278,6 +279,12 @@ void ALastNeonGameMode::SavePlayerProgress(APawn* PlayerPawn)
 	Save->Artifacts = Character->CraftingComponent->GetOwnedArtifacts();
 	Save->PlayerLocation = Character->GetActorLocation();
 
+	// Etap 7: pamięć NPC o czynach gracza zapisuje się razem z postępem konta.
+	if (UReputationSubsystem* Reputation = GetGameInstance()->GetSubsystem<UReputationSubsystem>())
+	{
+		Save->NPCStates = Reputation->CollectNPCSaveStates();
+	}
+
 	ULastNeonSaveGame::SaveProgressForUser(Accounts->GetCurrentAccount().Username, Save);
 }
 
@@ -310,4 +317,11 @@ void ALastNeonGameMode::LoadPlayerProgress(APawn* PlayerPawn)
 	Character->QuestComponent->RestoreProgress(Save->QuestProgress);
 	Character->CraftingComponent->RestoreArtifacts(Save->Artifacts);
 	Character->SetActorLocation(Save->PlayerLocation);
+
+	// Etap 7: NPC odzyskują pamięć czynów (obecni w świecie od razu,
+	// spawnowani później — w BeginPlay przez stany oczekujące).
+	if (UReputationSubsystem* Reputation = GetGameInstance()->GetSubsystem<UReputationSubsystem>())
+	{
+		Reputation->SetPendingNPCSaveStates(Save->NPCStates);
+	}
 }

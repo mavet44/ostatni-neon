@@ -3,6 +3,7 @@
 #include "Seismic/TerrainCrackActor.h"
 #include "Seismic/SurvivorRubbleActor.h"
 #include "NeonWorldSubsystem.h"
+#include "QBRAIN/QBRAINSubsystem.h"
 #include "World/WorldMapSubsystem.h"
 #include "DestructionComponent.h"
 #include "BuildingPieceActor.h"
@@ -100,6 +101,18 @@ UWorldMapSubsystem* USeismicSubsystem::GetWorldMap() const
 	return nullptr;
 }
 
+UQBRAINSubsystem* USeismicSubsystem::GetQBRAIN() const
+{
+	if (UWorld* World = GetWorld())
+	{
+		if (UGameInstance* GameInstance = World->GetGameInstance())
+		{
+			return GameInstance->GetSubsystem<UQBRAINSubsystem>();
+		}
+	}
+	return nullptr;
+}
+
 // --- Harmonogram losowych wstrząsów ---
 
 void USeismicSubsystem::ScheduleCheck()
@@ -129,7 +142,14 @@ void USeismicSubsystem::ScheduleCheck()
 			continue; // jeden wstrząs na region naraz
 		}
 		const int32 Activity = Neon->GetSeismicActivity(Region);
-		const float Chance = (Activity / 10.0f) * BaseChancePerCheck;
+		float Chance = (Activity / 10.0f) * BaseChancePerCheck;
+		if (UQBRAINSubsystem* QBRAIN = GetQBRAIN())
+		{
+			// Q-BRAIN 4D moduluje harmonogram prognozą ryzyka w czasie.
+			// Mnożnik działa tylko wewnątrz istniejących stref sejsmicznych;
+			// regiony bezpieczne nie są iterowane i pozostają bezpieczne.
+			Chance *= QBRAIN->GetSeismicScheduleMultiplier(Region);
+		}
 		if (RandomStream.FRand() < Chance)
 		{
 			const float Magnitude = RollScheduledMagnitude(Activity, Region);

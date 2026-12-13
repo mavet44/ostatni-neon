@@ -6,6 +6,9 @@ NEON CORE SERVER — zewnętrzny rdzeń NEON-a, boga świata gry Last Neon.
 Serwer jest osobny od kodu gry (UE5). Gra (UNeonWorldSubsystem) wysyła do
 niego czyny graczy i pobiera stan świata, a rdzeń:
   - utrzymuje moralność i ścieżkę losu każdego gracza (Pure/Neutral/Guilty),
+  - zna PRAWDĘ o czynach, ale NPC znają tylko REPUTACJĘ: świadkowie
+    i plotki propagowane w czasie t budują postrzeganie gracza per region
+    (reputation.py; POST /witness, GET /reputation),
   - prowadzi ewolucję świata z samokrytycyzmem (3 warianty, scoring, ryzyka),
   - generuje wydarzenie dnia i korekty algorytmu z obserwacji świata,
   - prowadzi czat admina (Marcus <-> NEON),
@@ -15,7 +18,28 @@ niego czyny graczy i pobiera stan świata, a rdzeń:
     i Wrocław są zawsze bezpieczne (decyzja admina Marcusa),
   - zarządza portalami NEON-a: rzadka, magiczna alternatywa dla dróg
     ciągłego świata; NEON zamyka portale przy wydarzeniach świata
-    (trzęsienie, burza neonowa w regionie trasy).
+    (trzęsienie, burza neonowa w regionie trasy),
+  - używa Q-BRAIN 4D: przestrzennego modelu obliczeniowego 3D/4D,
+    w którym czas jest zmienną obliczeniową t (historia stanów,
+    projekcje wariantów i symulacje konsekwencji czynów), a nie
+    dowodem na fizyczne istnienie dodatkowego wymiaru przestrzennego,
+  - używa QPY SPATIAL: programowania przestrzennego, w którym
+    algorytmy i polecenia NEON-a są rozmieszczone geometrycznie
+    jako węzły, pola wpływu i krawędzie w świecie, zamiast występować
+    wyłącznie jako liniowy tekst,
+  - używa Self-Critical Intelligence: NEON generuje twierdzenia,
+    krytykuje je, weryfikuje dowody w danych świata i projekcjach
+    Q-BRAIN 4D oraz poprawia błędy w rejestrze twierdzeń i dzienniku
+    błędów; decyzje ewolucyjne przechodzą cykl SCI.
+  - działa jako METASeed: sztuczny system poznawczy — architektura
+    cyfrowego mózgu (percepcja, pamięć, uczenie, rozumowanie,
+    planowanie, model świata, refleksja), która orkiestruje powyższe
+    moduły w jeden cykl poznawczy (metaseed.py; /metaseed/*),
+  - prowadzi Algorithmic Responsibility: system odpowiedzialności
+    algorytmicznej — księgę decyzji z przesłankami (SCI, projekcje
+    Q-BRAIN), oczekiwanymi i rzeczywistymi skutkami, błędami i korektami;
+    NEON odpowiada za decyzje autonomiczne, Marcus za wymuszone komendą
+    (responsibility.py; /responsibility/*).
 
 Tylko biblioteka standardowa Pythona 3 (http.server). Stan zapisywany jest
 w pliku world-state.json w katalogu serwera.
@@ -35,7 +59,14 @@ import threading
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
+
+import qbrain4d
+import reputation
+import qpy_spatial
+import metaseed
+import responsibility
+import sci
 
 # ---------------------------------------------------------------------------
 # Stałe zgodne z kodem UE5 (FateComponent.cpp, NeonWorldSubsystem.cpp,
@@ -246,6 +277,21 @@ def seismic_regions_max(region_count):
     return max(1, region_count // 3)
 
 
+def qbrain_contract():
+    """Kontrakt Q-BRAIN 4D zgodny z regułami rdzenia i kodu UE5."""
+    return {
+        "deed_weights": dict(DEED_WEIGHTS),
+        "fate_pure_threshold": FATE_PURE_THRESHOLD,
+        "fate_guilty_threshold": FATE_GUILTY_THRESHOLD,
+        "morality_min": MORALITY_MIN,
+        "morality_max": MORALITY_MAX,
+        "variant_names": list(VARIANT_NAMES),
+        "variant_mutation_scales": list(VARIANT_MUTATION_SCALES),
+        "always_seismic_safe": sorted(ALWAYS_SEISMIC_SAFE),
+        "region_display_pl": dict(REGION_DISPLAY_PL),
+    }
+
+
 # Trasy portali NEON-a (etap 4): rzadka, magiczna alternatywa dla dróg.
 PORTAL_ROUTES = [
     {"name": "Portal_Bielsko_Warszawa", "from_region": "BielskoBiala", "to_region": "Warszawa"},
@@ -282,6 +328,16 @@ def now_iso():
 
 def clamp(value, low, high):
     return max(low, min(high, value))
+
+
+def _query_int(query, name, default):
+    values = query.get(name) or []
+    if not values:
+        return default
+    try:
+        return int(values[0])
+    except (TypeError, ValueError):
+        return default
 
 
 def fate_path_for(morality):
@@ -356,6 +412,63 @@ def normalize_region(raw):
     return REGION_SEED_NAME_MAP.get(text)
 
 
+WITNESSES_MAX = 100  # maks. świadków zgłaszanych przy jednym czynie
+
+
+def parse_witnesses(raw_witnesses, deed_region):
+    """Waliduje pole ``witnesses`` żądania /deed; zwraca (lista, błąd).
+
+    Akceptowane formy: liczba całkowita (tylu świadków osobistych
+    w regionie czynu) albo lista obiektów ``{witness_id, witness_name,
+    region, personal, strength}``. Przy błędzie zwraca (None, komunikat).
+    """
+    if raw_witnesses is None:
+        return [], None
+    if isinstance(raw_witnesses, bool):
+        return None, "Pole 'witnesses' musi być liczbą świadków albo listą obiektów świadków."
+    if isinstance(raw_witnesses, int):
+        if raw_witnesses < 0 or raw_witnesses > WITNESSES_MAX:
+            return None, f"Liczba świadków musi być w zakresie 0-{WITNESSES_MAX} (pole 'witnesses')."
+        if raw_witnesses > 0 and deed_region not in REGION_ORDER:
+            return None, "Świadkowie liczbowi wymagają znanego regionu czynu (pole 'region')."
+        return [
+            {"witness_id": f"witness-{index + 1}", "witness_name": None,
+             "region": deed_region, "personal": True, "strength": 1.0}
+            for index in range(raw_witnesses)
+        ], None
+    if isinstance(raw_witnesses, list):
+        if len(raw_witnesses) > WITNESSES_MAX:
+            return None, f"Maksymalnie {WITNESSES_MAX} świadków przy jednym czynie (pole 'witnesses')."
+        parsed = []
+        for index, item in enumerate(raw_witnesses):
+            if not isinstance(item, dict):
+                return None, f"Świadek nr {index + 1} musi być obiektem (pole 'witnesses')."
+            raw_region = item.get("region", deed_region)
+            region = normalize_region(raw_region)
+            if region is None:
+                return None, (
+                    f"Świadek nr {index + 1}: brak lub nieznany region "
+                    f"(pole 'witnesses[].region' albo region czynu).")
+            personal = item.get("personal", True)
+            if not isinstance(personal, bool):
+                return None, f"Świadek nr {index + 1}: 'personal' musi być wartością logiczną."
+            strength = item.get("strength", 1.0)
+            if isinstance(strength, bool) or not isinstance(strength, (int, float)) \
+                    or not (0.0 <= float(strength) <= 1.0):
+                return None, f"Świadek nr {index + 1}: 'strength' musi być liczbą 0..1."
+            witness_id = item.get("witness_id", item.get("id"))
+            witness_name = item.get("witness_name", item.get("name"))
+            parsed.append({
+                "witness_id": str(witness_id) if witness_id is not None else f"witness-{index + 1}",
+                "witness_name": str(witness_name) if witness_name is not None else None,
+                "region": region,
+                "personal": personal,
+                "strength": float(strength),
+            })
+        return parsed, None
+    return None, "Pole 'witnesses' musi być liczbą świadków albo listą obiektów świadków."
+
+
 def seismic_regions_of(regions):
     """Regiony sejsmiczne (seismic_activity > 0) — tylko tam występują trzęsienia."""
     return [r for r in regions if int(r.get("seismic_activity", 0)) > 0]
@@ -417,6 +530,17 @@ class NeonCore:
         self.state_path = Path(state_path)
         self.lock = threading.RLock()
         self.state = self._load_or_create(seed_path)
+        # Q-BRAIN 4D: upewnij się, że bieżące t ma snapshot na osi czasu.
+        timeline_before = len(self.state.get("qbrain", {}).get("timeline", []))
+        qbrain_changed = qbrain4d.ensure_qbrain_state(self.state, contract=qbrain_contract())
+        qbrain4d.record_snapshot(self.state, "server_start", contract=qbrain_contract())
+        timeline_after = len(self.state.get("qbrain", {}).get("timeline", []))
+        qpy_changed = qpy_spatial.ensure_qpy_state(self.state)
+        reputation_changed = reputation.ensure_reputation_state(self.state)
+        responsibility_changed = responsibility.ensure_responsibility_state(self.state)
+        sci_changed = sci.ensure_sci_state(self.state, contract=qbrain_contract())
+        if qbrain_changed or qpy_changed or reputation_changed or responsibility_changed or sci_changed or timeline_after != timeline_before:
+            self.save()
 
     # -- wczytywanie / tworzenie stanu ------------------------------------
 
@@ -477,6 +601,22 @@ class NeonCore:
             for route in PORTAL_ROUTES
         ])
         state.setdefault("map_expansion", None)
+        # Migracja etapu 5: Q-BRAIN 4D buduje oś czasu z historii i bieżącego stanu.
+        qbrain4d.ensure_qbrain_state(
+            state,
+            contract=qbrain_contract(),
+            timestamp=state.get("updated_at") or now_iso(),
+        )
+        # Migracja reputacji: NEON zna prawdę (players), NPC znają tylko
+        # reputację (świadkowie i plotki) — uzupełnij brakującą strukturę.
+        reputation.ensure_reputation_state(state)
+        # Migracja etapu 6: QPY SPATIAL zapisuje program NEON-a geometrycznie.
+        qpy_spatial.ensure_qpy_state(state)
+        # Migracja etapu 10: Algorithmic Responsibility — księga decyzji NEON-a.
+        responsibility.ensure_responsibility_state(state)
+        # Migracja etapu 8: Self-Critical Intelligence formalizuje samokrytykę
+        # NEON-a w rejestr twierdzeń, krytykę, weryfikację i dziennik błędów.
+        sci.ensure_sci_state(state, contract=qbrain_contract())
 
     def _find_seed(self, seed_path):
         candidates = []
@@ -531,6 +671,9 @@ class NeonCore:
                 for route in PORTAL_ROUTES
             ],
             "map_expansion": None,
+            "qpy_spatial": None,
+            "reputation": {"players": {}},
+            "sci": None,
         }
 
     def _default_state(self):
@@ -710,7 +853,22 @@ class NeonCore:
         with self.lock:
             user_message = self._append_admin_message(self.state, sender, text)
             lowered = text.lower()
-            if "status" in lowered or "raport" in lowered:
+            if "sci" in lowered or "self-critical" in lowered or "twierdzen" in lowered or "samokrytyk" in lowered or "dziennik błęd" in lowered or "dziennik bled" in lowered:
+                reply = self._append_admin_message(
+                    self.state, "NEON", sci.sci_status_text(self.state, contract=qbrain_contract()))
+            elif "reputac" in lowered or "plotk" in lowered or "świadk" in lowered or "swiadk" in lowered:
+                focus_player = next(
+                    (name for name in self.state.get("players", {}) if name.lower() in lowered),
+                    None)
+                reply = self._append_admin_message(
+                    self.state, "NEON", reputation.admin_text(self.state, player=focus_player))
+            elif "qpy" in lowered or "przestrzen" in lowered or "węzł" in lowered or "wezl" in lowered or "pole wpływu" in lowered or "pole wplywu" in lowered:
+                reply = self._append_admin_message(
+                    self.state, "NEON", qpy_spatial.qpy_status_text(self.state))
+            elif "q-brain" in lowered or "qbrain" in lowered or "projekcj" in lowered or "prognoz" in lowered or "oś czasu" in lowered or "os czasu" in lowered:
+                reply = self._append_admin_message(
+                    self.state, "NEON", qbrain4d.admin_text(self.state, contract=qbrain_contract()))
+            elif "status" in lowered or "raport" in lowered:
                 reply = self._append_admin_message(self.state, "NEON", self._status_text())
             elif "ewoluc" in lowered or "cykl" in lowered:
                 # Cykl ewolucji sam dopisuje raport NEON-a do czatu admina.
@@ -778,9 +936,16 @@ class NeonCore:
         )
 
     def _refresh_portals(self):
-        """NEON zamyka portale przy wydarzeniach świata w regionach trasy."""
+        """NEON zamyka portale przy wydarzeniach świata w regionach trasy.
+
+        Każde zamknięcie portalu jest decyzją NEON-a zapisywaną do księgi
+        Algorithmic Responsibility (przesłanka: wydarzenie świata; skutek
+        oczekiwany: portal zamknięty; ewaluacja natychmiastowa).
+        """
         event = self.state.get("event") or {}
         for portal in self.state.get("portals", []):
+            was_open = bool(portal.get("open"))
+            baseline = responsibility.baseline_snapshot(self.state)
             portal["open"] = True
             portal["closed_reason"] = ""
             event_region = event.get("region")
@@ -795,6 +960,32 @@ class NeonCore:
                 portal["open"] = False
                 portal["closed_reason"] = (
                     f"NEON zamknął portal: burza neonowa nad regionem {display}. Zostaje droga.")
+            if was_open and not portal["open"]:
+                decision = responsibility.register_decision(
+                    self.state,
+                    "portal_closure",
+                    f"Zamknięcie portalu {portal['name']}",
+                    portal["closed_reason"],
+                    source="neon_autonomous",
+                    actor="NEON",
+                    premises={
+                        "sci_claims": [{
+                            "claim": f"Portal {portal['name']} jest niebezpieczny przy wydarzeniu "
+                                     f"„{event.get('title', '')}” w regionie {display}.",
+                            "status": "verified",
+                            "confidence": 0.9,
+                            "evidence": [f"wydarzenie świata: {event.get('title')} ({event_region})"],
+                        }],
+                        "data_refs": [f"event:{event.get('title')}", f"region:{event_region}"],
+                    },
+                    expected_effects=[{
+                        "metric": f"portal_open:{portal['name']}",
+                        "expected_value": False,
+                    }],
+                    horizon_generations=0,
+                    baseline=baseline,
+                )
+                responsibility.evaluate_decision(self.state, decision["id"])
 
     def _portals_text(self):
         lines = ["Portale NEON-a — rzadka, magiczna alternatywa dla dróg:"]
@@ -856,8 +1047,16 @@ class NeonCore:
                 return dict(region)
         return None
 
-    def register_earthquake(self, region, magnitude, client_timestamp=None):
-        """Rejestruje trzęsienie z gry/admina. Epicentrum tylko w regionie sejsmicznym."""
+    def register_earthquake(self, region, magnitude, client_timestamp=None,
+                            source="game_report"):
+        """Rejestruje trzęsienie z gry/admina. Epicentrum tylko w regionie sejsmicznym.
+
+        Wstrząs jest decyzją zapisywaną do księgi Algorithmic Responsibility:
+        source=admin_command oznacza wstrząs wymuszony komendą Marcusa
+        (NeonEarthquake) — odpowiedzialność ponosi admin; game_report to
+        wstrząs zgłoszony przez grę. Oczekiwane skutki: +magia, -roślinność,
+        +zagrożenie regionu (szczeliny runiczne), ewaluacja po 1 pokoleniu.
+        """
         with self.lock:
             seismic = seismic_regions_of(self.state["regions"])
             if region not in [r["region"] for r in seismic]:
@@ -871,6 +1070,8 @@ class NeonCore:
             magnitude = round(clamp(float(magnitude), 1.0, 9.0), 1)
             occurred_at = client_timestamp if isinstance(client_timestamp, str) and client_timestamp else now_iso()
             display = REGION_DISPLAY_PL.get(region, region)
+            activity = next(int(r["seismic_activity"]) for r in seismic if r["region"] == region)
+            baseline = responsibility.baseline_snapshot(self.state)
             event = {
                 "title": "Wstrząs sejsmiczny",
                 "description": (
@@ -885,11 +1086,38 @@ class NeonCore:
             self.state["last_earthquake"] = dict(event)
             self._refresh_portals()
             changed_region = self._apply_earthquake_to_region(region, magnitude)
+            decision = responsibility.register_decision(
+                self.state,
+                "earthquake",
+                f"Wstrząs sejsmiczny: {display} (magnituda {magnitude:.1f})",
+                event["description"],
+                source=source if source in responsibility.DECISION_SOURCES else "game_report",
+                actor="Marcus" if source == "admin_command" else "NEON",
+                premises={
+                    "sci_claims": [{
+                        "claim": f"Region {display} jest strefą sejsmiczną o aktywności {activity}/10; "
+                                 f"wstrząs otworzy runiczne szczeliny (+magia), uszkodzi roślinność "
+                                 f"i podniesie zagrożenie.",
+                        "status": "verified",
+                        "confidence": 0.85,
+                        "evidence": [f"seismic_activity={activity}", f"magnitude={magnitude:.1f}"],
+                    }],
+                    "data_refs": [f"region:{region}", f"seismic_activity:{activity}"],
+                },
+                expected_effects=[
+                    {"metric": f"region_magic_level:{region}", "expected_delta": 1, "tolerance": 1.5},
+                    {"metric": f"region_vegetation:{region}", "expected_delta": -1, "tolerance": 1.5},
+                    {"metric": f"region_danger:{region}", "expected_delta": 1, "tolerance": 1.5},
+                ],
+                horizon_generations=1,
+                baseline=baseline,
+            )
             message = self._append_admin_message(
                 self.state, "NEON",
                 f"Wstrząs sejsmiczny: {region} ({display}), magnituda {magnitude:.1f}. "
                 f"Runiczne szczeliny podniosły magię regionu; roślinność ucierpiała. "
                 f"Regiony bezpieczne pozostają spokojne.")
+            qbrain4d.record_snapshot(self.state, "earthquake", contract=qbrain_contract())
             self.save()
             return {
                 "ok": True,
@@ -897,14 +1125,32 @@ class NeonCore:
                 "region_state": changed_region,
                 "seismic_regions": [r["region"] for r in seismic_regions_of(self.state["regions"])],
                 "neon_message": message["text"],
+                "responsibility_decision": decision["id"],
             }
 
     # -- czyny graczy ---------------------------------------------------------
 
     def register_deed(self, player, deed, region=None, client_morality=None,
-                      client_timestamp=None):
-        """Rejestruje czyn gracza: waga z FateComponent, moralność -100..100, historia."""
+                      client_timestamp=None, witnesses=None):
+        """Rejestruje czyn gracza: waga z FateComponent, moralność -100..100, historia.
+
+        Opcjonalni ``witnesses`` (lista z ``parse_witnesses``) budują
+        reputację gracza u NPC; bez świadków czyn zmienia tylko prawdę
+        znaną NEON-owi, a NPC nadal widzą gracza jak wcześniej.
+        """
         with self.lock:
+            # Baseline księgi decyzji: stan przed czynem (do ewaluacji skutków).
+            responsibility_baseline = responsibility.baseline_snapshot(self.state)
+            # Q-BRAIN 4D najpierw symuluje konsekwencje czynu w czasie.
+            # Symulacja nie mutuje świata; dopiero poniższa rejestracja jest decyzją NEON-a.
+            qbrain_simulation = qbrain4d.simulate_deed(
+                self.state,
+                player=player,
+                deed=deed,
+                region=region if region in REGION_ORDER else None,
+                generations=5,
+                contract=qbrain_contract(),
+            )
             weight = DEED_WEIGHTS[deed]
             record = self.state["players"].get(player)
             morality_before = float(record["morality"]) if record else 0.0
@@ -933,6 +1179,52 @@ class NeonCore:
                 "received_at": now_iso(),
             })
             self.state["deed_history"] = self.state["deed_history"][-DEED_HISTORY_MAX:]
+            qbrain4d.record_deed_event(self.state, self.state["deed_history"][-1])
+            qbrain4d.record_analysis(self.state, "deed_simulation", qbrain_simulation)
+            # Reputacja: świadkowie czynu budują postrzeganie NPC i plotki.
+            # Czyn bez świadków zmienia tylko prawdę znaną NEON-owi.
+            reputation_summary = self._apply_witnesses_locked(
+                player=player, deed=deed, deed_region=region,
+                witnesses=witnesses or [], timestamp=timestamp)
+            # Algorithmic Responsibility: przypisanie zadania losu jest decyzją
+            # NEON-a — przesłanki: symulacja Q-BRAIN i ocena moralna SCI;
+            # skutek oczekiwany: moralność i ścieżka losu zgodne z wagą czynu.
+            fate_quest = fate_quest_for(path)
+            decision = responsibility.register_decision(
+                self.state,
+                "fate_quest",
+                f"Zadanie losu dla gracza {player}: {fate_quest['title']}",
+                f"Czyn {deed} (waga {weight:+.0f}) przesunął moralność gracza {player} "
+                f"do {morality:.1f} (ścieżka {path}). NEON przypisuje zadanie losu "
+                f"{fate_quest['quest_id']}.",
+                source="neon_autonomous",
+                actor="NEON",
+                premises={
+                    "sci_claims": [{
+                        "claim": f"Gracz {player} po czynie {deed} należy do ścieżki losu {path} "
+                                 f"(moralność {morality:.1f}).",
+                        "status": "verified",
+                        "confidence": 0.95,
+                        "evidence": [f"deed_weight={weight}", f"morality {morality_before:.1f} -> {morality:.1f}"],
+                    }],
+                    "qbrain_projection": {
+                        "deed_simulation": {
+                            "morality_after": qbrain_simulation.get("morality_after"),
+                            "fate_path_after": qbrain_simulation.get("fate_path_after"),
+                            "horizon_generations": qbrain_simulation.get("horizon_generations"),
+                        }
+                    },
+                    "data_refs": [f"player:{player}", f"deed:{deed}"],
+                },
+                expected_effects=[
+                    {"metric": f"player_morality:{player}",
+                     "expected_delta": round(morality - morality_before, 4), "tolerance": 0.01},
+                    {"metric": f"player_fate_path:{player}", "expected_value": path},
+                ],
+                horizon_generations=0,
+                baseline=responsibility_baseline,
+            )
+            responsibility.evaluate_decision(self.state, decision["id"])
             self.save()
             return {
                 "ok": True,
@@ -944,7 +1236,96 @@ class NeonCore:
                 "fate_path": path,
                 "neon_message": neon_message_for_deed(deed, morality),
                 "fate_quest": fate_quest_for(path),
+                "qbrain_simulation": qbrain_simulation,
+                "reputation": reputation_summary,
+                "responsibility_decision": decision["id"],
             }
+
+    # -- reputacja: prawda NEON-a vs postrzeganie NPC ------------------------
+
+    def _apply_witnesses_locked(self, player, deed, deed_region, witnesses, timestamp):
+        """Zastosuj świadków czynu do reputacji; zwraca podsumowanie dla /deed."""
+        try:
+            reputation.to_unix_seconds(timestamp)
+        except ValueError:
+            timestamp = None  # nieparsowalny czas klienta: reputacja liczona od teraz
+        applied = 0
+        for witness in witnesses:
+            reputation.record_witness(
+                self.state,
+                player=player,
+                deed=deed,
+                region=witness["region"],
+                witness_id=witness.get("witness_id"),
+                witness_name=witness.get("witness_name"),
+                personal=witness.get("personal", True),
+                strength=witness.get("strength", 1.0),
+                timestamp=timestamp,
+            )
+            applied += 1
+        summary = {
+            "witnesses_applied": applied,
+            "region": deed_region if deed_region in REGION_ORDER else None,
+            "region_perceived_morality": None,
+            "region_perceived_path": None,
+            "confidence_region": None,
+            "bounty_active": False,
+            "note": "NEON zna prawdę; NPC znają tylko reputację.",
+        }
+        if deed_region in REGION_ORDER:
+            # Widok „po zmianie” liczony na późniejszy z czasu czynu i teraz,
+            # żeby świadkowie zapisani z dokładnością ułamków sekundy nie
+            # wypadali z widoku przez sekundowe obcięcie timestampu czynu.
+            view_now = max(
+                reputation.to_unix_seconds(timestamp),
+                reputation.to_unix_seconds(None))
+            view = reputation.reputation_view(
+                self.state, player, region=deed_region, now=view_now)
+            region_view = view["regions"][deed_region]
+            summary["region_perceived_morality"] = region_view["perceived_morality"]
+            summary["region_perceived_path"] = region_view["perceived_path"]
+            summary["confidence_region"] = region_view["confidence"]
+            summary["bounty_active"] = region_view["bounty"]
+        return summary
+
+    def register_witness(self, player, deed, region, witness_id=None,
+                         witness_name=None, personal=True, strength=1.0,
+                         timestamp=None):
+        """Rejestruje świadka czynu (POST /witness) — tylko reputacja, nie prawda."""
+        with self.lock:
+            result = reputation.record_witness(
+                self.state,
+                player=player,
+                deed=deed,
+                region=region,
+                witness_id=witness_id,
+                witness_name=witness_name,
+                personal=personal,
+                strength=strength,
+                timestamp=timestamp,
+            )
+            self.save()
+            return {
+                "ok": True,
+                "player": player,
+                "deed": deed,
+                "region": region,
+                "perceived_morality_region": result["perceived_morality"],
+                "perceived_path_region": result["perceived_path"],
+                "confidence_region": result["confidence"],
+                "rumor_created": result["rumor_created"],
+                "bounty_active": result["bounty_active"],
+                "witnessed_deeds_region": result["witnessed_deeds"],
+                "active_rumors_region": result["active_rumors"],
+                "witness": result["witness"],
+                "timestamp": result["timestamp"],
+            }
+
+    def reputation_view(self, player, region=None, now=None):
+        """Widok reputacji gracza: prawda NEON-a vs postrzeganie NPC per region."""
+        with self.lock:
+            return reputation.reputation_view(
+                self.state, player, region=region, now=now)
 
     # -- stan świata (odczyt dla gry) -----------------------------------------
 
@@ -969,12 +1350,226 @@ class NeonCore:
                 "last_earthquake": state.get("last_earthquake"),
                 "portals": [dict(p) for p in state.get("portals", [])],
                 "map_expansion": state.get("map_expansion"),
+                "qbrain": {
+                    "model": qbrain4d.MODEL_NAME,
+                    "version": qbrain4d.MODEL_VERSION,
+                    "definition": qbrain4d.MODEL_DEFINITION,
+                    "coordinate_model": state.get("qbrain", {}).get("coordinate_model"),
+                    "timeline_count": len(state.get("qbrain", {}).get("timeline", [])),
+                    "last_projection": state.get("qbrain", {}).get("last_projection"),
+                    "last_forecast_available": state.get("qbrain", {}).get("last_forecast") is not None,
+                    "endpoints": [
+                        "GET /qbrain/timeline",
+                        "POST /qbrain/project",
+                        "GET /qbrain/forecast",
+                        "POST /qbrain/simulate-deed",
+                    ],
+                },
+                "qpy_spatial": {
+                    "model": "QPY SPATIAL",
+                    "version": qpy_spatial.QPY_VERSION,
+                    "definition": state.get("qpy_spatial", {}).get("definition"),
+                    "program_count": len(state.get("qpy_spatial", {}).get("programs", [])),
+                    "node_count": len(state.get("qpy_spatial", {}).get("nodes", [])),
+                    "edge_count": len(state.get("qpy_spatial", {}).get("edges", [])),
+                    "conflict_count": len(qpy_spatial.detect_conflicts(state)),
+                    "endpoints": [
+                        "GET /qpy/program",
+                        "POST /qpy/evaluate",
+                        "POST /qpy/node",
+                        "POST /qpy/edge",
+                        "GET /qpy/conflicts",
+                    ],
+                },
             }
 
     def health(self):
         with self.lock:
             return {"ok": True, "service": "neon-core",
-                    "generation": self.state["generation"]}
+                    "generation": self.state["generation"],
+                    "qbrain": {"model": qbrain4d.MODEL_NAME, "version": qbrain4d.MODEL_VERSION},
+                    "qpy_spatial": {"model": "QPY SPATIAL", "version": qpy_spatial.QPY_VERSION},
+                    "metaseed": {"model": "METASeed", "version": metaseed.METASEED_VERSION}}
+
+    # -- Q-BRAIN 4D: oś czasu, projekcje, prognozy, symulacje czynów ---------
+
+    def qbrain_timeline(self, limit=80):
+        with self.lock:
+            return qbrain4d.timeline_view(self.state, limit=limit, contract=qbrain_contract())
+
+    def qbrain_project(self, generations=5, variant_indices=None):
+        with self.lock:
+            projection = qbrain4d.project_variants(
+                self.state,
+                generations=generations,
+                variant_indices=variant_indices,
+                contract=qbrain_contract(),
+            )
+            qbrain4d.record_analysis(self.state, "projection", projection)
+            self.save()
+            return projection
+
+    def qbrain_forecast(self, horizon_generations=5, horizon_days=7):
+        with self.lock:
+            result = qbrain4d.forecast(
+                self.state,
+                horizon_generations=horizon_generations,
+                horizon_days=horizon_days,
+                contract=qbrain_contract(),
+            )
+            qbrain4d.record_analysis(self.state, "forecast", result)
+            self.save()
+            return result
+
+    def qbrain_simulate_deed(self, player, deed, region=None, generations=5,
+                             current_morality=None):
+        with self.lock:
+            result = qbrain4d.simulate_deed(
+                self.state,
+                player=player,
+                deed=deed,
+                region=region,
+                generations=generations,
+                current_morality=current_morality,
+                contract=qbrain_contract(),
+            )
+            qbrain4d.record_analysis(self.state, "deed_simulation", result)
+            self.save()
+            return result
+
+    # -- QPY SPATIAL: program geometryczny NEON-a -----------------------------
+
+    def qpy_program(self):
+        with self.lock:
+            qpy_spatial.ensure_qpy_state(self.state)
+            return qpy_spatial.program_view(self.state)
+
+    def qpy_evaluate(self, payload):
+        with self.lock:
+            qpy_spatial.ensure_qpy_state(self.state)
+            payload = dict(payload or {})
+            horizon = payload.get("projection_horizon_generations", 5)
+            try:
+                horizon = int(horizon)
+            except (TypeError, ValueError):
+                horizon = 5
+            # QPY wykonuje geometrię w czasie Q-BRAIN: świeża prognoza
+            # zasila pola sejsmiczne, pogodowe i migracyjne.
+            forecast = qbrain4d.forecast(
+                self.state,
+                horizon_generations=horizon,
+                horizon_days=7,
+                contract=qbrain_contract(),
+            )
+            qbrain4d.record_analysis(self.state, "forecast", forecast)
+            payload["_qbrain_forecast"] = forecast
+            context = payload.get("context") if isinstance(payload.get("context"), dict) else {}
+            deed = normalize_deed(context.get("deed") or payload.get("deed"))
+            if deed:
+                player = str(context.get("player") or payload.get("player") or "Marcus")
+                region = normalize_region(context.get("region") or payload.get("region"))
+                simulation = qbrain4d.simulate_deed(
+                    self.state,
+                    player=player,
+                    deed=deed,
+                    region=region,
+                    generations=horizon,
+                    current_morality=context.get("morality", payload.get("morality")),
+                    contract=qbrain_contract(),
+                )
+                qbrain4d.record_analysis(self.state, "deed_simulation", simulation)
+                payload["_qbrain_projection"] = simulation
+                context = dict(context)
+                context["deed"] = deed
+                context["player"] = player
+                context["fate_path"] = simulation.get("fate_path_after") or simulation.get("fate_path")
+                context["morality"] = simulation.get("morality_after", context.get("morality"))
+                payload["context"] = context
+            result = qpy_spatial.evaluate_program(self.state, payload)
+            result["qbrain_forecast_source"] = "qbrain4d.forecast"
+            self.save()
+            return result
+
+    def qpy_add_node(self, payload):
+        with self.lock:
+            result = qpy_spatial.add_node(self.state, payload)
+            if result.get("ok"):
+                self.save()
+            return result
+
+    def qpy_add_edge(self, payload):
+        with self.lock:
+            result = qpy_spatial.add_edge(self.state, payload)
+            if result.get("ok"):
+                self.save()
+            return result
+
+    def qpy_conflicts(self):
+        with self.lock:
+            return qpy_spatial.conflicts_view(self.state)
+
+    # -- METASeed: cykl poznawczy cyfrowego mózgu NEON-a ----------------------
+
+    def metaseed_state(self):
+        with self.lock:
+            metaseed.ensure_metaseed_state(self.state)
+            return metaseed.state_view(self.state)
+
+    def metaseed_memory(self, limit=40):
+        with self.lock:
+            metaseed.ensure_metaseed_state(self.state)
+            return metaseed.memory_view(self.state, limit=limit)
+
+    def metaseed_plan(self):
+        with self.lock:
+            metaseed.ensure_metaseed_state(self.state)
+            return metaseed.plan_view(self.state)
+
+    def metaseed_cycle(self, payload=None):
+        with self.lock:
+            payload = dict(payload or {})
+            observations = payload.get("observations")
+            if observations is not None and not isinstance(observations, list):
+                return {"ok": False, "error": "Pole 'observations' musi być listą obserwacji."}
+            generations = payload.get("generations", 5)
+            try:
+                generations = max(1, min(int(generations), 25))
+            except (TypeError, ValueError):
+                generations = 5
+            # Model świata: prognoza i projekcja Q-BRAIN 4D zasilają cykl.
+            forecast = qbrain4d.forecast(
+                self.state, horizon_generations=generations, horizon_days=7,
+                contract=qbrain_contract())
+            qbrain4d.record_analysis(self.state, "forecast", forecast)
+            projection = qbrain4d.project_variants(
+                self.state, generations=generations, contract=qbrain_contract())
+            qbrain4d.record_analysis(self.state, "projection", projection)
+            # Rozumowanie przestrzenne: ocena programu QPY w bieżącej geometrii.
+            qpy_evaluation = None
+            try:
+                qpy_spatial.ensure_qpy_state(self.state)
+                qpy_evaluation = qpy_spatial.evaluate_program(
+                    self.state, {"_qbrain_forecast": forecast})
+            except Exception:
+                qpy_evaluation = None
+            # Reputacje graczy jako wejście rozumowania moralnego.
+            reputation_views = {}
+            for player_name in (self.state.get("players") or {}):
+                try:
+                    reputation_views[player_name] = reputation.reputation_view(
+                        self.state, player_name)
+                except Exception:
+                    pass
+            report = metaseed.run_cognitive_cycle(
+                self.state,
+                observations=observations,
+                qbrain_forecast=forecast,
+                qbrain_projection=projection,
+                reputation_views=reputation_views,
+                qpy_evaluation=qpy_evaluation,
+            )
+            self.save()
+            return report
 
     # -- ewolucja z samokrytycyzmem -------------------------------------------
 
@@ -1044,9 +1639,21 @@ class NeonCore:
         """Zastosowanie wariantu — dokładnie UNeonWorldSubsystem::ApplyEvolutionVariant."""
         scale = VARIANT_MUTATION_SCALES[variant_index]
         species_changes = []
+        leader = max(self.state["species"], key=lambda s: s["fitness"], default=None)
+        leader_name = leader["name"] if leader else None
+        leader_fitness = leader["fitness"] if leader else 0.0
+        winter = datetime.now().month in (12, 1, 2)
         for species in self.state["species"]:
             before = species["fitness"]
             drift = rng.uniform(-scale, scale)
+            # Zabezpieczenia Q-BRAIN 4D — identyczne jak w projekcji qbrain4d.py:
+            # hamulec lidera, ochrona niszy słabego gatunku i limit kary zimowej.
+            if leader_fitness > 1.3 and species["name"] == leader_name and drift > 0:
+                drift *= 0.45
+            if before < 0.7:
+                drift = max(drift, -0.01) + 0.015
+            if winter and "wytrzymałość" in species.get("traits", []):
+                drift = max(drift, -0.05)
             species["fitness"] = round(clamp(before + drift, FITNESS_MIN, FITNESS_MAX), 4)
             new_traits = []
             if species["fitness"] > 1.15 and rng.random() < 0.35:
@@ -1152,37 +1759,47 @@ class NeonCore:
         """Jeden cykl ewolucji z samokrytycyzmem (wywoływany pod blokadą)."""
         state = self.state
         previous_generation = state["generation"]
-        state["generation"] += 1
-        generation = state["generation"]
+        generation = previous_generation + 1
 
         # Deterministyczny seed jak w UE5: rok*10000 + miesiąc*100 + dzień + pokolenie*7919.
         now = datetime.now()
         seed = now.year * 10000 + now.month * 100 + now.day + generation * 7919
-        rng = random.Random(seed)
 
-        # Samokrytycyzm: wygeneruj 3 warianty, oceń ryzyka, wybierz najlepszy.
+        # Q-BRAIN 4D: samokrytycyzm oparty o projekcję trajektorii w czasie,
+        # a nie tylko o bieżący krok. Czas jest zmienną obliczeniową t:
+        # NEON porównuje warianty na horyzoncie 5 pokoleń i odrzuca te,
+        # których przyszła trajektoria przekracza próg bezpieczeństwa.
+        qbrain_projection = qbrain4d.project_variants(
+            state,
+            generations=5,
+            contract=qbrain_contract(),
+            base_seed=seed,
+            current_date=now.date(),
+        )
+        qbrain_by_index = {v["index"]: v for v in qbrain_projection["variants"]}
+        legacy_rng = random.Random(seed + 999983)
         variants = []
-        best_index, best_score = 1, None
         for index in range(3):
-            score = self._score_variant(index, rng)
+            legacy_score = self._score_variant(index, legacy_rng)
+            projected = qbrain_by_index[index]
+            risks = list(dict.fromkeys(projected["risks"] + self._variant_risks(index)))
             variants.append({
                 "index": index,
                 "name": VARIANT_NAMES[index],
-                "score": score,
-                "risks": self._variant_risks(index),
+                "score": projected["decision_score"],
+                "legacy_one_step_score": legacy_score,
+                "qbrain_decision_score": projected["decision_score"],
+                "qbrain_max_risk": projected["max_risk"],
+                "qbrain_terminal_risk": projected["terminal_risk"],
+                "qbrain_min_fitness": projected["min_fitness"],
+                "qbrain_avg_uncertainty": projected["avg_uncertainty"],
+                "qbrain_rejected": projected["rejected"],
+                "risks": risks,
             })
-            if best_score is None or score > best_score:
-                best_index, best_score = index, score
+        best_index = qbrain_projection["recommended_variant"]["index"]
+        best_score = qbrain_projection["recommended_variant"]["decision_score"]
         chosen_name = VARIANT_NAMES[best_index]
-        runner_up = max((v for v in variants if v["index"] != best_index),
-                        key=lambda v: v["score"], default=None)
-        reason = (
-            f"Wariant {chosen_name} uzyskał najwyższy wynik ({best_score:.2f})"
-            + (f", wyższy od wariantu {runner_up['name']} ({runner_up['score']:.2f})"
-               if runner_up else "")
-            + " — najlepszy bilans rozwoju i bezpieczeństwa; pozostałe warianty "
-              "odrzucono ze względu na wykryte ryzyka."
-        )
+        reason = qbrain_projection["decision_reason"]
         self_critique = {
             "generation": generation,
             "date": now.date().isoformat(),
@@ -1191,9 +1808,14 @@ class NeonCore:
             "chosen": chosen_name,
             "chosen_index": best_index,
             "reason": reason,
+            "qbrain_projection": qbrain4d.projection_summary(qbrain_projection),
         }
 
-        species_changes, new_species, region_changes = self._apply_variant(best_index, rng)
+        state["generation"] = generation
+        # Pierwszy krok projekcji Q-BRAIN i rzeczywiste zastosowanie wariantu
+        # używają tego samego seeda oraz tych samych zabezpieczeń modelu.
+        apply_rng = random.Random(seed + best_index * 100003)
+        species_changes, new_species, region_changes = self._apply_variant(best_index, apply_rng)
         state["event"] = daily_event_for(now.date(), regions=state["regions"])
         self._refresh_portals()
         if state["event"].get("seismic"):
@@ -1210,6 +1832,9 @@ class NeonCore:
         state["self_critique"] = self_critique
         state["self_critique_history"].append(self_critique)
         state["algorithm_adjustments"].append(adjustment)
+        qbrain4d.record_projection_decision(
+            state, qbrain_projection, best_index, generation, timestamp=self_critique["timestamp"])
+        qbrain4d.record_snapshot(state, "evolution", contract=qbrain_contract())
 
         event = state["event"]
         neon_message = (
@@ -1220,7 +1845,9 @@ class NeonCore:
             f"{s['name']} {s['fitness']:.2f}" for s in state["species"])
         admin_text = (
             f"NEON — ewolucja świata: {neon_message} "
-            f"Wybrany wariant: {chosen_name} (wynik {best_score:.2f}). "
+            f"Wybrany wariant: {chosen_name} (wynik Q-BRAIN {best_score:.2f}, "
+            f"horyzont {qbrain_projection['horizon_generations']} pokoleń, "
+            f"maks. ryzyko {qbrain_projection['recommended_variant']['max_risk']:.2f}). "
             f"Gatunki: {species_summary}. "
             + (f"Nowy gatunek: {new_species['name']} (fitness {new_species['fitness']:.2f}). "
                if new_species else "")
@@ -1267,6 +1894,7 @@ class NeonCore:
             "event": dict(event),
             "algorithm_adjustment": adjustment,
             "self_critique": self_critique,
+            "qbrain_projection": qbrain4d.projection_summary(qbrain_projection),
             "neon_message": neon_message,
             "seismic_regions": [r["region"] for r in seismic_regions_of(state["regions"])],
             "last_earthquake": state.get("last_earthquake"),
@@ -1340,12 +1968,33 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        path = urlparse(self.path).path.rstrip("/") or "/"
+        parsed = urlparse(self.path)
+        path = parsed.path.rstrip("/") or "/"
+        query = parse_qs(parsed.query)
         core = self.server.neon_core
         if path == "/health":
             self._send_json(200, core.health())
         elif path == "/world-state":
             self._send_json(200, core.world_state_view())
+        elif path == "/qbrain/timeline":
+            self._send_json(200, core.qbrain_timeline(limit=_query_int(query, "limit", 80)))
+        elif path == "/qbrain/forecast":
+            self._send_json(200, core.qbrain_forecast(
+                horizon_generations=_query_int(query, "horizon_generations", _query_int(query, "generations", 5)),
+                horizon_days=_query_int(query, "horizon_days", _query_int(query, "days", 7)),
+            ))
+        elif path == "/reputation":
+            self._handle_reputation(core, query)
+        elif path == "/qpy/program":
+            self._send_json(200, core.qpy_program())
+        elif path == "/qpy/conflicts":
+            self._send_json(200, core.qpy_conflicts())
+        elif path == "/metaseed/state":
+            self._send_json(200, core.metaseed_state())
+        elif path == "/metaseed/memory":
+            self._send_json(200, core.metaseed_memory(limit=_query_int(query, "limit", 40)))
+        elif path == "/metaseed/plan":
+            self._send_json(200, core.metaseed_plan())
         elif path == "/admin/messages":
             self._send_json(200, core.admin_messages())
         elif path == "/":
@@ -1357,13 +2006,28 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
                     "GET /health",
                     "GET /world-state",
                     "POST /deed",
+                    "POST /witness",
+                    "GET /reputation",
                     "POST /earthquake",
                     "POST /evolve",
+                    "GET /qbrain/timeline",
+                    "POST /qbrain/project",
+                    "GET /qbrain/forecast",
+                    "POST /qbrain/simulate-deed",
+                    "GET /qpy/program",
+                    "POST /qpy/evaluate",
+                    "POST /qpy/node",
+                    "POST /qpy/edge",
+                    "GET /qpy/conflicts",
+                    "GET /metaseed/state",
+                    "POST /metaseed/cycle",
+                    "GET /metaseed/memory",
+                    "GET /metaseed/plan",
                     "GET /admin/messages",
                     "POST /admin/messages",
                 ],
             })
-        elif path in ("/deed", "/evolve", "/earthquake"):
+        elif path in ("/deed", "/witness", "/evolve", "/earthquake", "/qbrain/project", "/qbrain/simulate-deed", "/qpy/evaluate", "/qpy/node", "/qpy/edge", "/metaseed/cycle"):
             self._send_error_json(405, f"Metoda GET niedozwolona dla {path}; użyj POST.")
         else:
             self._send_error_json(404, f"Nieznana ścieżka: {path}")
@@ -1373,18 +2037,42 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
         core = self.server.neon_core
         if path == "/deed":
             self._handle_deed(core)
+        elif path == "/witness":
+            self._handle_witness(core)
         elif path == "/earthquake":
             self._handle_earthquake(core)
         elif path == "/evolve":
             self._handle_evolve(core)
+        elif path == "/qbrain/project":
+            self._handle_qbrain_project(core)
+        elif path == "/qbrain/simulate-deed":
+            self._handle_qbrain_simulate_deed(core)
+        elif path == "/qpy/evaluate":
+            self._handle_qpy_evaluate(core)
+        elif path == "/qpy/node":
+            self._handle_qpy_node(core)
+        elif path == "/qpy/edge":
+            self._handle_qpy_edge(core)
+        elif path == "/metaseed/cycle":
+            self._handle_metaseed_cycle(core)
         elif path == "/admin/messages":
             self._handle_admin_message(core)
-        elif path in ("/health", "/world-state"):
+        elif path in ("/health", "/world-state", "/reputation", "/qbrain/timeline", "/qbrain/forecast", "/qpy/program", "/qpy/conflicts", "/metaseed/state", "/metaseed/memory", "/metaseed/plan"):
             self._send_error_json(405, f"Metoda POST niedozwolona dla {path}; użyj GET.")
         else:
             self._send_error_json(404, f"Nieznana ścieżka: {path}")
 
     # -- endpointy -------------------------------------------------------------
+
+    def _handle_metaseed_cycle(self, core):
+        payload = self._read_optional_json_body()
+        if payload is None:
+            return
+        result = core.metaseed_cycle(payload)
+        if not result.get("ok"):
+            self._send_error_json(400, result.get("error", "Błąd cyklu METASeed."))
+            return
+        self._send_json(200, result)
 
     def _handle_deed(self, core):
         payload = self._read_json_body()
@@ -1410,14 +2098,103 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
         client_morality = payload.get("morality")
         if not isinstance(client_morality, (int, float)) or isinstance(client_morality, bool):
             client_morality = None
+        witnesses, witnesses_error = parse_witnesses(payload.get("witnesses"), region)
+        if witnesses_error is not None:
+            self._send_error_json(400, witnesses_error, {"known_regions": REGION_ORDER})
+            return
         result = core.register_deed(
             player=player,
             deed=deed,
             region=region,
             client_morality=client_morality,
             client_timestamp=payload.get("timestamp"),
+            witnesses=witnesses,
         )
         self._send_json(200, result)
+
+    def _handle_witness(self, core):
+        payload = self._read_json_body()
+        if payload is None:
+            return
+        raw_player = payload.get("player", payload.get("player_name", payload.get("name")))
+        player = str(raw_player).strip() if raw_player is not None else ""
+        if not player:
+            self._send_error_json(400, "Brak gracza (pole 'player').")
+            return
+        raw_deed = payload.get("deed", payload.get("deed_type", payload.get("type")))
+        deed = normalize_deed(raw_deed)
+        if deed is None:
+            self._send_error_json(
+                400,
+                "Brak lub nieznany czyn (pole 'deed').",
+                {"known_deeds": sorted(DEED_WEIGHTS)},
+            )
+            return
+        region = normalize_region(payload.get("region"))
+        if region is None:
+            self._send_error_json(400, "Brak lub nieznany region (pole 'region').",
+                                  {"known_regions": REGION_ORDER})
+            return
+        personal = payload.get("personal", True)
+        if not isinstance(personal, bool):
+            self._send_error_json(400, "Pole 'personal' musi być wartością logiczną (true/false).")
+            return
+        strength = payload.get("strength", 1.0)
+        if isinstance(strength, bool) or not isinstance(strength, (int, float)) \
+                or not (0.0 <= float(strength) <= 1.0):
+            self._send_error_json(400, "Siła świadka musi być liczbą 0..1 (pole 'strength').")
+            return
+        timestamp = payload.get("timestamp")
+        if timestamp is not None:
+            try:
+                reputation.to_unix_seconds(timestamp)
+            except ValueError:
+                self._send_error_json(
+                    400,
+                    "Nieparsowalny znacznik czasu (pole 'timestamp'; sekundy unix albo ISO 8601).")
+                return
+        witness_id = payload.get("witness_id", payload.get("id"))
+        witness_name = payload.get("witness_name")
+        result = core.register_witness(
+            player=player,
+            deed=deed,
+            region=region,
+            witness_id=str(witness_id) if witness_id is not None else None,
+            witness_name=str(witness_name) if witness_name is not None else None,
+            personal=personal,
+            strength=float(strength),
+            timestamp=timestamp,
+        )
+        self._send_json(200, result)
+
+    def _handle_reputation(self, core, query):
+        players = query.get("player") or []
+        player = players[0].strip() if players else ""
+        if not player:
+            self._send_error_json(
+                400,
+                "Brak gracza (parametr 'player', np. /reputation?player=Marcus).")
+            return
+        region = None
+        regions = query.get("region") or []
+        if regions:
+            region = normalize_region(regions[0])
+            if region is None:
+                self._send_error_json(400, "Nieznany region (parametr 'region').",
+                                      {"known_regions": REGION_ORDER})
+                return
+        now = None
+        nows = query.get("now") or []
+        if nows:
+            now = nows[0]
+            try:
+                reputation.to_unix_seconds(now)
+            except ValueError:
+                self._send_error_json(
+                    400,
+                    "Nieparsowalny czas (parametr 'now'; sekundy unix albo ISO 8601).")
+                return
+        self._send_json(200, core.reputation_view(player, region=region, now=now))
 
     def _handle_earthquake(self, core):
         payload = self._read_json_body()
@@ -1450,6 +2227,117 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
                 self._send_error_json(400, f"Nieprawidłowy JSON: {exc}")
                 return
         self._send_json(200, core.evolve())
+
+    def _read_optional_json_body(self):
+        """Czyta opcjonalne ciało JSON; brak ciała oznacza pusty obiekt."""
+        length_header = self.headers.get("Content-Length")
+        try:
+            length = int(length_header) if length_header else 0
+        except ValueError:
+            length = 0
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length)
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            self._send_error_json(400, f"Nieprawidłowy JSON: {exc}")
+            return None
+        if not isinstance(payload, dict):
+            self._send_error_json(400, "Ciało żądania musi być obiektem JSON.")
+            return None
+        return payload
+
+    def _handle_qbrain_project(self, core):
+        payload = self._read_optional_json_body()
+        if payload is None:
+            return
+        generations = payload.get("generations", payload.get("horizon_generations", 5))
+        if not isinstance(generations, int) or isinstance(generations, bool):
+            self._send_error_json(400, "Liczba pokoleń musi być liczbą całkowitą 1-25 (pole 'generations').")
+            return
+        variants = payload.get("variants", payload.get("variant_indices"))
+        if variants is not None and not isinstance(variants, list):
+            self._send_error_json(400, "Warianty muszą być listą indeksów 0-2 (pole 'variants').")
+            return
+        self._send_json(200, core.qbrain_project(generations=generations, variant_indices=variants))
+
+    def _handle_qbrain_simulate_deed(self, core):
+        payload = self._read_json_body()
+        if payload is None:
+            return
+        raw_deed = payload.get("deed", payload.get("deed_type", payload.get("type")))
+        deed = normalize_deed(raw_deed)
+        if deed is None:
+            self._send_error_json(
+                400,
+                "Brak lub nieznany czyn (pole 'deed').",
+                {"known_deeds": sorted(DEED_WEIGHTS)},
+            )
+            return
+        raw_player = payload.get("player", payload.get("player_name", payload.get("name")))
+        player = str(raw_player).strip() if raw_player is not None else ""
+        if not player:
+            player = "unknown"
+        raw_region = payload.get("region")
+        region = normalize_region(raw_region)
+        if raw_region is not None and region is None:
+            self._send_error_json(400, "Nieznany region (pole 'region').", {"known_regions": REGION_ORDER})
+            return
+        generations = payload.get("generations", payload.get("horizon_generations", 5))
+        if not isinstance(generations, int) or isinstance(generations, bool):
+            self._send_error_json(400, "Liczba pokoleń musi być liczbą całkowitą 1-25 (pole 'generations').")
+            return
+        current_morality = payload.get("morality", payload.get("current_morality"))
+        if current_morality is not None and (
+                not isinstance(current_morality, (int, float)) or isinstance(current_morality, bool)):
+            self._send_error_json(400, "Moralność musi być liczbą (pole 'morality').")
+            return
+        self._send_json(200, core.qbrain_simulate_deed(
+            player=player,
+            deed=deed,
+            region=region,
+            generations=generations,
+            current_morality=current_morality,
+        ))
+
+    def _handle_qpy_evaluate(self, core):
+        payload = self._read_optional_json_body()
+        if payload is None:
+            return
+        raw_region = payload.get("region")
+        if raw_region is not None:
+            region = normalize_region(raw_region)
+            if region is None:
+                self._send_error_json(400, "Nieznany region (pole 'region').", {"known_regions": REGION_ORDER})
+                return
+            payload["region"] = region
+        position = payload.get("position") or payload.get("location")
+        if position is not None and not isinstance(position, dict):
+            self._send_error_json(400, "Pozycja musi być obiektem {x,y,z} w metrach (pole 'position').")
+            return
+        self._send_json(200, core.qpy_evaluate(payload))
+
+    def _handle_qpy_node(self, core):
+        payload = self._read_json_body()
+        if payload is None:
+            return
+        raw_region = payload.get("region")
+        if raw_region is not None:
+            region = normalize_region(raw_region)
+            if region is None:
+                self._send_error_json(400, "Nieznany region (pole 'region').", {"known_regions": REGION_ORDER})
+                return
+            payload["region"] = region
+        result = core.qpy_add_node(payload)
+        self._send_json(200 if result.get("ok") else 400, result)
+
+    def _handle_qpy_edge(self, core):
+        payload = self._read_json_body()
+        if payload is None:
+            return
+        result = core.qpy_add_edge(payload)
+        self._send_json(200 if result.get("ok") else 400, result)
 
     def _handle_admin_message(self, core):
         payload = self._read_json_body()
@@ -1489,7 +2377,11 @@ def main(argv=None):
     print("NEON CORE SERVER — rdzeń NEON-a, boga świata Last Neon", flush=True)
     print(f"Nasłuch: http://{args.host}:{args.port}", flush=True)
     print(f"Stan świata: {STATE_PATH} (pokolenie {core.health()['generation']})", flush=True)
-    print("Endpointy: GET /health, GET /world-state, POST /deed, POST /earthquake, POST /evolve,", flush=True)
+    print("Endpointy: GET /health, GET /world-state, POST /deed, POST /witness, GET /reputation,", flush=True)
+    print("           POST /earthquake, POST /evolve,", flush=True)
+    print("           GET /qbrain/timeline, POST /qbrain/project, GET /qbrain/forecast,", flush=True)
+    print("           POST /qbrain/simulate-deed, GET /qpy/program, POST /qpy/evaluate,", flush=True)
+    print("           POST /qpy/node, POST /qpy/edge, GET /qpy/conflicts,", flush=True)
     print("           GET /admin/messages, POST /admin/messages", flush=True)
     print("Zatrzymanie: Ctrl+C", flush=True)
     print("=" * 64, flush=True)
