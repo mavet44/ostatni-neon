@@ -2,7 +2,7 @@
 
 > **Q-BRAIN 4D — koncepcja przestrzennego modelu obliczeniowego 3D/4D. Czas jest w nim zmienną obliczeniową, a nie dowodem na fizyczne istnienie dodatkowego wymiaru przestrzennego.**
 
-Dokument zawiera pełną specyfikację koncepcji Q-BRAIN 4D autorstwa Wiktora (11 sekcji) oraz sekcję implementacji w grze **Last Neon** (pakiet `Q_BRAIN_4D` v1.0 w rdzeniu NEON-a).
+Dokument zawiera pełną specyfikację koncepcji Q-BRAIN 4D autorstwa Wiktora (11 sekcji) oraz sekcję implementacji w grze **Last Neon** (pakiet `Q_BRAIN_4D` v1.0 w rdzeniu NEON-a). Implementacja v1.0 jest oznaczona jako **Q-BRAIN C** — klasyczny punkt startowy projektu; Q-BRAIN Q pozostaje torem badawczym, a Q-BRAIN H jest polityką hybrydowego delegowania po benchmarkowym teście przewagi.
 
 ---
 
@@ -110,6 +110,7 @@ Benchmarki oceniają inteligencję modelu mierzalnymi wynikami:
 - **Trafność predykcji** — MAE metryk (mean_fitness, min_fitness, avg_danger, risk) projekcji Q-BRAIN względem baseline „bez zmian”: backtest na kompletnych snapshotach historii oraz kontrolowany test syntetyczny. Test syntetyczny używa symulatora jako źródła prawdy przy innym ziarnie, więc mierzy spójność implementacji i przewagę nad baseline, a nie zewnętrzną trafność fizyczną.
 - **Czas obliczeń** — projekcja 5 pokoleń, prognoza, symulacja czynu, oś czasu, propagacja sieci, budowa wizualizacji.
 - **Porównanie wersji** — koszt i poprawność warstw v0.1..v1.0.
+- **Warstwy v1.0** — kanoniczny przepływ, samokrytyka i zapis decyzji, backendy C/Q/H, entropia, wirtualna skala Plancka i skala gry, atto (identyczny wynik przy mniejszej liczbie kroków), QPY jako język sterowania oraz wizualizacja zgodna z obrazem Wiktora.
 
 Wyniki przebiegów zapisuje `experiments/results.json` (historia przebiegów z metadanymi środowiska i porównaniami między przebiegami).
 
@@ -137,21 +138,25 @@ Implementacja znajduje się w `ue5/neon-core-server/Q_BRAIN_4D/` według struktu
 ```text
 Q_BRAIN_4D/
 ├── core/
-│   ├── brain_core.py        — QBRAINCore: orkiestracja cyklu poznawczego v1.0
+│   ├── brain_core.py        — QBRAINCore: kanoniczny przepływ i bramka samokrytyki
 │   ├── state_engine.py      — stan S(x,y,z,t), metryki, snapshoty, gałąź qbrain
-│   └── coordinate_system.py — Q = (x, y, z, t), formalna definicja t, kroki dt
+│   ├── coordinate_system.py — Q = (x, y, z, t), skala gry, wirtualny Planck, atto
+│   ├── entropy.py           — entropia naturalna/sztuczna i sterownik emergencji
+│   └── quantum_interface.py — backendy Q-BRAIN C/Q/H i test przewagi
 ├── geometry/
 │   ├── sphere.py            — centralna kula obliczeniowa i integracja
 │   ├── rings.py             — Pierścień A (XY, retrospektywny) i B (XZ, prospektywny)
-│   └── spatial_nodes.py     — węzły przestrzenne i integracja z QPY SPATIAL
+│   ├── spatial_nodes.py     — węzły przestrzenne, QPY i siatka neuronów Plancka
+│   └── qpy_control.py       — QPY SPATIAL jako język sterowania Q-BRAIN
 ├── neural_network/
-│   ├── neurons.py           — neurony XYZ: aktywacja, pamięć, historia
-│   ├── connections.py       — synapsy, propagacja, uczenie na błędzie predykcji
+│   ├── neurons.py           — neurony XYZ + neurony siatki Plancka
+│   ├── connections.py       — synapsy, propagacja po siatce, uczenie
 │   └── activation.py        — funkcje aktywacji i normalizacja sygnałów
 ├── time_engine/
-│   ├── temporal_state.py    — oś czasu i kontekst czasu t
-│   ├── retrospection.py     — Pierścień A: trendy, porównania, hipotezy przyczynowe
-│   └── prediction.py        — Pierścień B: projekcje 5 pokoleń, prognozy, symulacje czynów
+│   ├── temporal_state.py    — oś czasu, DualClock (makro + atto), kolejka zdarzeń
+│   ├── retrospection.py     — Pierścień A: trendy, przyczyny błędów, replay atto
+│   ├── prediction.py        — Pierścień B: projekcje/prognozy/czyny w atto
+│   └── atto_engine.py       — harmonogram algorytmów NEON-a i Meta Universum
 ├── memory/
 │   ├── short_term.py        — bieżące obserwacje (fakty)
 │   ├── long_term.py         — trwała wiedza: fakty, hipotezy, lekcje
@@ -159,17 +164,152 @@ Q_BRAIN_4D/
 │   └── episodic_memory.py   — epizody + pamięć kontrfaktyczna z ewaluacją MAE
 ├── metacognition/
 │   ├── generator.py         — twierdzenia z wyników modelu (integracja SCI)
-│   ├── critic.py            — krytyka: kontrprzykłady i błędy epistemiczne
-│   ├── verifier.py          — weryfikacja dowodami SCI i modelu
-│   └── revision.py          — rewizja + dziennik epistemiczny + księga decyzji
+│   ├── critic.py            — krytyka twierdzeń i meta-ocena całego cyklu
+│   ├── verifier.py          — weryfikacja dowodami SCI i modelu, analiza pierścieni
+│   └── revision.py          — SelfCriticalEngine, rewizja i dziennik epistemiczny
 ├── responsibility/
-│   └── consequence_tracker.py — konsekwencje decyzji Q-BRAIN w księdze
+│   └── consequence_tracker.py — zapis decyzji, błąd predykcji, kalibracja pewności
 ├── visualization/
-│   └── spatial_interface.py — dane JSON panelu NEON-a: atomy, orbity, wiązania
+│   └── spatial_interface.py — JSON/SVG: kula-mózg, pierścienie, strumienie, QPY
 └── experiments/
-    ├── benchmarks.py        — trafność, poprawność, czas, porównanie v0.1..v1.0
+    ├── benchmarks.py        — trafność, poprawność, czas, C/Q/H, entropia, Planck, atto, QPY
     └── results.py           — zapis i porównanie przebiegów benchmarków
 ```
+
+## Kanoniczny przepływ przetwarzania Q-BRAIN
+
+Główny cykl `QBRAINCore.cognitive_cycle` wykonuje etapy dokładnie w kolejności i nazwach podanych przez Wiktora. Każdy etap zwraca jawne wejście, wyjście i status; etapy są zdarzeniami atto, więc silnik przeskakuje puste sloty do następnej funkcji.
+
+```text
+WEJŚCIE INFORMACYJNE (dane, obserwacje, sygnały)
+→ Q-BRAIN CORE (przestrzenna reprezentacja i integracja)
+→ RETROSPEKCJA (historia i pamięć)
+→ PROSPEKCJA (predykcja i symulacja)
+→ SELF-CRITICAL ENGINE (weryfikacja, korekta, odpowiedzialność)
+→ WYNIK / DZIAŁANIE (aktualizacja stanu i pamięci)
+```
+
+- **WEJŚCIE INFORMACYJNE** zbiera sygnały świata, czyn gracza, pogodę i zdarzenia emergentne.
+- **Q-BRAIN CORE** buduje reprezentację Q=(x,y,z,t), metryki, sieć neuronów, siatkę Plancka, entropię i wstępny program QPY.
+- **RETROSPEKCJA** czyta oś czasu, pamięć i przyczyny wcześniejszych błędów; odtwarza historię po znacznikach atto.
+- **PROSPEKCJA** liczy projekcje wariantów, prognozy, symulacje czynów, presję emergencji, pierścienie i porównanie backendów C/Q/H.
+- **SELF-CRITICAL ENGINE** przepuszcza wynik przez Generator → Krytyk → Weryfikator dowodów → Rewizję → Dziennik epistemiczny i ustawia bramkę działania.
+- **WYNIK / DZIAŁANIE** aktualizuje wszystkie warstwy pamięci, w tym kontrfaktyczną; przy `record=True` i otwartej bramce zapisuje snapshot, decyzję projekcji, konsekwencje, budżet entropii i delegację backendu w księdze odpowiedzialności. Gdy bramka blokuje działanie, decyzje działania nie są rejestrowane.
+
+## Q-BRAIN nie ufa samemu sobie
+
+Żaden wynik Q-BRAIN nie trafia do działania bez cyklu samokrytyki:
+
+```text
+Generator → Krytyk → Weryfikator dowodów → Silnik rewizji → Dziennik epistemiczny → bramka działania
+```
+
+- **Generator** tworzy hipotezy z projekcji, prognoz, retrospekcji, sieci, wejścia, pierścieni, entropii, backendów i twierdzeń admina.
+- **Krytyk** szuka sprzeczności, błędów logicznych, brakujących przesłanek i kontrprzykładów; `CycleCritic` ocenia też jakość całego procesu, nie tylko wynik.
+- **Weryfikator dowodów** sprawdza poparcie danymi świata, SCI, QPY i metrykami; dla błędów wskazuje przyczynę w Pierścieniu A i konsekwencje w Pierścieniu B.
+- **Silnik rewizji** poprawia wynik albo zostawia go bez zmian, gdy krytyka jest nieuzasadniona; refutowane twierdzenia dostają poprawioną treść.
+- **Dziennik epistemiczny** jest wspólny z SCI METASeed: zapisuje pierwotne twierdzenie, wejście, przesłanki, rozumowanie, ocenę, dowody, poprawki, niepewność, przyczynę błędu i bramkę działania.
+
+Każda decyzja Q-BRAIN ma zapis w księdze odpowiedzialności: informacje wejściowe, podjętą decyzję, rozumowanie, poziom pewności, przewidywany skutek i — po nowych danych — skutek rzeczywisty. `ConsequenceTracker.evaluate_prediction_error` liczy błąd predykcji i kalibruje pewność kolejnych cykli. Q-BRAIN nie duplikuje SCI: wywołuje istniejące `sci.py` i silnik METASeed rdzenia NEON-a.
+
+Test fałszywej hipotezy „Kraków jest bezpieczny dla domów.” kończy się werdyktem `refuted`: krytyk znajduje krytyczny kontrprzykład sejsmiczny 5/10, weryfikator odrzuca twierdzenie, rewizja poprawia je do wymogu wzmocnień antysejsmicznych, dziennik zapisuje wpis `EPI-00001`, Pierścień A wskazuje pominiętą przesłankę sejsmiczną, a zapis decyzji porównuje skutek przewidywany z rzeczywistym i aktualizuje kalibrację pewności.
+
+## Wizualizacja zgodna z obrazem Wiktora
+
+`visualization/spatial_interface.py` zwraca dane JSON i podgląd SVG odwzorowujące obraz Wiktora: świetlistą kulę-mózg w centrum, dwa pierścienie wokół niej, strumienie danych wpływające i wypływające, ciemne tło obwodów oraz paletę neonowego błękitu (`#39c2ff`, `#7fe7ff`) i złota (`#ffb347`, `#ffd27f`) na ciemnym tle (`#04101f`).
+
+- Neurony kuli są świecącymi punktami; jasność i promień zależą od aktywacji, kolor przechodzi od błękitu do złota.
+- Połączenia są świetlistymi liniami; grubość i przezroczystość zależą od wagi synapsy.
+- Pierścień A jest błękitny i retrospektywny, Pierścień B złoty i prospektywny; oba mają kierunki obrotu i markery.
+- Strumienie wejścia niosą sygnały świata, czyn, emergencję i QPY; strumienie wyjścia niosą rekomendację projekcji, prognozę i bramkę samokrytyki.
+- Obiekty QPY są zwracane jako graf do narysowania i edycji dotykowej: admin Marcus może przesuwać obiekty, łączyć je i zmieniać parametry.
+
+Panel NEON-a w grze oraz Dom NEON-a mają odwzorowywać ten wygląd: **kula + dwa pierścienie + strumienie + graf QPY**. W wersji webowej panel rysuje JSON/SVG w canvas lub DOM; w UE5 widget NEON-a mapuje te same dane na punkty, linie, elipsy pierścieni, cząstki strumieni i interaktywne węzły QPY.
+
+## Warianty Q-BRAIN C, Q i H
+
+| Wariant | Status | Rola |
+|---|---|---|
+| **Q-BRAIN C** | wdrożony, punkt startowy | klasyczny system CPU/GPU/RAM i klasyczne algorytmy; bieżąca implementacja pakietu `Q_BRAIN_4D` v1.0 |
+| **Q-BRAIN Q** | tor badawczy | rzeczywiste układy kwantowe tylko do określonych operacji, np. optymalizacji wag połączeń i przeszukiwania scenariuszy; wymaga sprzętu kwantowego i algorytmów kwantowych |
+| **Q-BRAIN H** | polityka hybrydowa wdrożona | klasyczny system zarządza pamięcią, przestrzenią i logiką; procesor kwantowy może wykonywać wybrane zadania tylko po benchmarkowym wykazaniu rzeczywistej przewagi |
+
+Kod: `ClassicalBackend` (Q-BRAIN C) wykrywa środowisko CPU/RAM i opcjonalne GPU; `QuantumBackendStub` (Q-BRAIN Q) jawnie zgłasza brak sprzętu i nie udaje obliczeń kwantowych; `HybridBackend` (Q-BRAIN H) porównuje wynik i czas C vs kandydat Q per operacja. Bez sprzętu przewaga jest oznaczona jako **niewykazana**, zadanie zostaje klasyczne, a decyzja delegacji trafia do księgi odpowiedzialności z przesłankami benchmarku. Wyniki C są linią bazową dla przyszłego sprzętu Q.
+
+## Logika emergencji i entropia
+
+System jest oparty na logice emergencji i entropii inspirowanej naturą i kosmosem — jako model obliczeniowy gry, nie fizyka.
+
+- **Entropia naturalna świata** mierzy nieporządek gry: rozkłady pól regionów, pogodę, presję zniszczeń, dyspersję gatunków, chaos zdarzeń i rozkład ciał, gdy dane ciał są dostępne.
+- **Entropia sztuczna NEON-a** jest kontrolowanym wstrzykiwaniem nowości z budżetem: kandydatury zdarzeń, eksploracja wariantów i temperatura scenariuszy.
+- **Sterownik entropii** utrzymuje dynamiczną równowagę porządku i chaosu. Zbyt niska entropia oznacza świat zastygły: NEON zwiększa sztuczną entropię, obniża próg emergencji i spłaszcza prawdopodobieństwa scenariuszy. Zbyt wysoka entropia oznacza chaos: NEON podnosi próg, przyspiesza wygaszanie łańcuchów i wyostrza scenariusze.
+- Entropia jest sygnałem w predykcji Q-BRAIN i ewaluacji emergentnej; decyzje budżetu entropii trafiają do księgi odpowiedzialności. Benchmark mierzy entropię, zachowanie sterownika oraz wpływ na MAE predykcji i różnorodność zdarzeń.
+
+## Wirtualna skala Plancka i dokładny kod 3D/4D
+
+Wirtualna skala Plancka jest podstawą dyskretyzacji obliczeniowej gry:
+
+- wirtualna długość Plancka: **0,001 m**; **1 m = 1000 vP**; komórka świata 1 m = 1000 vP;
+- wirtualny czas Plancka: **1/1024 pokolenia** jako najmniejszy indeks siatki czasu w modelu;
+- współrzędne `Q=(x,y,z,t)` są kwantowane do siatki Plancka; poziomy LOD: planck, microcell, voxel, chunk, district, region, island, world;
+- operacje 3D liczą odległości, relacje przestrzenne, pola i najbliższe punkty; operacje 4D liczą trajektorie stanów, interpolację i retrospekcję/predykcję na siatce czasu;
+- neurony siatki Plancka stoją w węzłach przestrzennych, łączą się z sąsiadami i propagują aktywację; gęstość jest adaptacyjna: gęściej przy zdarzeniach i hotspotach, rzadziej w pustych obszarach.
+
+Uczciwy status: wirtualna skala Plancka jest obliczeniową dyskretyzacją inspirowaną skalą Plancka i dopasowaną do gry. Nie jest symulacją fizyki w rzeczywistej skali Plancka (10^-35 m) ani obliczeniami attosekundowymi w czasie rzeczywistym.
+
+## Skala gry
+
+| Poziom | Skala przestrzenna | Znaczenie |
+|---:|---|---|
+| 0 | wirtualna jednostka Plancka (vP) = 0,001 m | najmniejsza komórka obliczeniowa siatki 3D/4D |
+| 1 | komórka świata = 1 m = 1000 vP | blok terenu/budowy |
+| 2 | obiekt/postać: gracz ok. 1,8 m, budynek 5–30 m, drzewo 3–15 m | obiekty rozgrywki |
+| 3 | strefa/POI 50–500 m | miejsca, zadania, pola lokalne |
+| 4 | wyspa 1–3 km; archipelag 7 wysp | regiony i podróże morskie |
+| 5 | świat Meta Universum ok. 7,5 × 7,5 km, obwód ok. 30 km | obejście ok. 5–6 h marszu przy 1,4 m/s |
+
+Skala czasowa: krok symulacji makro 1/30 s (30 FPS); czas świata jest czasem rzeczywistym gracza dla dnia/nocy; wirtualny czas Plancka jest najmniejszym indeksem stanu `t`; pokolenie ewolucji NEON-a = 1 dzień; rozkład ciał = 30 min–3 h czasu gry. Skala neuronowa: węzły co komórkę świata w strefach aktywnych, rzadsze poza nimi; LOD siatki: lokalna (strefa gracza), wyspowa, światowa. Konwersje `vP ↔ m ↔ komórka ↔ wyspa` oraz `czas gry ↔ indeks t` są testowane w benchmarkach.
+
+## Dwa czasy: makro i atto
+
+Wybrano **atto-czas** jako drugi czas systemu.
+
+- **Czas makro** jest zwykłym czasem gry/rzeczywistym: krok 1/30 s, dzień/noc z zegara gracza, pokolenie = 1 dzień.
+- **Atto-czas** jest mikro-czasem obliczeniowym kodu: najmniejszymi krokami wykonania funkcji, zdarzeń i decyzji. Jest parametrem symulacji, nie rzeczywistym obliczeniem attosekundowym.
+- Silnik atto nie wykonuje pustych kroków. Każde działanie ma znacznik atto; silnik przeskakuje bezpośrednio do następnego działania/funkcji, wykonuje pełną funkcję i aktualizuje stan makro.
+- `DualClock` łączy makro i atto, `EventQueue` wykonuje przeskoki, predykcja używa atto do szybkich symulacji wariantów, a retrospekcja odtwarza historię po znacznikach atto.
+
+Benchmark wymaga identycznego wyniku liczbowego dla wykonania krok-po-kroku i atto; zmienia się tylko liczba wykonanych kroków i czas.
+
+## Kod w atto: algorytmy NEON-a i universum
+
+Kod w atto napędza algorytmy NEON-a i całe Meta Universum:
+
+- cykl Q-BRAIN (wejście → core → retrospekcja → prospekcja → self-critical → działanie) jest harmonogramem zdarzeń atto;
+- ewolucja gatunków, łańcuchy emergentne, karma, sejsmika i pogoda są zdarzeniami w kolejce atto z przeskakiwaniem do następnej funkcji;
+- Meta Universum (wyspy, regiony, portale, migracje, handel) jest krokowane zdarzeniami atto; makro-czas tylko prezentuje wynik (dzień/noc, animacja), obliczenia idą w atto;
+- `time_engine/atto_engine.py` zawiera kolejkę, przeskoki, harmonogram algorytmów NEON-a i symulację dnia universum.
+
+## QPY SPATIAL jako język sterowania
+
+Zasada: każdy obiekt przestrzenny jest jednocześnie strukturą danych i operatorem obliczeniowym. Admin Marcus może przesuwać obiekty, łączyć je i ustalać parametry — ten sam algorytm działa niezależnie od układu przestrzennego. Geometria jest programem.
+
+| Obiekt QPY | Rola |
+|---|---|
+| Sphere | Centralny stan |
+| Node | Jednostka informacji |
+| Link | Relacja |
+| Ring | Proces cykliczny |
+| Vector | Kierunek przepływu |
+| Gate | Warunek logiczny |
+| Field | Obszar oddziaływania |
+| TimeNode | Stan w określonym kroku |
+
+Program QPY jest grafem tych obiektów sterującym cyklem Q-BRAIN. `Gate` ocenia warunek i zmienia temperaturę scenariuszy, niepewność, karę ryzyka i bramkę działania; `Vector` kieruje przepływ aktywacji; `Field` stosuje oddziaływanie w obszarze; `Ring` wykonuje proces cykliczny; `TimeNode` przechowuje stan kroku `t`. Zmiana układu lub parametrów zmienia zachowanie bez zmiany kodu.
+
+Edycja przez admina: `POST /qpy/node` dodaje, przesuwa (`operation=move`) i zmienia parametry (`operation=set_parameters`) obiektów Sphere/Node/Ring/Gate/Field/TimeNode/Vector; `POST /qpy/edge` dodaje i aktualizuje Link/Vector. Każda edycja przechodzi cykl samokrytyki SCI i trafia do księgi odpowiedzialności jako `admin_command` z przesłankami: wynik SCI, konflikty i kontrola QPY. Konflikty obiektów są samokrytyką: niszczący Field w regionie bezpiecznym blokuje działanie, Gate bez warunku i TimeNode poza horyzontem dają ostrzeżenia.
+
+Panel NEON-a w grze ma pokazywać graf QPY jak na obrazie Wiktora i pozwalać Marcusowi przesuwać obiekty dotykiem. W wersji webowej dotyk przeciąga węzeł, łączy obiekty i otwiera edytor parametrów; w UE5 ten sam JSON steruje widgetem 3D/2D Domu NEON-a. Zmiana parametru Gate przez endpoint zmienia predykcję: test endpointowy zmienił wynik rekomendacji z 10,9097 na 10,7447 przy temperaturze scenariuszy 1,25, a po przywróceniu progu wynik wrócił do 10,9097.
 
 ## Endpointy API (bez zmian)
 
@@ -180,28 +320,40 @@ Q_BRAIN_4D/
 | `GET /qbrain/forecast` | Prognozy regionów, sejsmiki, migracji i pogody |
 | `POST /qbrain/simulate-deed` | Symulacja konsekwencji czynu gracza przed decyzją NEON-a |
 
-Odpowiedzi zachowują dotychczasowe pola; v1.0 dopisuje pola addytywne (statusy epistemiczne, `scenario_probabilities`, rozszerzony `coordinate_model` z reprezentacją `Q = (x, y, z, t)` i zasadą fundamentalną). Wyniki liczbowe projekcji/prognozy/symulacji są identyczne z implementacją przed przebudową (zweryfikowano porównaniem ze starą implementacją: rekomendacja „zrównoważony”, wynik 10,9097, ryzyko 0,196).
+Odpowiedzi zachowują dotychczasowe pola; v1.0 dopisuje pola addytywne: statusy epistemiczne, `scenario_probabilities`, `coordinate_model`, `game_scale`, `dual_clock`, `entropy`, `qpy_control`, `atto_execution` i `scenario_temperature`. Bazowe wyniki liczbowe projekcji/prognozy/symulacji pozostają zgodne z implementacją przed przebudową przy neutralnej entropii i bramce QPY: rekomendacja „zrównoważony”, wynik 10,9097, ryzyko 0,196, prawdopodobieństwa scenariuszy łagodny 0,2128 / zrównoważony 0,4134 / odważny 0,3738. Entropia i QPY mogą celowo zmienić wynik, gdy ich parametry sterujące nie są neutralne.
 
-`POST /evolve` korzysta z Q-BRAIN przy wyborze wariantu ewolucji; czat admina odpowiada na pytania o Q-BRAIN raportem `admin_text`. Cykl poznawczy v1.0 (`QBRAINCore.cognitive_cycle`) łączy percepcję, pamięć, retrospekcję, projekcję, kulę, pierścienie, metapoznanie, konsekwencje i wizualizację; przy zapisie (`record=True`) rejestruje snapshot, decyzję projekcji i decyzję w księdze odpowiedzialności.
+Endpointy powiązane: `GET /qpy/program`, `POST /qpy/evaluate`, `POST /qpy/node`, `POST /qpy/edge`, `GET /qpy/conflicts`, `GET /emergent`, `POST /emergent/evaluate`, `GET /emergent/forecast`, `POST /sci/cycle`, `GET /responsibility/audit`. `POST /evolve` korzysta z Q-BRAIN przy wyborze wariantu ewolucji; czat admina odpowiada na pytania o Q-BRAIN raportem `admin_text`.
 
-## Wyniki benchmarków (przebieg BENCH-0001, stan pokolenia 4)
+## Wyniki benchmarków (przebieg BENCH-0005, stan pokolenia 4)
 
-- **Poprawność: 18/18 kontroli** — oś czasu (7 wpisów, 1 snapshot), 3 warianty projekcji bez mutacji świata, suma prawdopodobieństw scenariuszy 1,000, regiony bezpieczne z prawdopodobieństwem wstrząsu 0,0, symulacja czynu bez rejestracji (KilledInnocent: moralność −25, Neutral), kula 32 neurony / 190 połączeń, pierścienie prostopadłe i przeciwnie obracane (markery A: 8, B: 22), pamięć 25 obserwacji / 25 faktów długoterminowych / 19 regionów, wizualizacja 59 węzłów przestrzennych (34 QPY) i 107 krawędzi.
-- **Trafność predykcji (test syntetyczny):** MAE Q-BRAIN **0,060** wobec baseline **0,112** — poprawa **46,5%**. Backtest na snapshotach historii będzie dostępny, gdy oś czasu zgromadzi co najmniej 2 kompletne snapshoty (obecnie 1); benchmark raportuje to uczciwie jako niedostępny, zamiast udawać wynik.
-- **Czas obliczeń (średnie):** projekcja 5 pokoleń 5,4 ms; prognoza 12,7 ms; symulacja czynu 12,0 ms; oś czasu 1,8 ms; propagacja sieci 3,5 ms; budowa wizualizacji 36,5 ms.
-- **Porównanie warstw:** v0.1 kula+neurony 3,8 ms; v0.2 pamięć przestrzenna 11,3 ms; v0.3 pierścienie 6,2 ms; v0.4 uczenie 3,6 ms; v0.5 metapoznanie 69,9 ms; v1.0 pełny cykl 389,7 ms — wszystkie warstwy poprawne.
-- **Testy endpointów na kopii stanu (port testowy):** `/health`, `/qbrain/timeline`, `/qbrain/project`, `/qbrain/forecast`, `/qbrain/simulate-deed`, `/evolve` (pokolenie 5, wariant zrównoważony), `/sci/cycle` (fałszywe twierdzenie „Kraków jest bezpieczny” poprawione), czat admina i audyt księgi — wszystkie HTTP 200; prawdziwy stan świata nietknięty.
+- **Poprawność: 30/30 kontroli** — oś czasu, projekcja bez mutacji świata, prawdopodobieństwa scenariuszy, regiony bezpieczne, symulacja czynu bez rejestracji, kula/pierścienie, pamięć epistemiczna, wizualizacja Wiktora, Q-BRAIN C, konwersje skali gry, kwantowanie Plancka, entropia, atto, QPY, backendy, kanoniczny przepływ i bramka samokrytyki.
+- **Trafność predykcji (test syntetyczny):** MAE Q-BRAIN **0,060** wobec baseline **0,1122** — poprawa **46,52%**. Backtest na snapshotach historii nadal wymaga co najmniej 2 kompletnych snapshotów; benchmark oznacza go jako niedostępny, zamiast udawać wynik.
+- **Czas obliczeń (średnie):** projekcja 5 pokoleń 10,184 ms; prognoza 16,967 ms; symulacja czynu 19,304 ms; oś czasu 3,294 ms; propagacja sieci 17,219 ms; budowa wizualizacji 109,866 ms.
+- **Porównanie warstw:** v0.1 21,081 ms; v0.2 24,406 ms; v0.3 18,361 ms; v0.4 18,301 ms; v0.5 99,563 ms; v1.0 676,837 ms — wszystkie warstwy poprawne.
+- **Backendy C/Q/H:** `optimize_weights` i `search_scenarios` przeszły jako linia bazowa C; Q jest `unavailable`, przewaga kwantowa **niewykazana**, H wybiera Q-BRAIN C. Środowisko testowe: Python 3.12.3, CPU 4, RAM 7997 MB, GPU niedostępne i niewymagane.
+- **Entropia:** entropia efektywna 0,554, tryb `maintain_balance`; sterownik niski zwiększa sztuczną entropię (temperatura 1,21), wysoki stabilizuje (temperatura 0,825); MAE predykcji entropia on/off = 0,060/0,060 w bieżącym stanie równowagi; projekcja emergencji objęła 2 łańcuchy i systemy economy/rumor/seismic/weather.
+- **Planck/skala gry:** konwersje 1 m = 1000 vP; siatka sparse 19 węzłów/38 krawędzi, adaptive 59/208, dense 187/748, planck 187/748; błąd aproksymacji pola 0,0 w teście kwantowania próbek; czasy średnie 4,273–23,457 ms zależnie od gęstości.
+- **Atto:** predykcja atto i krok-po-kroku mają identyczny wynik liczbowy; atto wykonało 15 kroków i pominęło 15348 pustych slotów. Dzień universum atto i krok-po-kroku mają identyczny hash wyniku; redukcja kroków 822,867×.
+- **Kanoniczny przepływ:** test czyn + pogoda + zdarzenie emergentne przeszedł etapy WEJŚCIE INFORMACYJNE → Q-BRAIN CORE → RETROSPEKCJA → PROSPEKCJA → SELF-CRITICAL ENGINE → WYNIK / DZIAŁANIE; czyn KilledInnocent: moralność −25, Neutral; pamięć kontrfaktyczna zapisana.
+- **Samokrytyka:** fałszywa hipoteza o bezpieczeństwie Krakowa została odrzucona (`refuted`), poprawiona i zapisana w dzienniku; zapis decyzji porównał skutek przewidywany z rzeczywistym i zaktualizował kalibrację pewności.
+- **QPY:** dodanie Gate progiem 0,01 przez endpoint zmieniło wynik projekcji 10,9097 → 10,7447 i temperaturę 1,0 → 1,25; aktualizacja progu do 0,99 przywróciła 10,9097. Niszczący Field w Bielsku-Białej dał bramkę `block_action`, 2 błędy i 2 ostrzeżenia konfliktów oraz decyzję księgi.
+- **Testy endpointów na kopii stanu (port testowy):** `/health`, `/qbrain/timeline`, `POST /qbrain/project`, `GET /qbrain/forecast`, `/qbrain/simulate-deed`, `/qpy/program`, `/qpy/evaluate`, `/qpy/node`, `/qpy/edge`, `/qpy/conflicts`, `/emergent`, `/emergent/evaluate`, `/emergent/forecast`, `/sci/cycle`, `/responsibility/audit`, `/evolve` — HTTP 200; prawdziwy stan stagingu nietknięty (pokolenie 4, `updated_at` 2026-12-13T08:36:31+00:00, bez klucza `qbrain` przed startem prawdziwego serwera).
 
-## UE5
+## UE5 i panel NEON-a
 
-Podsystem `UQBRAINSubsystem` w `Source/LastNeon/QBRAIN/` pobiera oś czasu, projekcje i prognozy z rdzenia NEON-a, symuluje czyny graczy, udostępnia ryzyko sejsmiczne dla `USeismicSubsystem` i wagi pogodowe dla `UWeatherSubsystem`, pomaga wybrać wariant lokalnej ewolucji i działa w trybie fallback bez serwera. Dane wizualizacji atomowej (kula, pierścienie, atomy QPY) dostarcza `visualization/spatial_interface.py` jako JSON dla panelu NEON-a.
+Podsystem `UQBRAINSubsystem` w `Source/LastNeon/QBRAIN/` pobiera oś czasu, projekcje i prognozy z rdzenia NEON-a, symuluje czyny graczy, udostępnia ryzyko sejsmiczne dla `USeismicSubsystem` i wagi pogodowe dla `UWeatherSubsystem`, pomaga wybrać wariant lokalnej ewolucji i działa w trybie fallback bez serwera.
+
+Panel NEON-a i Dom NEON-a konsumują JSON z `visualization/spatial_interface.py`: `visual.sphere` rysuje świecące neurony i połączenia kuli-mózgu, `visual.rings` rysuje Pierścień A/B z kierunkami obrotu, `visual.streams` rysuje strumienie wejścia/wyjścia, `visual.qpy` rysuje obiekty QPY do edycji dotykowej, `visual.planck_grid` rysuje siatkę Plancka, a `visual.self_critical`, `visual.entropy`, `visual.backend`, `visual.dual_clock` i `visual.game_scale` zasilają bramkę samokrytyki, entropię, wariant C/Q/H, zegary makro/atto i skalę gry. W UE5 te same dane mapują się na widgety/aktory panelu: punkty i linie dla neuronów, elipsy dla pierścieni, cząstki dla strumieni, ramki Gate dla warunków logicznych i przeciągane węzły QPY dla edycji Marcusa. Typy UE5 `QBRAINTypes.h` zawierają struktury statusu backendu, entropii, skali Plancka, DualClock/atto, kontroli QPY i podsumowania wizualizacji; pełne rysowanie widgetu wymaga jeszcze mapowania w edytorze UE5, a kontrakt JSON rdzenia jest źródłem prawdy.
 
 ## Granice i ograniczenia implementacji
 
 - Projekcje są scenariuszami, nie gwarancją przyszłości; niepewność rośnie z horyzontem.
 - Model używa uproszczonych reguł ewolucji, pogody i migracji; rzadkie wydarzenia i decyzje graczy mogą zmienić trajektorię.
 - Backtest trafności na prawdziwej historii wymaga co najmniej 2 kompletnych snapshotów; do tego czasu benchmark używa testu syntetycznego i oznacza to jawnie.
-- Sieć neuronów jest modelem obliczeniowym gry (32 neurony, reguły uczenia na błędzie predykcji), nie modelem ludzkiego mózgu.
-- Klienci Unity/UE5 nie są kompilowani w tym środowisku; rdzeń NEON-a jest źródłem prawdy Q-BRAIN, a kod UE5 zweryfikowano statycznie.
+- Sieć neuronów jest modelem obliczeniowym gry (91 neuronów z siatką Plancka w bieżącym stanie, reguły uczenia na błędzie predykcji), nie modelem ludzkiego mózgu.
+- Q-BRAIN Q nie ma sprzętu kwantowego w projekcie; benchmark wykazuje brak przewagi Q i zostawia C jako linię bazową. H deleguje do Q tylko po przyszłym benchmarku na rzeczywistym sprzęcie.
+- Wirtualna skala Plancka i atto-czas są parametrami symulacji gry, nie fizyką Plancka ani obliczeniami attosekundowymi w czasie rzeczywistym.
+- Entropia jest mierzalnym modelem nieporządku gry inspirowanym naturą/kosmosem, nie termodynamiką świata fizycznego.
+- Klienci Unity/UE5 nie są kompilowani w tym środowisku; rdzeń NEON-a jest źródłem prawdy Q-BRAIN, a kod UE5 zweryfikowano statycznie. Panel UE5 wymaga mapowania nowych pól JSON na widgety w edytorze.
 
 To jest istota Q-BRAIN 4D: NEON nie pyta wyłącznie „co stanie się teraz?”, lecz „dokąd ta decyzja prowadzi świat w czasie — i jak zmierzę, czy się myliłem?”.

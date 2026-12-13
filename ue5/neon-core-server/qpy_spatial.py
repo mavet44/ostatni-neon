@@ -96,6 +96,35 @@ EDGE_TYPES = {
 
 FIELD_SHAPES = {"sphere", "cylinder", "box", "path_corridor"}
 
+# QPY SPATIAL jako język sterowania Q-BRAIN: obiekt przestrzenny jest
+# jednocześnie strukturą danych i operatorem obliczeniowym.
+QPY_OBJECT_TABLE = [
+    {"object_type": "Sphere", "role_pl": "Centralny stan"},
+    {"object_type": "Node", "role_pl": "Jednostka informacji"},
+    {"object_type": "Link", "role_pl": "Relacja"},
+    {"object_type": "Ring", "role_pl": "Proces cykliczny"},
+    {"object_type": "Vector", "role_pl": "Kierunek przepływu"},
+    {"object_type": "Gate", "role_pl": "Warunek logiczny"},
+    {"object_type": "Field", "role_pl": "Obszar oddziaływania"},
+    {"object_type": "TimeNode", "role_pl": "Stan w określonym kroku"},
+]
+QPY_OBJECT_TYPES = {item["object_type"] for item in QPY_OBJECT_TABLE}
+QPY_OBJECT_ROLES = {item["object_type"]: item["role_pl"] for item in QPY_OBJECT_TABLE}
+QPY_OBJECT_TO_NODE_TYPE = {
+    "Sphere": "field",
+    "Node": "sensor",
+    "Ring": "rule",
+    "Vector": "path",
+    "Gate": "gate",
+    "Field": "field",
+    "TimeNode": "forecast",
+}
+QPY_OBJECT_TO_EDGE_TYPE = {"Link": "decision_flow", "Vector": "path"}
+QPY_CONTROL_STAGES = [
+    "WEJŚCIE INFORMACYJNE", "Q-BRAIN CORE", "RETROSPEKCJA", "PROSPEKCJA",
+    "SELF-CRITICAL ENGINE", "WYNIK / DZIAŁANIE",
+]
+
 EXECUTION_LOG_MAX = 100
 CONFLICT_HISTORY_MAX = 100
 
@@ -389,6 +418,153 @@ def _edge(edge_id, program_id, source, target, edge_type, weight=1.0, waypoints=
         "parameters": parameters or {},
         "created_at": _now_iso(),
         "updated_at": _now_iso(),
+    }
+
+
+def _normalize_object_type(raw):
+    text = str(raw or "").strip()
+    aliases = {
+        "sphere": "Sphere", "node": "Node", "link": "Link", "ring": "Ring",
+        "vector": "Vector", "gate": "Gate", "field": "Field",
+        "timenode": "TimeNode", "time_node": "TimeNode", "time node": "TimeNode",
+    }
+    if text in QPY_OBJECT_TYPES:
+        return text
+    return aliases.get(text.lower())
+
+
+def _object_type_from_payload(payload):
+    if not isinstance(payload, dict):
+        return None
+    parameters = payload.get("parameters") if isinstance(payload.get("parameters"), dict) else {}
+    for raw in (
+        payload.get("object_type"), payload.get("qpy_object_type"),
+        payload.get("type"), parameters.get("qpy_object_type"),
+        parameters.get("object_type"),
+    ):
+        object_type = _normalize_object_type(raw)
+        if object_type:
+            return object_type
+    qpy_object = payload.get("qpy_object")
+    if isinstance(qpy_object, dict):
+        return _normalize_object_type(qpy_object.get("object_type"))
+    return None
+
+
+def _qpy_object_metadata(object_type, payload=None, stage=None):
+    if not object_type:
+        return None
+    payload = payload if isinstance(payload, dict) else {}
+    parameters = payload.get("parameters") if isinstance(payload.get("parameters"), dict) else {}
+    return {
+        "object_type": object_type,
+        "role_pl": QPY_OBJECT_ROLES.get(object_type),
+        "stage": stage or parameters.get("stage") or payload.get("stage") or "PROSPEKCJA",
+        "operator": True,
+        "data_and_operator": True,
+        "principle": "geometria = program; obiekt przechowuje dane i wykonuje operację obliczeniową",
+        "editable_by_admin": True,
+    }
+
+
+def _qpy_control_view(state, projection=None, forecast=None, input_signals=None):
+    """Wykonanie programu sterującego Q-BRAIN z pakietu Q_BRAIN_4D (leniwe)."""
+    try:
+        from Q_BRAIN_4D.geometry.qpy_control import qpy_control_context
+
+        result = qpy_control_context(
+            state, projection=projection, forecast=forecast, input_signals=input_signals)
+        return {
+            "ok": True,
+            "program_id": result.get("program_id"),
+            "object_table": copy.deepcopy(QPY_OBJECT_TABLE),
+            "objects": result.get("objects") or [],
+            "links": result.get("links") or [],
+            "outputs": result.get("outputs") or [],
+            "stage_outputs": result.get("stage_outputs") or {},
+            "control": result.get("control"),
+            "principle": result.get("principle"),
+            "stages": list(QPY_CONTROL_STAGES),
+        }
+    except Exception as exc:  # pragma: no cover - pakiet jest częścią rdzenia
+        return {"ok": False, "error": str(exc), "object_table": copy.deepcopy(QPY_OBJECT_TABLE)}
+
+
+def _self_critical_qpy_edit(state, edit_summary, conflicts, actor="Marcus"):
+    """Edycja QPY przechodzi SCI i trafia do księgi odpowiedzialności."""
+    conflicts = conflicts or []
+    errors = [c for c in conflicts if c.get("severity") == "error"]
+    warnings = [c for c in conflicts if c.get("severity") == "warning"]
+    sci_result = None
+    sci_claim_id = None
+    verdict = None
+    try:
+        import sci as _sci
+
+        sci_result = _sci.run_sci_cycle(
+            state,
+            payload={
+                "text": f"Edycja QPY SPATIAL ({edit_summary.get('operation')}: {edit_summary.get('id')}) jest zgodna z regułami świata i językiem sterowania Q-BRAIN.",
+                "kind": "generic",
+                "subject": {"type": "qpy_edit", "id": edit_summary.get("id")},
+                "predicate": "qpy_edit_consistent_with_world_rules",
+                "parameters": {
+                    "edit": copy.deepcopy(edit_summary),
+                    "conflict_errors": len(errors),
+                    "conflict_warnings": len(warnings),
+                },
+                "source": "qpy_admin_edit",
+                "confidence": 0.55,
+            },
+        )
+        if isinstance(sci_result, dict) and sci_result.get("ok"):
+            sci_claim_id = (sci_result.get("claim") or {}).get("id")
+            verification = sci_result.get("verification") or {}
+            verdict = verification.get("verdict") or (verification.get("verification") or {}).get("verdict")
+    except Exception as exc:  # pragma: no cover
+        sci_result = {"ok": False, "error": str(exc)}
+    if errors or verdict == "refuted":
+        action_gate = "block_action"
+    elif warnings or verdict in ("inconclusive", "partially_supported", None):
+        action_gate = "allow_with_caution"
+    else:
+        action_gate = "allow_action"
+    decision = None
+    try:
+        import responsibility as _responsibility
+
+        decision = _responsibility.register_decision(
+            state,
+            "admin_command",
+            f"Edycja QPY SPATIAL: {edit_summary.get('operation')} {edit_summary.get('id')}",
+            description="Admin Marcus zmienił geometrię programu QPY; zmiana przeszła samokrytykę SCI i wykrywanie konfliktów.",
+            source="admin_command",
+            actor=actor or "Marcus",
+            premises={
+                "qpy_edit": copy.deepcopy(edit_summary),
+                "sci_claim_id": sci_claim_id,
+                "sci_verdict": verdict,
+                "conflicts": copy.deepcopy(conflicts),
+                "conflict_counts": {"errors": len(errors), "warnings": len(warnings), "total": len(conflicts)},
+                "qpy_control": _qpy_control_view(state),
+                "action_gate": action_gate,
+                "data_refs": ["qpy_spatial program", "SCI generic claim", "Q-BRAIN QPY control"],
+            },
+            expected_effects=[{"metric": "generation", "expected_delta": 1, "tolerance": 1.5}],
+            horizon_generations=1,
+        )
+    except Exception:
+        decision = None
+    return {
+        "ok": True,
+        "sci_claim_id": sci_claim_id,
+        "sci_verdict": verdict,
+        "sci_result": sci_result,
+        "conflict_counts": {"errors": len(errors), "warnings": len(warnings), "total": len(conflicts)},
+        "action_gate": action_gate,
+        "responsibility_decision": decision,
+        "responsibility_decision_id": (decision or {}).get("id"),
+        "principle": "Konflikty obiektów QPY są samokrytyką NEON-a; błędy blokują działanie, ostrzeżenia wymagają ostrożności.",
     }
 
 
@@ -1026,6 +1202,19 @@ def program_view(state):
     qpy["generation"] = state.get("generation")
     qpy["time_context"] = qbrain_time_context(state)
     qpy["conflicts"] = detect_conflicts(state)
+    qpy["qpy_object_table"] = copy.deepcopy(QPY_OBJECT_TABLE)
+    qpy["qpy_control"] = _qpy_control_view(state)
+    qpy["self_critique"] = {
+        "conflict_count": len(qpy["conflicts"]),
+        "errors": len([c for c in qpy["conflicts"] if c.get("severity") == "error"]),
+        "warnings": len([c for c in qpy["conflicts"] if c.get("severity") == "warning"]),
+        "principle": "Konflikty obiektów QPY są wykrywane jako samokrytyka NEON-a.",
+    }
+    qpy["admin_editing"] = {
+        "node_endpoint": "POST /qpy/node (add/update/move/set_parameters; object_type Sphere/Node/Ring/Gate/Field/TimeNode)",
+        "edge_endpoint": "POST /qpy/edge (add/update; object_type Link/Vector)",
+        "self_critical": "edycje przechodzą SCI i księgę odpowiedzialności",
+    }
     return qpy
 
 
@@ -1330,6 +1519,60 @@ def detect_conflicts(state, evaluation=None):
                 "action_requires_signal",
             )
 
+    # Konflikty języka sterowania Q-BRAIN: Gate/TimeNode/Link jako operatory.
+    for node in nodes:
+        params = node.get("parameters") if isinstance(node.get("parameters"), dict) else {}
+        qpy_object = node.get("qpy_object") if isinstance(node.get("qpy_object"), dict) else {}
+        object_type = _normalize_object_type(
+            qpy_object.get("object_type") or node.get("object_type") or params.get("qpy_object_type"))
+        if object_type == "Gate" and (params.get("metric") is None or params.get("threshold") is None):
+            add_conflict(
+                "qpy_gate_missing_condition",
+                "warning",
+                [node.get("id")],
+                f"Gate {node.get('id')} nie ma kompletnego warunku logicznego (metric/threshold).",
+                "Ustaw parametry Gate: metric, operator i threshold przez POST /qpy/node operation=set_parameters.",
+                "gate_uses_defaults_until_parameters_set",
+            )
+        if object_type == "TimeNode":
+            t_generation = params.get("t_generation", params.get("generation"))
+            horizon = _as_int(params.get("horizon_generations"), 5)
+            current_generation = _as_int(state.get("generation"), 0)
+            if t_generation is None or not (current_generation <= _as_int(t_generation, -1) <= current_generation + max(1, horizon)):
+                add_conflict(
+                    "qpy_timenode_out_of_horizon",
+                    "warning",
+                    [node.get("id")],
+                    f"TimeNode {node.get('id')} nie wskazuje kroku t w horyzoncie projekcji.",
+                    "Ustaw t_generation w zakresie bieżące pokolenie..bieżące+horyzont.",
+                    "timenode_ignored_until_step_set",
+                )
+        if object_type == "Field" and params.get("destructive") and node.get("domain") == "seismic":
+            region = node.get("region") or region_at_position(_position(node.get("position")))
+            if region in ALWAYS_SEISMIC_SAFE:
+                add_conflict(
+                    "qpy_field_destructive_in_safe_region",
+                    "error",
+                    [node.get("id")],
+                    f"Field {node.get('id')} jest niszczącym polem sejsmicznym w regionie bezpiecznym {region}.",
+                    "Przenieś Field do regionu sejsmicznego albo zmień go w pole ochronne.",
+                    "safety_guard_wins",
+                )
+    for edge in edges:
+        params = edge.get("parameters") if isinstance(edge.get("parameters"), dict) else {}
+        qpy_object = edge.get("qpy_object") if isinstance(edge.get("qpy_object"), dict) else {}
+        object_type = _normalize_object_type(
+            qpy_object.get("object_type") or edge.get("object_type") or params.get("qpy_object_type"))
+        if object_type in ("Link", "Vector") and (edge.get("from") not in by_id or edge.get("to") not in by_id):
+            add_conflict(
+                "qpy_link_missing_object",
+                "error",
+                [edge.get("id"), edge.get("from"), edge.get("to")],
+                f"{object_type} {edge.get('id')} łączy nieistniejący obiekt QPY.",
+                "Połącz istniejące obiekty albo usuń relację.",
+                "link_ignored_until_objects_exist",
+            )
+
     if evaluation and isinstance(evaluation.get("blocked_nodes"), list):
         for blocked in evaluation["blocked_nodes"]:
             if blocked.get("reason") == "inhibited_by_safety_guard":
@@ -1548,6 +1791,20 @@ def evaluate_program(state, payload=None):
         },
     }
     result["conflicts"] = detect_conflicts(state, result)
+    result["qpy_control"] = _qpy_control_view(
+        state,
+        projection=(time_ctx.get("forecast") or {}).get("projection") if isinstance(time_ctx.get("forecast"), dict) else None,
+        forecast=time_ctx.get("forecast"),
+        input_signals=context,
+    )
+    result["self_critique"] = {
+        "conflict_count": len(result["conflicts"]),
+        "errors": len([c for c in result["conflicts"] if c.get("severity") == "error"]),
+        "warnings": len([c for c in result["conflicts"] if c.get("severity") == "warning"]),
+        "action_gate": "block_action" if any(c.get("severity") == "error" for c in result["conflicts"]) else (
+            "allow_with_caution" if result["conflicts"] else "allow_action"),
+        "principle": "Konflikty obiektów QPY są samokrytyką NEON-a; pola ochronne wygrywają z niszczącymi polami w regionach bezpiecznych.",
+    }
 
     log_entry = {
         "timestamp": _now_iso(),
@@ -1590,7 +1847,14 @@ def _validate_node_payload(state, payload):
             "version": 1,
             "enabled": True,
         })
-    node_type = str(payload.get("type") or "rule").strip()
+    object_type = _object_type_from_payload(payload)
+    raw_type = str(payload.get("type") or "").strip()
+    if object_type and object_type in QPY_OBJECT_TO_NODE_TYPE:
+        node_type = QPY_OBJECT_TO_NODE_TYPE[object_type]
+        if raw_type in NODE_TYPES:
+            node_type = raw_type
+    else:
+        node_type = raw_type or "rule"
     if node_type not in NODE_TYPES:
         return None, f"Nieznany typ węzła: {node_type}."
     domain = str(payload.get("domain") or "generic").strip()
@@ -1615,8 +1879,24 @@ def _validate_node_payload(state, payload):
     if radius <= 0 or radius > 3750:
         return None, "Promień pola musi mieścić się w zakresie 1..3750 m."
     parameters = payload.get("parameters") if isinstance(payload.get("parameters"), dict) else {}
+    parameters = dict(parameters)
+    if isinstance(payload.get("object_parameters"), dict):
+        parameters.update(payload["object_parameters"])
+    for key in ("metric", "operator", "threshold", "t_generation", "horizon_generations",
+                "pass_scenario_temperature", "pass_uncertainty_modifier", "pass_risk_penalty",
+                "fail_scenario_temperature", "fail_uncertainty_modifier", "fail_risk_penalty",
+                "destructive", "seismic_guard", "stage"):
+        if key in payload and key not in parameters:
+            parameters[key] = payload[key]
+    if object_type:
+        parameters["qpy_object_type"] = object_type
+        parameters.setdefault("qpy_control", True)
+        if object_type == "Sphere":
+            field_shape = "sphere"
+        if object_type == "TimeNode":
+            parameters.setdefault("t_generation", int(state.get("generation", 0)) + 5)
+            parameters.setdefault("horizon_generations", 5)
     if "command" in payload and isinstance(payload["command"], dict):
-        parameters = dict(parameters)
         parameters["command"] = payload["command"]
     condition = payload.get("condition") if isinstance(payload.get("condition"), dict) else {}
     time_window = payload.get("time_window") if isinstance(payload.get("time_window"), dict) else None
@@ -1637,25 +1917,215 @@ def _validate_node_payload(state, payload):
         source=actor,
     )
     node["enabled"] = bool(payload.get("enabled", True))
+    if object_type:
+        node["object_type"] = object_type
+        node["qpy_object"] = _qpy_object_metadata(object_type, payload)
+        node["field_shape"] = field_shape
     return node, None
+
+
+def _actor_from_payload(payload):
+    payload = payload if isinstance(payload, dict) else {}
+    raw = payload.get("actor") or payload.get("author") or payload.get("admin_actor")
+    if raw is None:
+        return "Marcus"
+    actor = str(raw).strip()
+    if actor in ("Marcus", "NEON"):
+        return actor
+    if payload.get("admin") is True:
+        return "Marcus"
+    return None
+
+
+def _update_node(state, payload):
+    actor = _actor_from_payload(payload)
+    if actor is None:
+        return {"ok": False, "error": "Węzły QPY może edytować tylko admin Marcus albo NEON."}
+    qpy = state["qpy_spatial"]
+    node_id = _clean_id(payload.get("id") or payload.get("node_id") or payload.get("object_id"), "")
+    node = next((n for n in qpy.get("nodes", []) if n.get("id") == node_id), None)
+    if node is None:
+        return {"ok": False, "error": f"Węzeł o id {node_id} nie istnieje."}
+    operation = str(payload.get("operation") or "update")
+    before = copy.deepcopy(node)
+    if "position" in payload or "location" in payload:
+        position = _position(payload.get("position") or payload.get("location"), node.get("position"))
+        if abs(position["x"]) > WORLD_HALF_SIZE_M or abs(position["y"]) > WORLD_HALF_SIZE_M:
+            return {"ok": False, "error": "Pozycja węzła jest poza światem 7,5 x 7,5 km."}
+        node["position"] = position
+        node["region"] = region_at_position(position)
+    if "region" in payload and "position" not in payload and "location" not in payload:
+        region = str(payload.get("region"))
+        if region not in REGION_CENTERS_M:
+            return {"ok": False, "error": f"Nieznany region: {region}."}
+        node["region"] = region_at_position(node.get("position"))
+    if "name" in payload:
+        node["name"] = str(payload.get("name") or node["id"])
+    if "domain" in payload:
+        domain = str(payload.get("domain"))
+        if domain not in DOMAINS:
+            return {"ok": False, "error": f"Nieznana domena węzła: {domain}."}
+        node["domain"] = domain
+    if "priority" in payload:
+        node["priority"] = _as_int(payload.get("priority"), node.get("priority", 50))
+    if "enabled" in payload:
+        node["enabled"] = bool(payload.get("enabled"))
+    if "field_radius_m" in payload or "radius_m" in payload:
+        radius = _as_float(payload.get("field_radius_m", payload.get("radius_m")), node.get("field_radius_m", 500.0))
+        if radius <= 0 or radius > 3750:
+            return {"ok": False, "error": "Promień pola musi mieścić się w zakresie 1..3750 m."}
+        node["field_radius_m"] = float(radius)
+    if "field_shape" in payload:
+        field_shape = str(payload.get("field_shape"))
+        if field_shape not in FIELD_SHAPES:
+            return {"ok": False, "error": f"Nieznany kształt pola: {field_shape}."}
+        node["field_shape"] = field_shape
+    parameters = node.get("parameters") if isinstance(node.get("parameters"), dict) else {}
+    parameters = dict(parameters)
+    if isinstance(payload.get("parameters"), dict):
+        parameters.update(payload["parameters"])
+    if isinstance(payload.get("object_parameters"), dict):
+        parameters.update(payload["object_parameters"])
+    for key in ("metric", "operator", "threshold", "t_generation", "horizon_generations",
+                "pass_scenario_temperature", "pass_uncertainty_modifier", "pass_risk_penalty",
+                "fail_scenario_temperature", "fail_uncertainty_modifier", "fail_risk_penalty",
+                "destructive", "seismic_guard", "stage"):
+        if key in payload:
+            parameters[key] = payload[key]
+    object_type = _object_type_from_payload(payload) or _normalize_object_type(
+        (node.get("qpy_object") or {}).get("object_type") if isinstance(node.get("qpy_object"), dict) else node.get("object_type"))
+    if object_type:
+        parameters["qpy_object_type"] = object_type
+        parameters.setdefault("qpy_control", True)
+        node["object_type"] = object_type
+        node["qpy_object"] = _qpy_object_metadata(object_type, {**payload, "parameters": parameters})
+        if object_type in QPY_OBJECT_TO_NODE_TYPE and "type" not in payload:
+            node["type"] = QPY_OBJECT_TO_NODE_TYPE[object_type]
+    node["parameters"] = parameters
+    if isinstance(payload.get("condition"), dict):
+        node["condition"] = dict(payload["condition"])
+    if isinstance(payload.get("time_window"), dict):
+        node["time_window"] = dict(payload["time_window"])
+    node["updated_at"] = _now_iso()
+    qpy["updated_at"] = _now_iso()
+    conflicts = detect_conflicts(state)
+    edit_summary = {
+        "operation": operation, "id": node_id, "object_type": object_type,
+        "before": {"position": before.get("position"), "parameters": before.get("parameters")},
+        "after": {"position": node.get("position"), "parameters": node.get("parameters")},
+    }
+    self_critical = _self_critical_qpy_edit(state, edit_summary, conflicts, actor=actor)
+    return {
+        "ok": True,
+        "operation": operation,
+        "node": copy.deepcopy(node),
+        "conflicts": conflicts,
+        "self_critical": self_critical,
+        "responsibility_decision_id": self_critical.get("responsibility_decision_id"),
+        "qpy_control": _qpy_control_view(state),
+        "neon_message": f"NEON zaktualizował obiekt QPY {node_id} ({operation}); bramka samokrytyki: {self_critical.get('action_gate')}.",
+    }
 
 
 def add_node(state, payload):
     ensure_qpy_state(state)
+    if isinstance(payload, dict) and str(payload.get("operation") or "add") in ("update", "move", "set_parameters"):
+        return _update_node(state, payload)
     node, error = _validate_node_payload(state, payload)
     if error:
         return {"ok": False, "error": error}
     state["qpy_spatial"]["nodes"].append(node)
     state["qpy_spatial"]["updated_at"] = _now_iso()
     conflicts = detect_conflicts(state)
+    actor = _actor_from_payload(payload) or "Marcus"
+    edit_summary = {
+        "operation": "add", "id": node.get("id"), "object_type": node.get("object_type"),
+        "node": {"type": node.get("type"), "domain": node.get("domain"), "region": node.get("region"),
+                 "position": node.get("position"), "parameters": node.get("parameters")},
+    }
+    self_critical = _self_critical_qpy_edit(state, edit_summary, conflicts, actor=actor)
     return {
         "ok": True,
+        "operation": "add",
         "node": copy.deepcopy(node),
         "conflicts": conflicts,
+        "self_critical": self_critical,
+        "responsibility_decision_id": self_critical.get("responsibility_decision_id"),
+        "qpy_control": _qpy_control_view(state),
         "neon_message": (
             f"NEON zapisał węzeł {node['id']} w regionie {node['region']}. "
-            f"Geometria programu zmieniła się; konflikty: {len(conflicts)}."
+            f"Geometria programu zmieniła się; konflikty: {len(conflicts)}; bramka samokrytyki: {self_critical.get('action_gate')}."
         ),
+    }
+
+
+def _edge_type_from_payload(payload):
+    object_type = _object_type_from_payload(payload)
+    raw_type = str((payload or {}).get("type") or "").strip()
+    if raw_type in EDGE_TYPES:
+        return raw_type, object_type
+    if object_type in QPY_OBJECT_TO_EDGE_TYPE:
+        return QPY_OBJECT_TO_EDGE_TYPE[object_type], object_type
+    return raw_type or "decision_flow", object_type
+
+
+def _update_edge(state, payload):
+    actor = _actor_from_payload(payload)
+    if actor is None:
+        return {"ok": False, "error": "Krawędzie QPY może edytować tylko admin Marcus albo NEON."}
+    qpy = state["qpy_spatial"]
+    by_id = _node_by_id(qpy)
+    edge_id = _clean_id(payload.get("id") or payload.get("edge_id") or payload.get("object_id"), "")
+    edge = next((e for e in qpy.get("edges", []) if e.get("id") == edge_id), None)
+    if edge is None:
+        return {"ok": False, "error": f"Krawędź o id {edge_id} nie istnieje."}
+    before = copy.deepcopy(edge)
+    source = str(payload.get("from") or payload.get("source") or edge.get("from") or "")
+    target = str(payload.get("to") or payload.get("target") or edge.get("to") or "")
+    if source not in by_id or target not in by_id:
+        return {"ok": False, "error": "Krawędź wymaga istniejących węzłów 'from' i 'to'."}
+    edge_type, object_type = _edge_type_from_payload(payload)
+    if edge_type not in EDGE_TYPES:
+        return {"ok": False, "error": f"Nieznany typ krawędzi: {edge_type}."}
+    edge["from"] = source
+    edge["to"] = target
+    edge["type"] = edge_type
+    if "weight" in payload:
+        edge["weight"] = _as_float(payload.get("weight"), edge.get("weight", 1.0))
+    parameters = edge.get("parameters") if isinstance(edge.get("parameters"), dict) else {}
+    parameters = dict(parameters)
+    if isinstance(payload.get("parameters"), dict):
+        parameters.update(payload["parameters"])
+    if isinstance(payload.get("object_parameters"), dict):
+        parameters.update(payload["object_parameters"])
+    if object_type:
+        parameters["qpy_object_type"] = object_type
+        parameters.setdefault("qpy_control", True)
+        edge["object_type"] = object_type
+        edge["qpy_object"] = _qpy_object_metadata(object_type, {**payload, "parameters": parameters}, stage="Q-BRAIN CORE")
+    edge["parameters"] = parameters
+    waypoints = payload.get("waypoints") or (payload.get("geometry") or {}).get("waypoints")
+    if isinstance(waypoints, list):
+        edge.setdefault("geometry", {})["waypoints"] = [_position(p) for p in waypoints]
+    if isinstance(payload.get("geometry"), dict) and "corridor_radius_m" in payload["geometry"]:
+        edge.setdefault("geometry", {})["corridor_radius_m"] = _as_float(payload["geometry"].get("corridor_radius_m"), 180.0)
+    edge["updated_at"] = _now_iso()
+    qpy["updated_at"] = _now_iso()
+    conflicts = detect_conflicts(state)
+    edit_summary = {
+        "operation": str(payload.get("operation") or "update"), "id": edge_id,
+        "object_type": object_type, "before": before, "after": copy.deepcopy(edge),
+    }
+    self_critical = _self_critical_qpy_edit(state, edit_summary, conflicts, actor=actor)
+    return {
+        "ok": True,
+        "operation": edit_summary["operation"],
+        "edge": copy.deepcopy(edge),
+        "conflicts": conflicts,
+        "self_critical": self_critical,
+        "responsibility_decision_id": self_critical.get("responsibility_decision_id"),
+        "qpy_control": _qpy_control_view(state),
+        "neon_message": f"NEON zaktualizował relację QPY {edge_id}; bramka samokrytyki: {self_critical.get('action_gate')}.",
     }
 
 
@@ -1663,8 +2133,10 @@ def add_edge(state, payload):
     ensure_qpy_state(state)
     if not isinstance(payload, dict):
         return {"ok": False, "error": "Ciało żądania musi być obiektem JSON."}
-    actor = str(payload.get("actor") or payload.get("from") or payload.get("author") or "Marcus").strip()
-    if actor not in ("Marcus", "NEON") and payload.get("admin") is not True:
+    if str(payload.get("operation") or "add") in ("update", "move", "set_parameters"):
+        return _update_edge(state, payload)
+    actor = _actor_from_payload(payload)
+    if actor is None:
         return {"ok": False, "error": "Krawędzie QPY może dodawać tylko admin Marcus albo NEON."}
     qpy = state["qpy_spatial"]
     by_id = _node_by_id(qpy)
@@ -1672,7 +2144,7 @@ def add_edge(state, payload):
     target = str(payload.get("to") or payload.get("target") or "")
     if source not in by_id or target not in by_id:
         return {"ok": False, "error": "Krawędź wymaga istniejących węzłów 'from' i 'to'."}
-    edge_type = str(payload.get("type") or "decision_flow")
+    edge_type, object_type = _edge_type_from_payload(payload)
     if edge_type not in EDGE_TYPES:
         return {"ok": False, "error": f"Nieznany typ krawędzi: {edge_type}."}
     edge_id = _clean_id(payload.get("id") or payload.get("edge_id"), f"qpy_edge_{len(qpy.get('edges', [])) + 1}")
@@ -1682,6 +2154,13 @@ def add_edge(state, payload):
     waypoints = payload.get("waypoints") or payload.get("geometry", {}).get("waypoints", [])
     if not isinstance(waypoints, list):
         waypoints = []
+    parameters = payload.get("parameters") if isinstance(payload.get("parameters"), dict) else {}
+    parameters = dict(parameters)
+    if isinstance(payload.get("object_parameters"), dict):
+        parameters.update(payload["object_parameters"])
+    if object_type:
+        parameters["qpy_object_type"] = object_type
+        parameters.setdefault("qpy_control", True)
     edge = _edge(
         edge_id,
         program_id,
@@ -1690,16 +2169,28 @@ def add_edge(state, payload):
         edge_type,
         _as_float(payload.get("weight"), 1.0),
         waypoints,
-        payload.get("parameters") if isinstance(payload.get("parameters"), dict) else {},
+        parameters,
     )
+    if object_type:
+        edge["object_type"] = object_type
+        edge["qpy_object"] = _qpy_object_metadata(object_type, {**payload, "parameters": parameters}, stage="Q-BRAIN CORE")
     qpy["edges"].append(edge)
     qpy["updated_at"] = _now_iso()
     conflicts = detect_conflicts(state)
+    edit_summary = {
+        "operation": "add", "id": edge_id, "object_type": object_type,
+        "edge": {"from": source, "to": target, "type": edge_type, "weight": edge.get("weight")},
+    }
+    self_critical = _self_critical_qpy_edit(state, edit_summary, conflicts, actor=actor)
     return {
         "ok": True,
+        "operation": "add",
         "edge": copy.deepcopy(edge),
         "conflicts": conflicts,
-        "neon_message": f"NEON połączył {source} -> {target}. Konflikty programu: {len(conflicts)}.",
+        "self_critical": self_critical,
+        "responsibility_decision_id": self_critical.get("responsibility_decision_id"),
+        "qpy_control": _qpy_control_view(state),
+        "neon_message": f"NEON połączył {source} -> {target}. Konflikty programu: {len(conflicts)}; bramka samokrytyki: {self_critical.get('action_gate')}.",
     }
 
 
@@ -1712,14 +2203,18 @@ def conflicts_view(state):
         "generation": state.get("generation"),
         "conflict_count": len(conflicts),
         "conflicts": conflicts,
+        "qpy_object_table": copy.deepcopy(QPY_OBJECT_TABLE),
+        "qpy_control": _qpy_control_view(state),
         "self_critique": {
             "summary": (
-                "NEON sprawdził przecięcia pól, cykle decyzyjne i reguły bezpieczeństwa. "
+                "NEON sprawdził przecięcia pól, cykle decyzyjne, obiekty sterujące Q-BRAIN i reguły bezpieczeństwa. "
                 "Konflikty bezpieczeństwa są rozstrzygane na korzyść pól ochronnych."
             ),
             "errors": len([c for c in conflicts if c.get("severity") == "error"]),
             "warnings": len([c for c in conflicts if c.get("severity") == "warning"]),
             "infos": len([c for c in conflicts if c.get("severity") == "info"]),
+            "action_gate": "block_action" if any(c.get("severity") == "error" for c in conflicts) else (
+                "allow_with_caution" if conflicts else "allow_action"),
         },
     }
 

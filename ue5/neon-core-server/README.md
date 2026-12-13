@@ -419,10 +419,23 @@ neuronów XYZ), dwa prostopadłe pierścienie czasowe obracające się
 w przeciwnych kierunkach (A retrospektywny, B prospektywny), pamięć
 z rozdzielonymi statusami epistemicznymi (w tym kontrfaktyczna),
 metapoznanie z dziennikiem epistemicznym oraz benchmarki mierzalne.
-Moduł `qbrain4d.py` jest fasadą zgodności — endpointy /qbrain/* działają
-bez zmian. Pełna koncepcja (11 sekcji) i implementacja:
-`../docs/QBRAIN4D.md`. Benchmarki: `python3 -m Q_BRAIN_4D.experiments.benchmarks`
-(wyniki: `Q_BRAIN_4D/experiments/results.json`).
+Bieżąca implementacja jest oznaczona jako **Q-BRAIN C** (klasyczny
+punkt startowy: CPU/GPU/RAM i klasyczne algorytmy). Q-BRAIN Q jest
+torem badawczym wymagającym sprzętu kwantowego; Q-BRAIN H deleguje
+wybrane operacje do Q tylko po benchmarkowym wykazaniu przewagi
+(bez sprzętu przewaga = brak). Pakiet zawiera też kanoniczny przepływ
+WEJŚCIE → CORE → RETROSPEKCJA → PROSPEKCJA → SELF-CRITICAL ENGINE →
+WYNIK/DZIAŁANIE, zasadę „Q-BRAIN nie ufa samemu sobie”, entropię
+sterującą emergencją, wirtualną skalę Plancka, skalę gry, dwa czasy
+(makro i atto), silnik atto dla algorytmów NEON-a i universum oraz
+QPY SPATIAL jako język sterowania. Moduł `qbrain4d.py` jest fasadą
+zgodności — endpointy /qbrain/* zachowują dotychczasowe pola i
+dopisują pola addytywne (`entropy`, `qpy_control`, `atto_execution`,
+`game_scale`, `dual_clock`). Pełna koncepcja (11 sekcji) i
+implementacja: `../docs/QBRAIN4D.md`. Benchmarki:
+`python3 -m Q_BRAIN_4D.experiments.benchmarks`
+(wyniki: `Q_BRAIN_4D/experiments/results.json`; najnowszy pełny
+przebieg BENCH-0005: poprawność 30/30, MAE 0,060 vs baseline 0,1122).
 
 ### `GET /qbrain/timeline`
 
@@ -490,6 +503,14 @@ ochronnymi i wykrywa konflikty pól jako samokrytycyzm NEON-a.
 Programy startowe: sejsmiczny, migracji stworzeń, losu przy Domu
 NEON-a, pogody i czasu Q-BRAIN. Szczegóły: `../docs/QPY_SPATIAL.md`.
 
+QPY jest też językiem sterowania Q-BRAIN: obiekty Sphere (centralny
+stan), Node (jednostka informacji), Link (relacja), Ring (proces
+cykliczny), Vector (kierunek przepływu), Gate (warunek logiczny),
+Field (obszar oddziaływania) i TimeNode (stan w kroku t) przechowują
+dane i wykonują operacje obliczeniowe. Program QPY steruje cyklem
+Q-BRAIN; zmiana parametru Gate zmienia predykcję bez zmiany kodu.
+Edycje admina przechodzą SCI i trafiają do księgi odpowiedzialności.
+
 ### `GET /qpy/program`
 
 Zwraca pełny graf QPY: programy, węzły, krawędzie, konflikty
@@ -518,27 +539,39 @@ curl -X POST http://127.0.0.1:8777/qpy/evaluate \
 
 ### `POST /qpy/node`
 
-Admin Marcus albo NEON dodaje węzeł. Wymagane: `actor: "Marcus"`
-albo `admin: true`, `type`, `domain`, `position`. Geometria jest
-źródłem prawdy regionu; id węzła musi być unikalne. Odpowiedź
-zawiera węzeł i konflikty po zmianie programu.
+Admin Marcus albo NEON dodaje, przesuwa albo zmienia parametry
+obiektu QPY. Wymagane przy dodawaniu: `actor: "Marcus"` albo
+`admin: true`, `domain`, `position` oraz `type` albo `object_type`
+(`Sphere`, `Node`, `Ring`, `Vector`, `Gate`, `Field`, `TimeNode`).
+Operacje: `add` (domyślnie), `move`/`update` (pozycja i pola węzła),
+`set_parameters` (parametry operatora, np. `threshold` Gate).
+Geometria jest źródłem prawdy regionu; id węzła musi być unikalne.
+Odpowiedź zawiera węzeł, konflikty, wynik samokrytyki SCI
+(`self_critical`), decyzję księgi (`responsibility_decision_id`)
+i podsumowanie kontroli QPY.
 
 ```bash
 curl -X POST http://127.0.0.1:8777/qpy/node \
   -H 'Content-Type: application/json' \
-  -d '{"actor": "Marcus", "admin": true, "id": "admin_weather_node", "type": "field", "domain": "weather", "position": {"x": -3000, "y": 100, "z": 50}, "field_radius_m": 300, "parameters": {"command": {"action": "ApplyWeatherWeight", "weather": "Snow"}, "weather": "Snow", "weight": 1.4}}'
+  -d '{"actor": "Marcus", "program_id": "qbrain_control", "id": "prediction_gate", "object_type": "Gate", "domain": "qbrain", "region": "Krakow", "position": {"x": -1500, "y": 1500, "z": 0}, "field_radius_m": 500, "parameters": {"metric": "risk", "operator": "<=", "threshold": 0.01, "stage": "PROSPEKCJA"}}'
+curl -X POST http://127.0.0.1:8777/qpy/node \
+  -H 'Content-Type: application/json' \
+  -d '{"actor": "Marcus", "operation": "set_parameters", "id": "prediction_gate", "parameters": {"threshold": 0.99}}'
 ```
 
 ### `POST /qpy/edge`
 
-Admin Marcus albo NEON łączy istniejące węzły krawędzią
-(`from`, `to`, `type`: `data_flow`, `decision_flow`, `path`,
-`inhibits`, `amplifies`, `triggers`, `requires`).
+Admin Marcus albo NEON łączy istniejące węzły relacją Link/Vector
+albo aktualizuje relację (`operation: "update"`). Pola: `from`, `to`,
+`type` (`data_flow`, `decision_flow`, `path`, `inhibits`,
+`amplifies`, `triggers`, `requires`), opcjonalnie `object_type`
+(`Link`/`Vector`), `weight`, `parameters`. Odpowiedź zawiera
+samokrytykę SCI i decyzję księgi.
 
 ```bash
 curl -X POST http://127.0.0.1:8777/qpy/edge \
   -H 'Content-Type: application/json' \
-  -d '{"actor": "Marcus", "admin": true, "from": "weather_forecast_node", "to": "admin_weather_node", "type": "data_flow"}'
+  -d '{"actor": "Marcus", "program_id": "qbrain_control", "id": "gate_link", "object_type": "Link", "from": "prediction_gate", "to": "qbrain_projection_node", "type": "data_flow", "weight": 0.8}'
 ```
 
 ### `GET /qpy/conflicts`

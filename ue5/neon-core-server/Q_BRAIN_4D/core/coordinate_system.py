@@ -112,40 +112,124 @@ ENTROPY_STATUS = (
 # w czasie rzeczywistym.
 REAL_PLANCK_LENGTH_M = 1.616255e-35
 REAL_PLANCK_TIME_S = 5.391247e-44
-VIRTUAL_PLANCK_LENGTH_M = 0.05  # 5 cm świata gry = 1 wirtualna długość Plancka
+VIRTUAL_PLANCK_LENGTH_M = 0.001  # 1 mm świata gry = 1 vP; 1 m = 1000 vP
 VIRTUAL_PLANCK_TIME_GENERATIONS = 1.0 / 1024.0  # 1/1024 pokolenia NEON-a
 PLANCK_STEPS_PER_GENERATION = 1024
-WORLD_CELL_PLANCK_LENGTHS = 20  # komórka świata 1 m = 20 wirtualnych długości Plancka
+VP_PER_METER = 1000
+WORLD_CELL_M = 1.0
+WORLD_CELL_PLANCK_LENGTHS = VP_PER_METER  # komórka świata 1 m = 1000 vP
 REGION_SIZE_M = 1500.0
 WORLD_SIZE_M = 7500.0
 PLANCK_STATUS = (
     "Wirtualna skala Plancka Q-BRAIN jest obliczeniową dyskretyzacją gry "
     "inspirowaną skalą Plancka i dopasowaną do świata Last Neon: wirtualna "
-    "długość Plancka (0,05 m świata gry) i wirtualny czas Plancka "
-    "(1/1024 pokolenia) są najmniejszymi jednostkami siatki obliczeniowej. "
-    "Nie jest to symulacja fizyki w rzeczywistej skali Plancka (10^-35 m) "
-    "ani obliczenia attosekundowe w czasie rzeczywistym; bardzo krótkie "
-    "przedziały czasu pozostają parametrami symulacji."
+    "jednostka Plancka (vP = 0,001 m świata gry; komórka świata 1 m = 1000 vP) "
+    "i wirtualny czas Plancka (1/1024 pokolenia) są najmniejszymi jednostkami "
+    "siatki obliczeniowej 3D/4D. Nie jest to symulacja fizyki w rzeczywistej "
+    "skali Plancka (10^-35 m) ani obliczenia attosekundowe w czasie "
+    "rzeczywistym; bardzo krótkie przedziały czasu pozostają parametrami symulacji."
 )
 PLANCK_LOD_LEVELS = [
     {"lod": "planck", "name_pl": "siatka Plancka", "cell_m": VIRTUAL_PLANCK_LENGTH_M,
      "planck_lengths": 1, "use": "najmniejsza jednostka obliczeniowa; kwantyzacja współrzędnych Q"},
-    {"lod": "microcell", "name_pl": "mikrokomórka świata", "cell_m": 1.0,
-     "planck_lengths": 20, "use": "komórka świata: pozycje postaci, węzły siatki neuronów, pola lokalne"},
+    {"lod": "microcell", "name_pl": "komórka świata", "cell_m": 1.0,
+     "planck_lengths": 1000, "use": "komórka świata: blok terenu/budowy, pozycje postaci, węzły siatki neuronów, pola lokalne"},
     {"lod": "voxel", "name_pl": "woksel", "cell_m": 5.0,
-     "planck_lengths": 100, "use": "obiekty, budynki, zasięgi broni i zaklęć"},
+     "planck_lengths": 5000, "use": "obiekty, budynki, zasięgi broni i zaklęć"},
     {"lod": "chunk", "name_pl": "chunk", "cell_m": 25.0,
-     "planck_lengths": 500, "use": "teren, roślinność, lokalne zdarzenia i adaptacyjna siatka neuronów"},
+     "planck_lengths": 25000, "use": "teren, roślinność, lokalne zdarzenia i adaptacyjna siatka neuronów"},
     {"lod": "district", "name_pl": "dzielnica", "cell_m": 150.0,
-     "planck_lengths": 3000, "use": "miasta powiatowe, porty, POI i pola QPY"},
+     "planck_lengths": 150000, "use": "miasta powiatowe, porty, POI i pola QPY"},
     {"lod": "region", "name_pl": "region", "cell_m": REGION_SIZE_M,
-     "planck_lengths": 30000, "use": "regiony Meta Universum: poziomy neon/magia/zagrożenie, pogoda, sejsmika"},
+     "planck_lengths": 1500000, "use": "regiony Meta Universum: poziomy neon/magia/zagrożenie, pogoda, sejsmika"},
     {"lod": "island", "name_pl": "wyspa", "cell_m": 4500.0,
-     "planck_lengths": 90000, "use": "wyspy archipelagu: podróże, izolacja, migracje"},
+     "planck_lengths": 4500000, "use": "wyspy archipelagu: podróże, izolacja, migracje"},
     {"lod": "world", "name_pl": "świat", "cell_m": WORLD_SIZE_M,
-     "planck_lengths": 150000, "use": "cały świat gry 7,5 × 7,5 km (obejście ok. 5 h)"},
+     "planck_lengths": 7500000, "use": "cały świat gry 7,5 × 7,5 km (obwód ok. 30 km, obejście ok. 5–6 h marszu)"},
 ]
 PLANCK_LOD_BY_NAME = {level["lod"]: level for level in PLANCK_LOD_LEVELS}
+
+# ---------------------------------------------------------------------------
+# Skala gry Last Neon (decyzja Wiktora, 2026-12-13)
+# ---------------------------------------------------------------------------
+# Skala przestrzenna od najmniejszej: vP -> komórka świata -> obiekt/postać
+# -> strefa/POI -> wyspa -> świat Meta Universum. Skala czasowa: makro-czas
+# gry (30 FPS, czas rzeczywisty dzień/noc, pokolenie = 1 dzień) oraz drugi
+# czas obliczeniowy: atto-czas (mikro-kroki wykonania kodu; silnik przeskakuje
+# puste kroki do następnego działania/funkcji). Atto jest parametrem
+# symulacji, nie rzeczywistymi obliczeniami attosekundowymi.
+PLAYER_HEIGHT_M = 1.8
+BUILDING_MIN_M = 5.0
+BUILDING_MAX_M = 30.0
+TREE_MIN_M = 3.0
+TREE_MAX_M = 15.0
+POI_MIN_M = 50.0
+POI_MAX_M = 500.0
+ISLAND_MIN_M = 1000.0
+ISLAND_MAX_M = 3000.0
+ISLAND_NOMINAL_M = 2000.0  # nominalna wyspa do konwersji jednostek (zakres 1–3 km)
+ISLAND_COUNT = 7
+WORLD_WIDTH_M = WORLD_SIZE_M
+WORLD_PERIMETER_M = 30000.0
+WALK_SPEED_M_S = 1.4
+WORLD_WALK_AROUND_SECONDS = WORLD_PERIMETER_M / WALK_SPEED_M_S
+WORLD_WALK_AROUND_HOURS = WORLD_WALK_AROUND_SECONDS / 3600.0
+
+MACRO_FPS = 30
+MACRO_FRAME_SECONDS = 1.0 / MACRO_FPS
+DAY_SECONDS = 86400.0
+GENERATION_DAYS = 1.0
+CORPSE_DECAY_MIN_MINUTES = 30.0
+CORPSE_DECAY_MAX_MINUTES = 180.0
+ATTO_TICKS_PER_MACRO_FRAME = 1_000_000
+ATTO_TICKS_PER_SECOND = MACRO_FPS * ATTO_TICKS_PER_MACRO_FRAME
+ATTO_TICKS_PER_DAY = int(DAY_SECONDS * ATTO_TICKS_PER_SECOND)
+ATTO_TICKS_PER_GENERATION = ATTO_TICKS_PER_DAY
+ATTO_SLOTS_PER_GENERATION = PLANCK_STEPS_PER_GENERATION
+ATTO_STATUS = (
+    "Atto-czas jest drugim, obliczeniowym czasem Q-BRAIN: najmniejsze kroki "
+    "wykonania kodu są znacznikami zdarzeń, a silnik nie wykonuje pustych "
+    "kroków — przeskakuje do następnego działania/funkcji (event-driven). "
+    "Makro-czas prezentuje wynik graczowi (30 FPS, dzień/noc z zegara "
+    "rzeczywistego). Atto jest parametrem symulacji, nie rzeczywistymi "
+    "obliczeniami attosekundowymi."
+)
+
+SPATIAL_SCALE_LEVELS = [
+    {"level": 0, "name_pl": "wirtualna jednostka Plancka (vP)", "size_m": VIRTUAL_PLANCK_LENGTH_M,
+     "size_vp": 1, "examples": "najmniejsza komórka obliczeniowa siatki 3D/4D (parametr symulacji)"},
+    {"level": 1, "name_pl": "komórka świata", "size_m": WORLD_CELL_M,
+     "size_vp": VP_PER_METER, "examples": "blok terenu/budowy; 1 m gry = 1000 vP (stała kalibrowana benchmarkiem kosztu siatki)"},
+    {"level": 2, "name_pl": "obiekt/postać", "size_m_range": [PLAYER_HEIGHT_M, BUILDING_MAX_M],
+     "size_vp_range": [int(PLAYER_HEIGHT_M * VP_PER_METER), int(BUILDING_MAX_M * VP_PER_METER)],
+     "examples": "gracz ok. 1,8 m; budynek 5–30 m; drzewo 3–15 m"},
+    {"level": 3, "name_pl": "strefa/POI", "size_m_range": [POI_MIN_M, POI_MAX_M],
+     "size_vp_range": [int(POI_MIN_M * VP_PER_METER), int(POI_MAX_M * VP_PER_METER)],
+     "examples": "strefy aktywności, POI, porty, lokalne pola QPY"},
+    {"level": 4, "name_pl": "wyspa", "size_m_range": [ISLAND_MIN_M, ISLAND_MAX_M],
+     "size_vp_range": [int(ISLAND_MIN_M * VP_PER_METER), int(ISLAND_MAX_M * VP_PER_METER)],
+     "examples": "wyspy archipelagu (7 wysp); podróże morzem, mostami i portalami"},
+    {"level": 5, "name_pl": "świat Meta Universum", "size_m": WORLD_SIZE_M,
+     "size_vp": int(WORLD_SIZE_M * VP_PER_METER),
+     "examples": "ok. 7,5 × 7,5 km; obwód ok. 30 km; obejście ok. 5–6 h marszu przy 1,4 m/s"},
+]
+
+TIME_SCALE_LEVELS = [
+    {"name_pl": "atto-czas", "unit": "atto tick", "definition": "najmniejszy krok wykonania kodu; zdarzenia mają znaczniki atto, puste kroki są przeskakiwane"},
+    {"name_pl": "wirtualny czas Plancka", "unit": "1/1024 pokolenia", "definition": "najmniejszy indeks stanu t w Q=(x,y,z,t) na siatce czasowej symulacji"},
+    {"name_pl": "krok symulacji makro", "unit": "1/30 s", "definition": "30 FPS; czas świata = czas rzeczywisty (dzień/noc z zegara gracza)"},
+    {"name_pl": "rozkład ciał", "unit": "30 min–3 h czasu gry", "definition": "ciała nie znikają od razu; rozkładają się w czasie gry"},
+    {"name_pl": "pokolenie ewolucji NEON-a", "unit": "1 dzień", "definition": "cykl ewolucji świata i decyzji NEON-a"},
+]
+
+NEURAL_LOD_LEVELS = [
+    {"lod": "local", "name_pl": "lokalna (strefa gracza)", "cell_m": 1.0,
+     "spacing": "węzły co komórkę świata w strefach aktywnych", "use": "strefa gracza, zdarzenia, walka, budowa"},
+    {"lod": "island", "name_pl": "wyspowa", "cell_m": 25.0,
+     "spacing": "węzły co chunk; gęściej przy portach, POI i migracjach", "use": "wyspa: podróże, migracje, handel, portale"},
+    {"lod": "world", "name_pl": "światowa", "cell_m": 150.0,
+     "spacing": "węzły co dzielnicę/region; rzadziej w pustych obszarach", "use": "cały Meta Universum: pogoda, sejsmika, ewolucja, entropia"},
+]
 
 TIMELINE_MAX_ENTRIES = 240
 DECISION_LOG_MAX_ENTRIES = 80
@@ -476,6 +560,12 @@ class TimeStepParameters:
             "dt_planck_steps": self.dt_planck_steps(),
             "quantized_dt_generations": round_value(self.quantized_dt(), 9),
             "horizon_planck_steps": self.horizon_planck_steps(),
+            "macro_frame_seconds": round_value(MACRO_FRAME_SECONDS, 9),
+            "macro_fps": MACRO_FPS,
+            "atto_ticks_per_macro_frame": ATTO_TICKS_PER_MACRO_FRAME,
+            "atto_ticks_per_generation": ATTO_TICKS_PER_GENERATION,
+            "atto_slots_per_generation": ATTO_SLOTS_PER_GENERATION,
+            "atto_status": ATTO_STATUS,
             "time_definition": "t jest indeksem stanu; krótkie przedziały są parametrami symulacji na wirtualnej siatce czasowej Plancka, nie twierdzeniem fizycznym",
         }
 
@@ -594,6 +684,166 @@ VIRTUAL_PLANCK_SCALE = VirtualPlanckScale()
 
 def virtual_planck_scale():
     return VIRTUAL_PLANCK_SCALE.as_dict()
+
+
+def meters_to_vp(value_m):
+    """Metry gry -> wirtualne jednostki Plancka (1 m = 1000 vP)."""
+    return round_value(float(value_m) * VP_PER_METER, 3)
+
+
+def vp_to_meters(vp):
+    """Wirtualne jednostki Plancka -> metry gry."""
+    return round_value(float(vp) / VP_PER_METER, 9)
+
+
+def meters_to_world_cells(value_m):
+    return round_value(float(value_m) / WORLD_CELL_M, 6)
+
+
+def world_cells_to_meters(cells):
+    return round_value(float(cells) * WORLD_CELL_M, 6)
+
+
+def meters_to_islands_nominal(value_m):
+    """Metry -> nominalne wyspy (1 nominalna wyspa = 2000 m; zakres 1–3 km)."""
+    return round_value(float(value_m) / ISLAND_NOMINAL_M, 6)
+
+
+def islands_nominal_to_meters(islands):
+    return round_value(float(islands) * ISLAND_NOMINAL_M, 6)
+
+
+def convert_length(value, from_unit, to_unit):
+    """Konwersja długości między vP, m, komórką świata, wyspą nominalną i światem."""
+    units_m = {
+        "vp": VIRTUAL_PLANCK_LENGTH_M,
+        "vP": VIRTUAL_PLANCK_LENGTH_M,
+        "planck": VIRTUAL_PLANCK_LENGTH_M,
+        "m": 1.0,
+        "meter": 1.0,
+        "metres": 1.0,
+        "cell": WORLD_CELL_M,
+        "world_cell": WORLD_CELL_M,
+        "komórka": WORLD_CELL_M,
+        "island": ISLAND_NOMINAL_M,
+        "wyspa": ISLAND_NOMINAL_M,
+        "world": WORLD_SIZE_M,
+        "świat": WORLD_SIZE_M,
+    }
+    if from_unit not in units_m or to_unit not in units_m:
+        raise ValueError(f"Nieznana jednostka długości: {from_unit} -> {to_unit}")
+    meters = float(value) * units_m[from_unit]
+    return round_value(meters / units_m[to_unit], 9)
+
+
+def spatial_scale_level_for_size(size_m):
+    """Poziom skali przestrzennej dla rozmiaru obiektu/obszaru w metrach."""
+    size = abs(float(size_m))
+    if size <= VIRTUAL_PLANCK_LENGTH_M * 1.5:
+        return copy.deepcopy(SPATIAL_SCALE_LEVELS[0])
+    if size <= 2.0:
+        return copy.deepcopy(SPATIAL_SCALE_LEVELS[1])
+    if size <= BUILDING_MAX_M:
+        return copy.deepcopy(SPATIAL_SCALE_LEVELS[2])
+    if size <= POI_MAX_M:
+        return copy.deepcopy(SPATIAL_SCALE_LEVELS[3])
+    if size <= ISLAND_MAX_M:
+        return copy.deepcopy(SPATIAL_SCALE_LEVELS[4])
+    return copy.deepcopy(SPATIAL_SCALE_LEVELS[5])
+
+
+def macro_seconds_to_frames(seconds):
+    return round_value(float(seconds) / MACRO_FRAME_SECONDS, 6)
+
+
+def frames_to_macro_seconds(frames):
+    return round_value(float(frames) * MACRO_FRAME_SECONDS, 9)
+
+
+def macro_seconds_to_atto(seconds):
+    return int(round(float(seconds) * ATTO_TICKS_PER_SECOND))
+
+
+def atto_to_macro_seconds(atto):
+    return round_value(int(atto) / ATTO_TICKS_PER_SECOND, 12)
+
+
+def generation_to_atto(generation, seconds_of_day=0.0):
+    """Pokolenie + sekunda doby -> znacznik atto (początek pokolenia + offset)."""
+    return int(int(generation) * ATTO_TICKS_PER_GENERATION + macro_seconds_to_atto(seconds_of_day))
+
+
+def atto_to_generation_fraction(atto):
+    return round_value(int(atto) / ATTO_TICKS_PER_GENERATION, 12)
+
+
+def game_time_to_t(generation, seconds_of_day=0.0):
+    """Czas gry -> indeks t (pokolenie + ułamek doby) i znacznik atto."""
+    seconds = clamp_value(float(seconds_of_day), 0.0, DAY_SECONDS)
+    return {
+        "t_generation": int(generation),
+        "t_fraction": round_value(int(generation) + seconds / DAY_SECONDS, 9),
+        "seconds_of_day": round_value(seconds, 6),
+        "macro_frame": macro_seconds_to_frames(seconds),
+        "atto": generation_to_atto(generation, seconds),
+        "planck_steps": generations_to_planck_steps(seconds / DAY_SECONDS),
+        "definition": "t jest indeksem stanu; atto jest obliczeniowym mikro-czasem wykonania kodu",
+    }
+
+
+def t_to_game_time(t_fraction):
+    """Indeks t (pokolenie + ułamek doby) -> czas gry, klatki makro i atto."""
+    value = float(t_fraction)
+    generation = int(value // 1) if value >= 0 else 0
+    fraction = value - generation
+    seconds = fraction * DAY_SECONDS
+    return {
+        "t_generation": generation,
+        "t_fraction": round_value(value, 9),
+        "seconds_of_day": round_value(seconds, 6),
+        "hours_of_day": round_value(seconds / 3600.0, 6),
+        "macro_frame": macro_seconds_to_frames(seconds),
+        "atto": generation_to_atto(generation, seconds),
+        "planck_steps": generations_to_planck_steps(fraction),
+    }
+
+
+def game_scale():
+    """Pełna skala gry Last Neon: przestrzeń, czas makro/atto i LOD neuronów."""
+    return {
+        "model": "Skala gry Last Neon",
+        "spatial_levels": copy.deepcopy(SPATIAL_SCALE_LEVELS),
+        "time_levels": copy.deepcopy(TIME_SCALE_LEVELS),
+        "neural_lod_levels": copy.deepcopy(NEURAL_LOD_LEVELS),
+        "constants": {
+            "vp_per_meter": VP_PER_METER,
+            "virtual_planck_length_m": VIRTUAL_PLANCK_LENGTH_M,
+            "world_cell_m": WORLD_CELL_M,
+            "world_cell_vp": WORLD_CELL_PLANCK_LENGTHS,
+            "player_height_m": PLAYER_HEIGHT_M,
+            "building_m_range": [BUILDING_MIN_M, BUILDING_MAX_M],
+            "tree_m_range": [TREE_MIN_M, TREE_MAX_M],
+            "poi_m_range": [POI_MIN_M, POI_MAX_M],
+            "island_m_range": [ISLAND_MIN_M, ISLAND_MAX_M],
+            "island_nominal_m": ISLAND_NOMINAL_M,
+            "island_count": ISLAND_COUNT,
+            "world_size_m": WORLD_SIZE_M,
+            "world_perimeter_m": WORLD_PERIMETER_M,
+            "walk_speed_m_s": WALK_SPEED_M_S,
+            "world_walk_around_hours": round_value(WORLD_WALK_AROUND_HOURS, 3),
+            "macro_fps": MACRO_FPS,
+            "macro_frame_seconds": round_value(MACRO_FRAME_SECONDS, 9),
+            "generation_days": GENERATION_DAYS,
+            "corpse_decay_minutes_range": [CORPSE_DECAY_MIN_MINUTES, CORPSE_DECAY_MAX_MINUTES],
+            "atto_ticks_per_macro_frame": ATTO_TICKS_PER_MACRO_FRAME,
+            "atto_ticks_per_second": ATTO_TICKS_PER_SECOND,
+            "atto_ticks_per_generation": ATTO_TICKS_PER_GENERATION,
+            "atto_slots_per_generation": ATTO_SLOTS_PER_GENERATION,
+        },
+        "atto_status": ATTO_STATUS,
+        "planck_status": PLANCK_STATUS,
+        "calibration_note": "Stała 1 m = 1000 vP jest parametrem symulacji; benchmarki kosztu siatki kalibrują gęstości LOD, nie zmieniają znaczenia metra gry.",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -879,11 +1129,17 @@ def island_position(island_id, state=None, generation=0, timestamp=None):
 def temporal_coordinate(state, timestamp=None):
     """Formalny zapis bieżącego t dla stanu świata."""
     timestamp = timestamp or state.get("updated_at") or now_iso()
+    generation = int(state.get("generation", 0))
     return {
-        "generation": int(state.get("generation", 0)),
+        "generation": generation,
         "timestamp": timestamp,
         "date": timestamp_date(timestamp),
         "definition": "t jest indeksem stanu świata (zmienna obliczeniowa), nie współrzędną przestrzenną",
+        "dual_clock": {
+            "macro": {"fps": MACRO_FPS, "frame_seconds": round_value(MACRO_FRAME_SECONDS, 9), "generation_days": GENERATION_DAYS},
+            "atto": {"atto_at_generation_start": generation_to_atto(generation), "ticks_per_generation": ATTO_TICKS_PER_GENERATION, "status": ATTO_STATUS},
+        },
+        "game_scale": game_scale(),
     }
 
 
@@ -905,6 +1161,13 @@ def coordinate_model():
         "entropy_status": ENTROPY_STATUS,
         "virtual_planck_scale": virtual_planck_scale(),
         "planck_status": PLANCK_STATUS,
+        "game_scale": game_scale(),
+        "dual_clock": {
+            "macro_time": "czas gry/rzeczywisty: krok 1/30 s, dzień/noc z zegara gracza, pokolenie = 1 dzień",
+            "atto_time": ATTO_STATUS,
+            "atto_ticks_per_macro_frame": ATTO_TICKS_PER_MACRO_FRAME,
+            "atto_ticks_per_generation": ATTO_TICKS_PER_GENERATION,
+        },
     }
 
 
@@ -945,11 +1208,24 @@ __all__ = [
     "IMPLEMENTED_VARIANT", "VARIANT_PLAN", "QUANTUM_STATUS", "ENTROPY_STATUS",
     "REAL_PLANCK_LENGTH_M", "REAL_PLANCK_TIME_S", "VIRTUAL_PLANCK_LENGTH_M",
     "VIRTUAL_PLANCK_TIME_GENERATIONS", "PLANCK_STEPS_PER_GENERATION",
-    "WORLD_CELL_PLANCK_LENGTHS", "REGION_SIZE_M", "WORLD_SIZE_M",
+    "VP_PER_METER", "WORLD_CELL_M", "WORLD_CELL_PLANCK_LENGTHS", "REGION_SIZE_M", "WORLD_SIZE_M",
     "PLANCK_STATUS", "PLANCK_LOD_LEVELS", "PLANCK_LOD_BY_NAME",
+    "PLAYER_HEIGHT_M", "BUILDING_MIN_M", "BUILDING_MAX_M", "TREE_MIN_M", "TREE_MAX_M",
+    "POI_MIN_M", "POI_MAX_M", "ISLAND_MIN_M", "ISLAND_MAX_M", "ISLAND_NOMINAL_M", "ISLAND_COUNT",
+    "WORLD_WIDTH_M", "WORLD_PERIMETER_M", "WALK_SPEED_M_S", "WORLD_WALK_AROUND_SECONDS", "WORLD_WALK_AROUND_HOURS",
+    "MACRO_FPS", "MACRO_FRAME_SECONDS", "DAY_SECONDS", "GENERATION_DAYS",
+    "CORPSE_DECAY_MIN_MINUTES", "CORPSE_DECAY_MAX_MINUTES",
+    "ATTO_TICKS_PER_MACRO_FRAME", "ATTO_TICKS_PER_SECOND", "ATTO_TICKS_PER_DAY",
+    "ATTO_TICKS_PER_GENERATION", "ATTO_SLOTS_PER_GENERATION", "ATTO_STATUS",
+    "SPATIAL_SCALE_LEVELS", "TIME_SCALE_LEVELS", "NEURAL_LOD_LEVELS",
     "VirtualPlanckScale", "VIRTUAL_PLANCK_SCALE", "virtual_planck_scale",
     "planck_lod_level", "meters_to_planck_lengths", "planck_lengths_to_meters",
     "generations_to_planck_steps", "planck_steps_to_generations",
+    "meters_to_vp", "vp_to_meters", "meters_to_world_cells", "world_cells_to_meters",
+    "meters_to_islands_nominal", "islands_nominal_to_meters", "convert_length",
+    "spatial_scale_level_for_size", "macro_seconds_to_frames", "frames_to_macro_seconds",
+    "macro_seconds_to_atto", "atto_to_macro_seconds", "generation_to_atto",
+    "atto_to_generation_fraction", "game_time_to_t", "t_to_game_time", "game_scale",
     "quantize_value_to_planck_grid", "planck_grid_index", "quantize_coordinate4d",
     "spatial_vector", "spatial_distance_planck", "spatial_relation",
     "midpoint_4d", "interpolate_4d", "field_at_position", "nearest_position",

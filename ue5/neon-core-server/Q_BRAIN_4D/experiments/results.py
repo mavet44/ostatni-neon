@@ -25,11 +25,18 @@ def default_results_path():
 
 
 def environment_info():
-    return {
+    info = {
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "machine": platform.machine(),
     }
+    try:
+        from ..core.quantum_interface import detect_classical_environment
+
+        info["classical_environment"] = detect_classical_environment()
+    except Exception:
+        info["classical_environment"] = {"note": "środowisko klasyczne niedostępne w tym przebiegu"}
+    return info
 
 
 def _load_file(path):
@@ -77,6 +84,15 @@ def summarize_results(results):
     prediction = results.get("prediction_accuracy") or {}
     performance = results.get("performance") or {}
     versions = results.get("version_comparison") or {}
+    backends = results.get("backends") or {}
+    entropy = results.get("entropy") or {}
+    planck_scale = results.get("planck_scale") or {}
+    atto = results.get("atto") or {}
+    canonical_flow = results.get("canonical_flow") or {}
+    self_critical = results.get("self_critical") or {}
+    qpy = results.get("qpy") or {}
+    atto_prediction = atto.get("prediction") or {}
+    universe_day = atto.get("universe_day") or {}
     return {
         "correctness_passed": correctness.get("passed"),
         "correctness_total": correctness.get("total"),
@@ -89,6 +105,37 @@ def summarize_results(results):
         },
         "versions_compared": sorted(versions.keys()),
         "release": results.get("release"),
+        "implemented_variant": results.get("implemented_variant"),
+        "backends_all_passed": backends.get("all_passed"),
+        "backend_operations": [c.get("operation") for c in backends.get("checks", [])],
+        "quantum_advantage_demonstrated": any(c.get("quantum_advantage") for c in backends.get("checks", [])),
+        "entropy_effective": (entropy.get("measurement") or {}).get("effective_entropy"),
+        "entropy_mode": (entropy.get("controller_current") or {}).get("mode") or (entropy.get("measurement") or {}).get("mode"),
+        "entropy_prediction_mae_on": entropy.get("prediction_mae_entropy_on"),
+        "entropy_prediction_mae_off": entropy.get("prediction_mae_entropy_off"),
+        "entropy_all_passed": entropy.get("all_passed"),
+        "planck_densities": {
+            name: {
+                "node_count": data.get("node_count"),
+                "edge_count": data.get("edge_count"),
+                "field_approximation_mae": data.get("field_approximation_mae"),
+                "mean_ms": (data.get("timing") or {}).get("mean_ms"),
+            }
+            for name, data in (planck_scale.get("densities") or {}).items()
+        },
+        "planck_all_passed": planck_scale.get("all_passed"),
+        "atto_prediction_identical": atto_prediction.get("identical_numeric_result"),
+        "atto_prediction_executed_steps": (atto_prediction.get("atto") or {}).get("executed_steps"),
+        "atto_prediction_skipped_steps": (atto_prediction.get("atto") or {}).get("skipped_steps"),
+        "atto_universe_identical": universe_day.get("identical_result"),
+        "atto_universe_step_reduction_ratio": universe_day.get("step_reduction_ratio"),
+        "atto_all_passed": atto.get("all_passed"),
+        "canonical_flow_stages": canonical_flow.get("stages"),
+        "canonical_flow_all_passed": canonical_flow.get("all_passed"),
+        "self_critical_false_hypothesis_verdict": (self_critical.get("false_hypothesis") or {}).get("verdict"),
+        "self_critical_all_passed": self_critical.get("all_passed"),
+        "qpy_gate_score_changed": qpy.get("score_changed"),
+        "qpy_all_passed": qpy.get("all_passed"),
     }
 
 

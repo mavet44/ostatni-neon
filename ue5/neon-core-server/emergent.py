@@ -277,9 +277,81 @@ def seed_thresholds(state):
     }
 
 
+def _entropy_signal(state, signals=None):
+    """Sygnał entropii Q-BRAIN dla emergencji (leniwy import pakietu)."""
+    try:
+        from Q_BRAIN_4D.core.entropy import entropy_signal_for_emergent
+
+        return entropy_signal_for_emergent(state, signals=signals)
+    except Exception:
+        return None
+
+
+def _effective_thresholds(state, signals=None):
+    """Progi emergencji po sterowaniu entropią: równowaga porządku i chaosu."""
+    base = seed_thresholds(state)
+    entropy = _entropy_signal(state, signals=signals)
+    if not entropy:
+        return {**base, "entropy": None, "intensity_modifier": 0.0}
+    return {
+        **base,
+        "threshold": _round(_clamp(base["threshold"] + float(entropy.get("threshold_modifier", 0.0)), 0.05, 0.90)),
+        "sustain": _round(_clamp(base["sustain"] + float(entropy.get("sustain_modifier", 0.0)), 0.05, 0.60)),
+        "decay": _round(_clamp(base["decay"] + float(entropy.get("decay_modifier", 0.0)), 0.50, 0.98)),
+        "max_new": int(max(0, base["max_new"] + int(entropy.get("max_new_chains_modifier", 0)))),
+        "intensity_modifier": _round(float(entropy.get("intensity_modifier", 0.0))),
+        "entropy": entropy,
+    }
+
+
+def _atto_schedule(state, horizon_generations=5):
+    """Harmonogram atto ewaluacji emergentnej: zdarzenia co 6 h makro."""
+    try:
+        from Q_BRAIN_4D.core.coordinate_system import ATTO_TICKS_PER_SECOND, generation_to_atto
+    except Exception:
+        return {"mode": "atto", "events": [], "note": "atto niedostępne w tym środowisku"}
+    generation = int(state.get("generation", 0))
+    events = []
+    for step in range(1, int(horizon_generations) + 1):
+        for hour in (0, 6, 12, 18):
+            events.append({
+                "generation": generation + step,
+                "hour": hour,
+                "atto": int(generation_to_atto(generation + step, hour * 3600)),
+                "action": "emergent_evaluation",
+            })
+    return {
+        "mode": "atto",
+        "events": events,
+        "next_evaluation_atto": int(generation_to_atto(generation + 1)),
+        "ticks_per_second": ATTO_TICKS_PER_SECOND,
+        "note": "Silnik atto przeskakuje do następnej ewaluacji emergentnej; makro-czas tylko prezentuje wynik.",
+    }
+
+
+def _entropy_summary(state, signals=None):
+    entropy = _entropy_signal(state, signals=signals)
+    if not entropy:
+        return None
+    measurement = entropy.get("measurement") or {}
+    decision = entropy.get("decision") or {}
+    return {
+        "observed_entropy": measurement.get("observed_entropy"),
+        "effective_entropy": measurement.get("effective_entropy"),
+        "mode": decision.get("mode"),
+        "mode_pl": decision.get("mode_pl"),
+        "threshold_modifier": entropy.get("threshold_modifier"),
+        "sustain_modifier": entropy.get("sustain_modifier"),
+        "decay_modifier": entropy.get("decay_modifier"),
+        "max_new_chains_modifier": entropy.get("max_new_chains_modifier"),
+        "intensity_modifier": entropy.get("intensity_modifier"),
+        "novelty_candidates": entropy.get("novelty_candidates", []),
+    }
+
+
 def collect_signals(state):
     thresholds = seed_thresholds(state)
-    return {
+    signals = {
         "generation": int(state.get("generation", 0)),
         "chain_sustain": thresholds["sustain"],
         "seed_thresholds": thresholds,
@@ -292,6 +364,12 @@ def collect_signals(state):
         "portals": _portal_signal(state),
         "regions": {r["region"]: dict(r) for r in state.get("regions", [])},
     }
+    effective = _effective_thresholds(state, signals=signals)
+    signals["effective_thresholds"] = effective
+    signals["chain_sustain"] = effective["sustain"]
+    signals["entropy"] = effective.get("entropy")
+    signals["entropy_summary"] = _entropy_summary(state, signals=signals)
+    return signals
 
 
 # ---------------------------------------------------------------------------
@@ -620,12 +698,19 @@ def evaluate_emergent(state, apply_effects=True, register=True, contract=None):
     for fn in RULE_FUNCTIONS:
         candidates.extend(fn(signals))
 
+    thresholds = signals.get("effective_thresholds") or _effective_thresholds(state, signals=signals)
+    entropy_summary = signals.get("entropy_summary") or _entropy_summary(state, signals=signals)
+    intensity_modifier = float(thresholds.get("intensity_modifier", 0.0))
+    for cand in candidates:
+        cand["intensity"] = _round(_clamp(float(cand.get("intensity", 0.0)) + intensity_modifier, 0.0, 1.0))
+        if isinstance(cand.get("premises"), dict):
+            cand["premises"] = {**cand["premises"], "entropy": copy.deepcopy(entropy_summary)}
+
     active = {f"{c['rule_id']}|{_scope_key(c['scope'])}": c for c in em["active_chains"]}
     new_chains, sustained, expired = [], [], []
 
     seen_keys = set()
     candidates.sort(key=lambda c: -c["intensity"])
-    thresholds = seed_thresholds(state)
     new_budget = thresholds["max_new"]
     for cand in candidates:
         key = f"{cand['rule_id']}|{_scope_key(cand['scope'])}"
@@ -694,7 +779,17 @@ def evaluate_emergent(state, apply_effects=True, register=True, contract=None):
 
     # Odpowiedzialność + SCI dla nowych łańcuchów.
     decisions, claims = [], []
+    entropy_decision_id = None
     if register:
+        try:
+            from Q_BRAIN_4D.core.entropy import measure_and_control_entropy
+
+            entropy_control = measure_and_control_entropy(
+                state, signals=signals, record=True, register_decision=True, contract=contract)
+            entropy_decision_id = entropy_control.get("decision_id")
+            entropy_summary = _entropy_summary(state, signals=signals) or entropy_summary
+        except Exception:
+            entropy_decision_id = None
         try:
             import responsibility as _resp
         except Exception:  # pragma: no cover - rdzeń zawsze ma moduł
@@ -717,6 +812,9 @@ def evaluate_emergent(state, apply_effects=True, register=True, contract=None):
                         "scope": chain["scope"],
                         "intensity": chain["intensity"],
                         "signals": chain["premises"],
+                        "entropy": copy.deepcopy(entropy_summary),
+                        "effective_thresholds": copy.deepcopy({k: thresholds.get(k) for k in ("threshold", "sustain", "decay", "max_new", "intensity_modifier")}),
+                        "atto": _atto_schedule(state, horizon_generations=2),
                         "sci_claims": [],
                         "data_refs": [f"emergent:{chain['id']}"],
                     },
@@ -762,7 +860,12 @@ def evaluate_emergent(state, apply_effects=True, register=True, contract=None):
             "recent_quake": signals["seismic"]["recent_quake"],
             "rumor_strength": signals["rumor"]["rumor_strength"],
             "portals_closed": signals["portals"]["portals_closed"],
+            "entropy": copy.deepcopy(entropy_summary),
         },
+        "entropy": copy.deepcopy(entropy_summary),
+        "effective_thresholds": copy.deepcopy({k: thresholds.get(k) for k in ("threshold", "sustain", "decay", "max_new", "intensity_modifier", "source")}),
+        "entropy_decision_id": entropy_decision_id,
+        "atto_schedule": _atto_schedule(state),
         "new_chains": [copy.deepcopy(c) for c in new_chains],
         "sustained_chains": [c["id"] for c in sustained],
         "expired_chains": [c["id"] for c in expired],
@@ -798,7 +901,8 @@ def forecast_emergent(state, horizon_generations=5):
     """
     em = ensure_emergent_state(state)
     signals = collect_signals(state)
-    thresholds = signals["seed_thresholds"]
+    thresholds = signals.get("effective_thresholds") or signals["seed_thresholds"]
+    entropy_summary = signals.get("entropy_summary")
     generation = signals["generation"]
     horizon = max(1, min(12, int(horizon_generations)))
 
@@ -811,6 +915,7 @@ def forecast_emergent(state, horizon_generations=5):
             decayed = intensity * (thresholds["decay"] ** step)
             trajectory.append({
                 "generation": generation + step,
+                "atto": _atto_schedule(state, horizon_generations=step)["events"][-1]["atto"] if step else None,
                 "intensity_if_sustained": _round(sustained),
                 "intensity_if_signals_fade": _round(decayed),
                 "uncertainty": _round(_clamp(0.08 + step * 0.07, 0.0, 0.85)),
@@ -833,13 +938,20 @@ def forecast_emergent(state, horizon_generations=5):
             if key in active_keys:
                 continue
             distance = thresholds["threshold"] - cand["intensity"]
+            entropy_adjustment = 0.0
+            if entropy_summary:
+                if entropy_summary.get("mode") == "increase_artificial_entropy":
+                    entropy_adjustment = 0.05
+                elif entropy_summary.get("mode") == "decrease_entropy_stabilize":
+                    entropy_adjustment = -0.05
             emerging.append({
                 "rule_id": cand["rule_id"],
                 "name_pl": RULE_BY_ID.get(cand["rule_id"], {}).get("name_pl", cand["rule_id"]),
                 "scope": cand["scope"],
                 "intensity_now": cand["intensity"],
                 "distance_to_threshold": _round(distance),
-                "emergence_probability": _round(_clamp(1.0 - distance * 2.2, 0.02, 0.95)),
+                "emergence_probability": _round(_clamp(1.0 - distance * 2.2 + entropy_adjustment, 0.02, 0.95)),
+                "entropy_adjustment": entropy_adjustment,
                 "premises": cand["premises"],
             })
     emerging.sort(key=lambda e: -e["emergence_probability"])
@@ -857,7 +969,11 @@ def forecast_emergent(state, horizon_generations=5):
             "neon_storm": _round(signals["weather"]["neon_storm"]),
             "rumor_strength": signals["rumor"]["rumor_strength"],
             "recent_quake": signals["seismic"]["recent_quake"],
+            "entropy": copy.deepcopy(entropy_summary),
         },
+        "entropy": copy.deepcopy(entropy_summary),
+        "effective_thresholds": copy.deepcopy({k: thresholds.get(k) for k in ("threshold", "sustain", "decay", "max_new", "intensity_modifier", "source")}),
+        "atto_schedule": _atto_schedule(state, horizon_generations=horizon),
         "forecast_at": _now_iso(),
     }
     em["last_forecast"] = {"generation": generation, "horizon_generations": horizon,
@@ -871,13 +987,17 @@ def forecast_emergent(state, horizon_generations=5):
 
 def emergent_view(state):
     em = ensure_emergent_state(state)
+    effective = _effective_thresholds(state)
     return {
         "ok": True,
         "model": "Emergencja NEON-a",
         "version": EMERGENT_VERSION,
         "definition": EMERGENT_DEFINITION,
         "generation": int(state.get("generation", 0)),
-        "threshold": seed_thresholds(state)["threshold"],
+        "threshold": effective["threshold"],
+        "effective_thresholds": copy.deepcopy({k: effective.get(k) for k in ("threshold", "sustain", "decay", "max_new", "intensity_modifier", "source")}),
+        "entropy": _entropy_summary(state),
+        "atto_schedule": _atto_schedule(state),
         "rules": [dict(r) for r in RULES_CATALOG],
         "active_chains": [copy.deepcopy(c) for c in em["active_chains"]],
         "economy": dict(em["economy"]),
@@ -889,10 +1009,14 @@ def emergent_view(state):
 
 def emergent_summary(state):
     em = ensure_emergent_state(state)
+    effective = _effective_thresholds(state)
     return {
         "model": "Emergencja NEON-a",
         "version": EMERGENT_VERSION,
         "definition": EMERGENT_DEFINITION,
+        "effective_thresholds": copy.deepcopy({k: effective.get(k) for k in ("threshold", "sustain", "decay", "max_new", "intensity_modifier", "source")}),
+        "entropy": _entropy_summary(state),
+        "atto_schedule": _atto_schedule(state),
         "active_chains": [
             {"id": c["id"], "rule_id": c["rule_id"], "name_pl": c["name_pl"],
              "scope": c["scope"], "intensity": c["intensity"],
@@ -907,6 +1031,11 @@ def emergent_summary(state):
 def admin_text(state):
     em = ensure_emergent_state(state)
     lines = ["Emergencja NEON-a — zachowania świata wyłaniają się z interakcji systemów, nie ze skryptów."]
+    entropy = _entropy_summary(state)
+    if entropy:
+        lines.append(
+            f"Entropia: obserwowana {entropy.get('observed_entropy')}, efektywna {entropy.get('effective_entropy')}, "
+            f"tryb {entropy.get('mode_pl') or entropy.get('mode')}; progi emergencji sterowane równowagą porządku i chaosu.")
     if not em["active_chains"]:
         lines.append("Brak aktywnych łańcuchów emergentnych; sygnały świata nie przekroczyły progów interakcji.")
         return "\n".join(lines)

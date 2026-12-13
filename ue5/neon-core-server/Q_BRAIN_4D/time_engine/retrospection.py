@@ -23,7 +23,7 @@ from ..core.coordinate_system import (
     round_value as _round,
 )
 from ..core.state_engine import ensure_qbrain_state
-from .temporal_state import complete_snapshots, entries_between_generations
+from .temporal_state import atto_markers, complete_snapshots, entries_between_generations, replay_history_atto
 
 
 def linear_slope(points):
@@ -317,6 +317,8 @@ def retrospection_report(state, generations_back=5, contract=None):
             "generation": self_critique.get("generation"),
         },
         "causal_hypotheses": _causal_hypotheses(state, comparison if comparison.get("ok") else {}, window_entries),
+        "atto_markers": atto_markers(state, contract=contract),
+        "atto_replay": replay_history_atto(state, contract=contract),
         "epistemic_note": "Snapshoty i czyny są faktami zaobserwowanymi; hipotezy przyczynowe wymagają weryfikacji SCI przed decyzją.",
     }
 

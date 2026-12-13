@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import copy
 
-from ..core.coordinate_system import merge_contract as _contract, round_value as _round
-from ..core.state_engine import projection_summary
+from ..core.coordinate_system import clamp_value as _clamp, merge_contract as _contract, round_value as _round
+from ..core.state_engine import ensure_qbrain_state, projection_summary
 
 
 def _responsibility():
@@ -66,6 +66,118 @@ class ConsequenceTracker:
         self.state = state
         self.contract = _contract(contract)
 
+    def decision_record(self, input_information=None, decision=None, reasoning="",
+                        confidence=0.5, predicted_effect=None, actual_effect=None,
+                        prediction_error=None, correction=None, sci_claims=None):
+        """Zapis decyzji Q-BRAIN: wejście, decyzja, rozumowanie, pewność, skutek."""
+        calibration = self.confidence_calibration()
+        adjusted = _clamp(float(confidence) - float(calibration.get("confidence_penalty", 0.0)), 0.05, 0.95)
+        return {
+            "input_information": copy.deepcopy(input_information or {}),
+            "decision": copy.deepcopy(decision or {}),
+            "reasoning": reasoning,
+            "confidence": _round(float(confidence)),
+            "confidence_adjusted": _round(adjusted),
+            "confidence_calibration": calibration,
+            "predicted_effect": copy.deepcopy(predicted_effect or {}),
+            "actual_effect": copy.deepcopy(actual_effect),
+            "prediction_error": copy.deepcopy(prediction_error),
+            "correction": copy.deepcopy(correction),
+            "sci_claims": list(sci_claims or []),
+            "principle": "Q-BRAIN nie ufa samemu sobie: decyzja ma zapis wejścia, rozumowania, pewności i skutku; po nowych danych błąd predykcji koryguje pewność.",
+        }
+
+    def track_qbrain_decision(self, title, decision_type="game_report", description="",
+                              input_information=None, decision=None, reasoning="",
+                              confidence=0.5, predicted_effect=None, expected_effects=None,
+                              horizon_generations=1, sci_claims=None,
+                              source="neon_autonomous", actor="NEON"):
+        """Rejestruje dowolną decyzję Q-BRAIN z pełnym zapisem samokrytyki."""
+        resp = _responsibility()
+        record = self.decision_record(
+            input_information=input_information, decision=decision, reasoning=reasoning,
+            confidence=confidence, predicted_effect=predicted_effect, sci_claims=sci_claims)
+        entry = resp.register_decision(
+            self.state,
+            decision_type,
+            title,
+            description=description,
+            source=source,
+            actor=actor,
+            premises={
+                "qbrain_decision_record": record,
+                "sci_claims": list(sci_claims or []),
+                "data_refs": ["qbrain epistemic journal", "world_state"],
+            },
+            expected_effects=expected_effects or [],
+            horizon_generations=int(horizon_generations),
+        )
+        return entry
+
+    def confidence_calibration(self):
+        """Kalibracja pewności z historycznych błędów predykcji decyzji."""
+        try:
+            ensure_qbrain_state(self.state, contract=self.contract)
+            store = self.state["qbrain"].setdefault("self_critical", {}).setdefault("confidence_calibration", {})
+        except Exception:
+            store = {}
+        samples = int(store.get("samples", 0) or 0)
+        mae = float(store.get("mae", 0.0) or 0.0)
+        bias = float(store.get("bias", 0.0) or 0.0)
+        penalty = _round(_clamp(mae * 0.15 + abs(bias) * 0.05, 0.0, 0.3))
+        return {
+            "samples": samples,
+            "mae": _round(mae),
+            "bias": _round(bias),
+            "confidence_penalty": penalty,
+            "last_error_class": store.get("last_error_class"),
+            "last_decision_id": store.get("last_decision_id"),
+            "note": "Wysoki błąd predykcji obniża pewność kolejnych cykli Q-BRAIN.",
+        }
+
+    def evaluate_prediction_error(self, decision_id):
+        """Porównuje skutek przewidywany z rzeczywistym i kalibruje pewność."""
+        resp = _responsibility()
+        result = resp.evaluate_decision(self.state, decision_id)
+        evaluation = (result or {}).get("evaluation") or result or {}
+        divergences = evaluation.get("divergences") or []
+        errors = []
+        biases = []
+        for item in divergences:
+            if isinstance(item, dict):
+                if item.get("abs_error") is not None:
+                    errors.append(float(item["abs_error"]))
+                if item.get("error") is not None:
+                    biases.append(float(item["error"]))
+                elif item.get("divergence") is not None:
+                    biases.append(float(item["divergence"]))
+        mae = float(evaluation.get("mean_abs_error", (sum(errors) / len(errors)) if errors else 0.0) or 0.0)
+        bias = float(sum(biases) / len(biases)) if biases else 0.0
+        try:
+            ensure_qbrain_state(self.state, contract=self.contract)
+            store = self.state["qbrain"].setdefault("self_critical", {}).setdefault("confidence_calibration", {})
+            samples = int(store.get("samples", 0) or 0) + 1
+            prev_mae = float(store.get("mae", 0.0) or 0.0)
+            prev_bias = float(store.get("bias", 0.0) or 0.0)
+            store["samples"] = samples
+            store["mae"] = _round(((prev_mae * (samples - 1)) + mae) / samples)
+            store["bias"] = _round(((prev_bias * (samples - 1)) + bias) / samples)
+            store["last_error_class"] = evaluation.get("error_class") or evaluation.get("classification")
+            store["last_decision_id"] = decision_id
+            store["last_evaluation"] = copy.deepcopy(evaluation)
+        except Exception:
+            pass
+        return {
+            "ok": bool((result or {}).get("ok", True)),
+            "decision_id": decision_id,
+            "evaluation": evaluation,
+            "predicted_vs_actual": copy.deepcopy(divergences),
+            "mean_abs_error": _round(mae),
+            "bias": _round(bias),
+            "confidence_calibration": self.confidence_calibration(),
+            "correction": (evaluation.get("correction") if isinstance(evaluation, dict) else None),
+        }
+
     def track_projection_decision(self, projection, chosen_index=None, generation=None,
                                   metacognition=None, source="neon_autonomous", actor="NEON"):
         """Rejestruje decyzję ewolucyjną opartą na projekcji Q-BRAIN."""
@@ -74,9 +186,23 @@ class ConsequenceTracker:
         if chosen is None:
             chosen = (projection.get("recommended_variant") or {}).get("index", 1)
         variant_name = self.contract["variant_names"][int(chosen)]
+        expected = expected_effects_from_projection(self.state, projection, chosen)
         premises = {
             "qbrain_projection": projection_summary(projection),
             "qbrain_scenario_probabilities": copy.deepcopy(projection.get("scenario_probabilities", [])),
+            "qbrain_decision_record": self.decision_record(
+                input_information={
+                    "generation": int(self.state.get("generation", 0)),
+                    "projection_summary": projection_summary(projection),
+                    "entropy": copy.deepcopy(projection.get("entropy")),
+                    "qpy_control": copy.deepcopy(projection.get("qpy_control")),
+                    "atto_execution": copy.deepcopy(projection.get("atto_execution")),
+                },
+                decision={"chosen_variant_index": int(chosen), "chosen_variant_name": variant_name},
+                reasoning=projection.get("decision_reason", ""),
+                confidence=0.72,
+                predicted_effect={"expected_effects": copy.deepcopy(expected)},
+            ),
             "data_refs": ["world_state", "qbrain timeline snapshots"],
         }
         if metacognition:
@@ -93,7 +219,7 @@ class ConsequenceTracker:
             source=source,
             actor=actor,
             premises=premises,
-            expected_effects=expected_effects_from_projection(self.state, projection, chosen),
+            expected_effects=expected,
             horizon_generations=int(projection.get("horizon_generations", 5)),
         )
         return entry
@@ -214,7 +340,7 @@ class ConsequenceTracker:
             if isinstance(d.get("premises"), dict) and (
                 "qbrain_projection" in d["premises"] or "qbrain_deed_simulation" in d["premises"]
                 or "qbrain_claim" in d["premises"] or "qbrain_entropy" in d["premises"]
-                or "qbrain_backend_delegation" in d["premises"]
+                or "qbrain_backend_delegation" in d["premises"] or "qbrain_decision_record" in d["premises"]
             )
         ]
         return {
@@ -224,6 +350,7 @@ class ConsequenceTracker:
             "qbrain_decision_count": len(qbrain_decisions),
             "projection_stats": copy.deepcopy(
                 ((self.state.get("responsibility") or {}).get("projection_stats") or {})),
+            "confidence_calibration": self.confidence_calibration(),
             "errors": resp.errors_view(self.state),
             "note": "Księga mierzy oczekiwane vs rzeczywiste skutki; błędy klasyfikowane jako przesłanka/projekcja/wykonanie/zdarzenie losowe.",
         }

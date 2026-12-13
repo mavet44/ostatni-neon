@@ -352,3 +352,152 @@ struct FQBRAINAdminTimelinePoint
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool bCompleteSnapshot = false;
 };
+
+UENUM(BlueprintType)
+enum class EQBRAINBackendVariant : uint8
+{
+	ClassicalC UMETA(DisplayName = "Q-BRAIN C"),
+	QuantumQ UMETA(DisplayName = "Q-BRAIN Q"),
+	HybridH UMETA(DisplayName = "Q-BRAIN H")
+};
+
+USTRUCT(BlueprintType)
+struct FQBRAINBackendStatus
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EQBRAINBackendVariant ImplementedVariant = EQBRAINBackendVariant::ClassicalC;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bQuantumHardwareAvailable = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bQuantumAdvantageDemonstrated = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString DelegationPolicy;
+};
+
+USTRUCT(BlueprintType)
+struct FQBRAINEntropyStatus
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float ObservedEntropy = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float EffectiveEntropy = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float TargetEntropy = 0.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString Mode = TEXT("maintain_balance");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float ScenarioTemperature = 1.0f;
+};
+
+USTRUCT(BlueprintType)
+struct FQBRAINPlanckScale
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float VirtualPlanckLengthMeters = 0.001f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 VirtualPlanckPerMeter = 1000;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float WorldCellMeters = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 PlanckStepsPerGeneration = 1024;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString DefaultLod = TEXT("microcell");
+};
+
+USTRUCT(BlueprintType)
+struct FQBRAINDualClock
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 Generation = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float SecondsOfDay = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int64 Atto = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ExecutedSteps = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 SkippedSteps = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString ExecutionMode = TEXT("atto");
+};
+
+USTRUCT(BlueprintType)
+struct FQBRAINQPYControlStatus
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString ActionGate = TEXT("allow_action");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float ScenarioTemperature = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float UncertaintyModifier = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float RiskPenalty = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ObjectCount = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 LinkCount = 0;
+};
+
+USTRUCT(BlueprintType)
+struct FQBRAINVisualizationSummary
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 SphereNeurons = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 SphereConnections = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 InputStreams = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 OutputStreams = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 QPYObjects = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 PlanckGridNodes = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString PaletteNeonBlue = TEXT("#39c2ff");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString PaletteGold = TEXT("#ffb347");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString PaletteBackgroundDark = TEXT("#04101f");
+};

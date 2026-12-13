@@ -219,10 +219,10 @@ def _scenario_objective(scenario):
         return float(scenario)
     if scenario.get("rejected"):
         return -1e9
-    score = scenario.get("decision_score", scenario.get("score", scenario.get("objective", 0.0)))
-    risk = scenario.get("max_risk", scenario.get("risk", 0.0))
-    terminal_risk = scenario.get("terminal_risk", 0.0)
-    uncertainty = scenario.get("avg_uncertainty", scenario.get("uncertainty", 0.0))
+    score = scenario.get("decision_score", scenario.get("score", scenario.get("objective", 0.0))) or 0.0
+    risk = scenario.get("max_risk", scenario.get("risk", 0.0)) or 0.0
+    terminal_risk = scenario.get("terminal_risk", 0.0) or 0.0
+    uncertainty = scenario.get("avg_uncertainty", scenario.get("uncertainty", 0.0)) or 0.0
     return float(score) - 3.0 * float(risk) - 1.5 * float(terminal_risk) - 0.5 * float(uncertainty)
 
 

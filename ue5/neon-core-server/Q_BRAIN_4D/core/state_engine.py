@@ -34,6 +34,7 @@ from .coordinate_system import (
     SCIENTIFIC_STATUS,
     TIMELINE_MAX_ENTRIES,
     VARIANT_PLAN,
+    game_scale,
     virtual_planck_scale,
     clamp_value as _clamp,
     coordinate_model,
@@ -290,6 +291,43 @@ def _planck_defaults():
     }
 
 
+def _self_critical_defaults():
+    return {
+        "principle": "Q-BRAIN nie ufa samemu sobie",
+        "engine": "SelfCriticalEngine",
+        "action_gate": None,
+        "last_meta_assessment": None,
+        "confidence_calibration": {
+            "samples": 0,
+            "mae": 0.0,
+            "bias": 0.0,
+            "confidence_multiplier": 1.0,
+            "last_error_class": None,
+            "last_decision_id": None,
+        },
+    }
+
+
+def _qpy_control_defaults():
+    return {
+        "language": "QPY SPATIAL jako język sterowania Q-BRAIN",
+        "program_id": "qbrain_control",
+        "object_types": ["Sphere", "Node", "Link", "Ring", "Vector", "Gate", "Field", "TimeNode"],
+        "last_control": None,
+        "last_edit_decision_id": None,
+    }
+
+
+def _dual_clock_defaults():
+    return {
+        "macro_time": "czas gry/rzeczywisty, krok 1/30 s, dzień/noc z zegara gracza",
+        "atto_time": "mikro-czas obliczeniowy; parametr symulacji, nie rzeczywiste obliczenia attosekundowe",
+        "execution_mode": "atto",
+        "last_atto_stats": None,
+        "last_universe_run": None,
+    }
+
+
 def ensure_qbrain_state(state, contract=None, timestamp=None):
     """Dodaje/uzupełnia pamięć Q-BRAIN w stanie NEON-a. Zwraca True przy zmianie."""
     contract = _contract(contract)
@@ -315,6 +353,11 @@ def ensure_qbrain_state(state, contract=None, timestamp=None):
         "backend": _backend_defaults(),
         "entropy": _entropy_defaults(),
         "planck": _planck_defaults(),
+        "game_scale": game_scale(),
+        "dual_clock": _dual_clock_defaults(),
+        "atto": _dual_clock_defaults(),
+        "qpy_control": _qpy_control_defaults(),
+        "self_critical": _self_critical_defaults(),
         "timeline": [],
         "last_projection": None,
         "last_forecast": None,
@@ -375,6 +418,34 @@ def ensure_qbrain_state(state, contract=None, timestamp=None):
         if planck.get("virtual_planck_scale") != virtual_planck_scale():
             planck["virtual_planck_scale"] = virtual_planck_scale()
             changed = True
+    if qbrain.get("game_scale") != game_scale():
+        qbrain["game_scale"] = game_scale()
+        changed = True
+    for branch, branch_defaults in (
+        ("dual_clock", _dual_clock_defaults()),
+        ("atto", _dual_clock_defaults()),
+        ("qpy_control", _qpy_control_defaults()),
+        ("self_critical", _self_critical_defaults()),
+    ):
+        current = qbrain.get(branch)
+        if not isinstance(current, dict):
+            qbrain[branch] = copy.deepcopy(branch_defaults)
+            changed = True
+        else:
+            for key, value in branch_defaults.items():
+                if key not in current:
+                    current[key] = copy.deepcopy(value)
+                    changed = True
+            if branch == "self_critical":
+                calibration = current.get("confidence_calibration")
+                if not isinstance(calibration, dict):
+                    current["confidence_calibration"] = copy.deepcopy(branch_defaults["confidence_calibration"])
+                    changed = True
+                else:
+                    for key, value in branch_defaults["confidence_calibration"].items():
+                        if key not in calibration:
+                            calibration[key] = copy.deepcopy(value)
+                            changed = True
     memory = qbrain.get("memory")
     if not isinstance(memory, dict):
         qbrain["memory"] = _memory_defaults()

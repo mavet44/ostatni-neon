@@ -59,12 +59,19 @@ class ClaimGenerator:
         claims = []
         generation = int((projection.get("current_t") or {}).get("generation", self.state.get("generation", 0)))
         probabilities = {p.get("index"): p.get("probability") for p in projection.get("scenario_probabilities", [])}
+        recommended_index = (projection.get("recommended_variant") or {}).get("index")
         for variant in projection.get("variants", []):
             index = int(variant.get("index", 0))
             claims.append(_claim(
                 f"Wariant {self.contract['variant_names'][index]} jest najlepszym wyborem ewolucji pokolenia {generation + 1}.",
                 "evolution_variant",
-                {"generation": generation + 1, "parameters": {"variant_index": index, "generation": generation + 1}},
+                {"generation": generation + 1,
+                 "parameters": {"variant_index": index, "generation": generation + 1,
+                                "recommended": index == recommended_index},
+                 "premises": [f"wynik decyzyjny Q-BRAIN: {variant.get('decision_score')}",
+                              f"maksymalne ryzyko trajektorii: {variant.get('max_risk')}",
+                              f"rekomendacja projekcji: {recommended_index}"],
+                 "ring_context": {"ring": "B_prospective", "scenario_probability": probabilities.get(index)}},
                 0.5,
                 [
                     f"wynik decyzyjny Q-BRAIN: {variant.get('decision_score')}",

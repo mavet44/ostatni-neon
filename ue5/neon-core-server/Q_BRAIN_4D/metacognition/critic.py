@@ -18,6 +18,7 @@ from ..core.coordinate_system import (
     EPISTEMIC_PREDICTION,
     merge_contract as _contract,
     region_display as _region_display,
+    round_value as _round,
 )
 from ..core.state_engine import ensure_qbrain_state
 
@@ -282,4 +283,4 @@ def critique_claims(state, claims, contract=None):
     return ClaimCritic(state, contract=contract).critique_all(claims)
 
 
-__all__ = ["ClaimCritic", "critique_claims"]
+__all__ = ["ClaimCritic", "CycleCritic", "critique_claims"]

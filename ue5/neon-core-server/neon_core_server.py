@@ -1523,6 +1523,12 @@ class NeonCore:
                     "node_count": len(state.get("qpy_spatial", {}).get("nodes", [])),
                     "edge_count": len(state.get("qpy_spatial", {}).get("edges", [])),
                     "conflict_count": len(qpy_spatial.detect_conflicts(state)),
+                    "object_table": qpy_spatial.QPY_OBJECT_TABLE,
+                    "admin_editing": {
+                        "node": "POST /qpy/node: operation add/update/move/set_parameters; object_type Sphere/Node/Ring/Gate/Field/TimeNode",
+                        "edge": "POST /qpy/edge: operation add/update; object_type Link/Vector",
+                        "self_critical": "edycje przechodzą SCI i trafiają do księgi odpowiedzialności",
+                    },
                     "endpoints": [
                         "GET /qpy/program",
                         "POST /qpy/evaluate",

@@ -14,7 +14,10 @@ metacognition, responsibility, visualization, experiments). Ten moduł
 zachowuje dotychczasowe API używane przez serwer NEON-a i SCI, aby
 endpointy /qbrain/* działały bez zmian. Nowe możliwości v1.0 (kula
 obliczeniowa, pierścienie A/B, pamięć kontrfaktyczna, dziennik epistemiczny,
-benchmarki) są dostępne przez ``Q_BRAIN_4D`` oraz reeksportowane poniżej.
+kanoniczny przepływ, samokrytyka, entropia, backendy C/Q/H, wirtualna skala
+Plancka, skala gry, atto-czas, QPY jako język sterowania, wizualizacja
+Wiktora i benchmarki) są dostępne przez ``Q_BRAIN_4D`` oraz reeksportowane
+poniżej. Bieżąca implementacja to Q-BRAIN C.
 
 Zasada fundamentalna: geometria musi mieć funkcję, czas musi mieć formalną
 definicję, a inteligencja musi być oceniana na podstawie mierzalnych
@@ -35,7 +38,26 @@ except ImportError:  # pragma: no cover - import spoza katalogu serwera
         sys.path.insert(0, _here)
     import Q_BRAIN_4D as _pkg
 
-from Q_BRAIN_4D.core.brain_core import QBRAINCore, admin_text, cognitive_cycle, package_info
+from Q_BRAIN_4D.core.brain_core import CANONICAL_FLOW_STAGES, QBRAINCore, admin_text, cognitive_cycle, package_info
+from Q_BRAIN_4D.core.entropy import (
+    entropy_prediction_context,
+    entropy_signal_for_emergent,
+    entropy_summary,
+    measure_and_control_entropy,
+    measure_entropy,
+)
+from Q_BRAIN_4D.core.quantum_interface import (
+    ClassicalBackend,
+    ClassicalFallback,
+    HybridBackend,
+    QuantumBackend,
+    QuantumBackendStub,
+    QuantumHardwareUnavailable,
+    backend_status,
+    benchmark_backends,
+    compare_backend_results,
+    detect_classical_environment,
+)
 from Q_BRAIN_4D.core.coordinate_system import (
     ANALYSIS_LOG_MAX_ENTRIES,
     DECISION_LOG_MAX_ENTRIES,
@@ -48,6 +70,7 @@ from Q_BRAIN_4D.core.coordinate_system import (
     EPISTEMIC_SIMULATION,
     EPISTEMIC_STATUSES,
     FUNDAMENTAL_PRINCIPLE,
+    IMPLEMENTED_VARIANT,
     MODEL_DEFINITION,
     MODEL_NAME,
     MODEL_RELEASE,
@@ -56,10 +79,26 @@ from Q_BRAIN_4D.core.coordinate_system import (
     REGION_FIELDS,
     SCIENTIFIC_STATUS,
     TIMELINE_MAX_ENTRIES,
+    VARIANT_C,
+    VARIANT_H,
+    VARIANT_PLAN,
+    VARIANT_Q,
     VERSION_PLAN,
     Coordinate4D,
     TimeStepParameters,
+    VirtualPlanckScale,
     coordinate_model,
+    convert_length,
+    game_scale,
+    game_time_to_t,
+    generation_to_atto,
+    meters_to_vp,
+    planck_grid_index,
+    quantize_coordinate4d,
+    spatial_distance_planck,
+    trajectory_4d,
+    virtual_planck_scale,
+    vp_to_meters,
     _clamp,
     _contract,
     _date_value,
@@ -86,9 +125,29 @@ from Q_BRAIN_4D.core.state_engine import (
     _sort_timeline,
 )
 from Q_BRAIN_4D.experiments.benchmarks import run_benchmarks
+from Q_BRAIN_4D.geometry.qpy_control import (
+    OBJECT_CLASSES,
+    QPY_OBJECT_TABLE,
+    QPY_OBJECT_TYPES,
+    QPY_STAGE_ORDER,
+    Field,
+    Gate,
+    Link,
+    Node,
+    QPYObject,
+    QPYProgram,
+    Ring,
+    Sphere,
+    TimeNode,
+    Vector,
+    build_qpy_control_program,
+    program_from_qpy_state,
+    qpy_control_context,
+    qpy_control_summary,
+)
 from Q_BRAIN_4D.geometry.rings import TemporalRing, prospective_ring, retrospective_ring, rings_state
 from Q_BRAIN_4D.geometry.sphere import CognitiveSphere, build_sphere
-from Q_BRAIN_4D.geometry.spatial_nodes import spatial_graph
+from Q_BRAIN_4D.geometry.spatial_nodes import planck_grid_edges, planck_grid_nodes, planck_neuron_grid, spatial_graph
 from Q_BRAIN_4D.memory import (
     CounterfactualMemory,
     EpisodicMemory,
@@ -97,8 +156,16 @@ from Q_BRAIN_4D.memory import (
     SpatialMemory,
     memory_summary,
 )
-from Q_BRAIN_4D.metacognition.revision import EpistemicJournal, RevisionEngine, run_metacognition_cycle
+from Q_BRAIN_4D.metacognition.critic import CycleCritic
+from Q_BRAIN_4D.metacognition.revision import (
+    SELF_CRITICAL_PRINCIPLE,
+    EpistemicJournal,
+    RevisionEngine,
+    SelfCriticalEngine,
+    run_metacognition_cycle,
+)
 from Q_BRAIN_4D.neural_network.connections import NeuralNetwork, build_network, run_network
+from Q_BRAIN_4D.neural_network.neurons import build_planck_grid_neurons
 from Q_BRAIN_4D.responsibility.consequence_tracker import ConsequenceTracker, consequence_report
 from Q_BRAIN_4D.time_engine.prediction import (
     EVENT_POOL,
@@ -136,8 +203,9 @@ from Q_BRAIN_4D.time_engine.retrospection import (
     _historical_region_slopes,
     _linear_slope,
 )
-from Q_BRAIN_4D.time_engine.temporal_state import time_context, timeline_view
-from Q_BRAIN_4D.visualization.spatial_interface import build_visualization, visualization_summary
+from Q_BRAIN_4D.time_engine.atto_engine import AttoEngine, compare_universe_day_modes, run_universe_day
+from Q_BRAIN_4D.time_engine.temporal_state import DualClock, EventQueue, dual_clock_context, replay_history_atto, time_context, timeline_view
+from Q_BRAIN_4D.visualization.spatial_interface import PALETTE, VISUAL_REFERENCE, build_visualization, render_svg, visualization_summary
 
 Q_BRAIN_4D = _pkg
 PACKAGE = _pkg
@@ -168,4 +236,19 @@ __all__ = [
     "EpistemicJournal", "RevisionEngine", "run_metacognition_cycle",
     "ConsequenceTracker", "consequence_report", "build_visualization",
     "visualization_summary", "run_benchmarks",
+    "CANONICAL_FLOW_STAGES", "SELF_CRITICAL_PRINCIPLE", "VARIANT_PLAN", "VARIANT_C",
+    "VARIANT_Q", "VARIANT_H", "IMPLEMENTED_VARIANT", "VirtualPlanckScale", "game_scale",
+    "virtual_planck_scale", "convert_length", "meters_to_vp", "vp_to_meters", "game_time_to_t",
+    "generation_to_atto", "planck_grid_index", "quantize_coordinate4d", "spatial_distance_planck",
+    "trajectory_4d", "measure_entropy", "entropy_prediction_context", "entropy_signal_for_emergent",
+    "measure_and_control_entropy", "entropy_summary", "QuantumBackend", "ClassicalBackend",
+    "ClassicalFallback", "QuantumBackendStub", "HybridBackend", "QuantumHardwareUnavailable",
+    "backend_status", "benchmark_backends", "compare_backend_results", "detect_classical_environment",
+    "planck_grid_nodes", "planck_grid_edges", "planck_neuron_grid", "build_planck_grid_neurons",
+    "QPY_OBJECT_TABLE", "QPY_OBJECT_TYPES", "QPY_STAGE_ORDER", "OBJECT_CLASSES", "QPYObject",
+    "Sphere", "Node", "Link", "Ring", "Vector", "Gate", "Field", "TimeNode", "QPYProgram",
+    "build_qpy_control_program", "program_from_qpy_state", "qpy_control_context", "qpy_control_summary",
+    "CycleCritic", "SelfCriticalEngine", "DualClock", "EventQueue", "dual_clock_context",
+    "replay_history_atto", "AttoEngine", "run_universe_day", "compare_universe_day_modes",
+    "render_svg", "PALETTE", "VISUAL_REFERENCE",
 ]

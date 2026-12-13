@@ -53,6 +53,131 @@ class ClaimVerifier:
                 return item
         return {}
 
+    def _ring_a_analysis(self, claim, retrospection=None):
+        """Pierścień A: przyczyna błędu w historii (trend, decyzja, brak przesłanki)."""
+        kind = claim.get("kind")
+        payload = claim.get("payload") or {}
+        parameters = payload.get("parameters") or {}
+        region = payload.get("region") or parameters.get("region")
+        causes = []
+        evidence = []
+        if region:
+            region_state = self._region_state(region)
+            evidence.append({
+                "region": region,
+                "seismic_activity": region_state.get("seismic_activity"),
+                "danger": region_state.get("danger"),
+                "island": region_state.get("island"),
+            })
+            if int(region_state.get("seismic_activity", 0)) > 0:
+                causes.append("pominięta przesłanka sejsmiczna regionu")
+            trends = ((retrospection or {}).get("trends") or {}).get("regions", [])
+            trend = next((t for t in trends if t.get("region") == region), None)
+            if trend:
+                evidence.append({"retrospection_trend": copy.deepcopy(trend)})
+                causes.append("historia regionu pokazuje trend niezgodny z twierdzeniem")
+        if not (claim.get("premises") or []):
+            causes.append("brak jawnych przesłanek w twierdzeniu")
+        if not (claim.get("evidence") or []):
+            causes.append("brak wskazanych dowodów przed weryfikacją")
+        if kind == "evolution_variant":
+            causes.append("możliwy błąd projekcji albo wybór wariantu sprzeczny z rekomendacją Pierścienia B")
+        if kind == "qbrain_causal_hypothesis":
+            causes.append("współwystępowanie trendów potraktowane zbyt mocno jako przyczyna")
+        return {
+            "ring": "A_retrospective",
+            "causes": causes or ["brak wykrytej przyczyny historycznej; błąd może być losowy albo poza oknem retrospekcji"],
+            "evidence": evidence,
+            "timeline_entries": len(((retrospection or {}).get("timeline") or {}).get("timeline", [])) if retrospection else None,
+        }
+
+    def _ring_b_consequences(self, claim, projection=None):
+        """Pierścień B: konsekwencje działania na podstawie twierdzenia."""
+        kind = claim.get("kind")
+        payload = claim.get("payload") or {}
+        parameters = payload.get("parameters") or {}
+        consequences = []
+        if kind == "region_safety":
+            region = payload.get("region") or parameters.get("region")
+            region_state = self._region_state(region)
+            seismic = int(region_state.get("seismic_activity", 0))
+            display = _region_display(region, self.contract) if region else "region"
+            if seismic > 0:
+                consequences.append(
+                    f"Działanie na podstawie fałszywego bezpieczeństwa w {display} grozi uszkodzeniem domów przy wstrząsach (sejsmika {seismic}/10); potrzebne wzmocnienia antysejsmiczne.")
+            else:
+                consequences.append(f"Budowa w {display} jest sejsmicznie dopuszczalna w bieżącym modelu, ale nadal podlega zagrożeniu i zdarzeniom świata.")
+        elif kind == "evolution_variant" and projection:
+            index = int(parameters.get("variant_index", -1))
+            variant = next((v for v in projection.get("variants", []) if v.get("index") == index), None)
+            recommended = projection.get("recommended_variant") or {}
+            if variant:
+                consequences.append(
+                    f"Wariant {variant.get('name')}: wynik {variant.get('decision_score')}, ryzyko {variant.get('max_risk')}, odrzucony={variant.get('rejected')}; rekomendacja projekcji: {recommended.get('name')}.")
+                if variant.get("rejected"):
+                    consequences.append("Działanie na tym wariancie naruszyłoby próg bezpieczeństwa projekcji; scenariusz trafia do pamięci kontrfaktycznej.")
+        elif kind == "qbrain_trajectory_risk" and projection:
+            consequences.append("Ostrzeżenie o ryzyku trajektorii chroni przed wyborem wariantu przekraczającego próg bezpieczeństwa.")
+        else:
+            consequences.append("Konsekwencje działania zależą od dowodów; twierdzenie bez rozstrzygnięcia nie może samo uruchomić działania NEON-a.")
+        return {
+            "ring": "B_prospective",
+            "consequences": consequences,
+            "scenario_probabilities": copy.deepcopy((projection or {}).get("scenario_probabilities", [])),
+        }
+
+    def _corrected_text(self, claim, verdict, projection=None):
+        kind = claim.get("kind")
+        payload = claim.get("payload") or {}
+        parameters = payload.get("parameters") or {}
+        if kind == "region_safety":
+            region = payload.get("region") or parameters.get("region")
+            region_state = self._region_state(region)
+            seismic = int(region_state.get("seismic_activity", 0))
+            display = _region_display(region, self.contract) if region else "Region"
+            if verdict == VERDICT_REFUTED:
+                return (
+                    f"{display} nie jest w pełni bezpieczny dla domów: aktywność sejsmiczna {seismic}/10. "
+                    "Budowa wymaga wzmocnień antysejsmicznych albo wyboru regionu zawsze bezpiecznego."
+                )
+            if verdict == VERDICT_SUPPORTED:
+                return f"{display} jest bezpieczny sejsmicznie dla domów w bieżącym modelu świata."
+        if kind == "evolution_variant" and projection:
+            recommended = projection.get("recommended_variant") or {}
+            if verdict in (VERDICT_REFUTED, VERDICT_PARTIALLY):
+                return (
+                    f"Rekomendowany wariant ewolucji to {recommended.get('name')} "
+                    f"(wynik {recommended.get('decision_score')}, ryzyko {recommended.get('max_risk')}); "
+                    "pozostałe warianty pozostają scenariuszami kontrfaktycznymi."
+                )
+        if verdict == VERDICT_REFUTED:
+            return f"[poprawione po weryfikacji] {claim.get('text')}"
+        if verdict == VERDICT_INCONCLUSIVE:
+            return f"[hipoteza robocza] {claim.get('text')}"
+        return claim.get("text")
+
+    def _error_analysis(self, claim, verdict, evidence, ring_a, ring_b):
+        if verdict == VERDICT_SUPPORTED:
+            category = "no_error_detected"
+        elif verdict == VERDICT_INCONCLUSIVE:
+            category = "missing_evidence"
+        elif claim.get("kind") == "region_safety":
+            category = "premise_error"
+        elif claim.get("kind") in ("evolution_variant", "qbrain_trajectory_risk", "qbrain_neural_risk"):
+            category = "projection_error"
+        elif claim.get("kind") == "qbrain_causal_hypothesis":
+            category = "overgeneralization"
+        else:
+            category = "premise_error" if verdict == VERDICT_REFUTED else "missing_evidence"
+        against = [e for e in evidence if e.get("direction") == "against"]
+        return {
+            "error_category": category,
+            "counterevidence_count": len(against),
+            "ring_a_causes": ring_a.get("causes", []),
+            "ring_b_consequences": ring_b.get("consequences", []),
+            "correction_required": verdict in (VERDICT_REFUTED, VERDICT_PARTIALLY, VERDICT_INCONCLUSIVE),
+        }
+
     def _verify_local(self, claim, projection=None, retrospection=None):
         kind = claim.get("kind")
         payload = claim.get("payload") or {}
@@ -205,11 +330,19 @@ class ClaimVerifier:
         else:
             evidence.append(_evidence("world_state", "Brak lokalnego weryfikatora dla tego rodzaju twierdzenia.", 0.2, "neutral"))
 
+        ring_a = self._ring_a_analysis(claim, retrospection=retrospection)
+        ring_b = self._ring_b_consequences(claim, projection=projection)
+        corrected_text = self._corrected_text(claim, verdict, projection=projection)
+        error_analysis = self._error_analysis(claim, verdict, evidence, ring_a, ring_b)
         return {
             "verdict": verdict,
             "confidence": _round(_clamp(confidence, 0.05, 0.95)),
             "summary": summary,
             "evidence": evidence,
+            "corrected_text": corrected_text,
+            "error_analysis": error_analysis,
+            "ring_a_analysis": ring_a,
+            "ring_b_consequences": ring_b,
             "method": "qbrain_local_verification",
         }
 
@@ -251,6 +384,10 @@ class ClaimVerifier:
             "confidence": _round(_clamp(confidence, 0.05, 0.95)),
             "summary": summary,
             "evidence": local["evidence"],
+            "corrected_text": local.get("corrected_text"),
+            "error_analysis": local.get("error_analysis"),
+            "ring_a_analysis": local.get("ring_a_analysis"),
+            "ring_b_consequences": local.get("ring_b_consequences"),
             "local_verification": local,
             "sci_verification": sci_result,
             "epistemic_status_before": claim.get("epistemic_status"),

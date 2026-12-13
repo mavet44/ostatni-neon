@@ -15,6 +15,11 @@ class UQBRAINSubsystem;
  * przeszłe snapshoty i wydarzenia po lewej, bieżące t w centrum oraz
  * projekcje przyszłych pokoleń po prawej. Czas jest zmienną obliczeniową
  * modelu, nie dowodem dodatkowego wymiaru przestrzennego.
+ *
+ * Panel NEON-a i Dom NEON-a odwzorowują obraz Wiktora: świetlista
+ * kula-mózg, dwa pierścienie A/B, strumienie wejścia/wyjścia, ciemne
+ * tło obwodów oraz graf QPY do edycji dotykowej przez Marcusa. Dane
+ * pochodzą z JSON visualization/spatial_interface.py rdzenia NEON-a.
  */
 UCLASS()
 class LASTNEON_API UQBRAINAdminTimelineWidget : public UUserWidget

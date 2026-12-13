@@ -19,6 +19,7 @@ import random
 from datetime import timedelta
 
 from ..core.coordinate_system import (
+    ATTO_SLOTS_PER_GENERATION,
     EPISTEMIC_PREDICTION,
     EPISTEMIC_SIMULATION,
     MODEL_DEFINITION,
@@ -263,7 +264,9 @@ def _variant_risks(points, final_species, final_regions, contract):
     return risks
 
 
-def _simulate_variant(state, variant_index, generations, contract, base_seed, current_date, steps=None):
+def _simulate_variant(state, variant_index, generations, contract, base_seed, current_date, steps=None,
+                      entropy_uncertainty_modifier=0.0, qpy_uncertainty_modifier=0.0,
+                      qpy_risk_penalty=0.0, execution_mode="atto"):
     sim = {
         "species": copy.deepcopy(state.get("species", [])),
         "regions": copy.deepcopy(state.get("regions", [])),
@@ -272,14 +275,53 @@ def _simulate_variant(state, variant_index, generations, contract, base_seed, cu
     points = []
     current_generation = int(state.get("generation", 0))
     steps = steps or TimeStepParameters(horizon_generations=generations)
-    for step in range(1, generations + 1):
+    scale = contract["variant_mutation_scales"][variant_index]
+    # Atto: kroki wariantu są zdarzeniami na siatce atto. Tryb atto
+    # przeskakuje puste sloty; tryb step_by_step iteruje wszystkie sloty.
+    # Kolejność wywołań _simulate_step i RNG jest identyczna, więc wynik
+    # liczbowy jest identyczny — różni się tylko liczba wykonanych kroków.
+    events = {
+        int((step - 1) * ATTO_SLOTS_PER_GENERATION + 1 + variant_index): step
+        for step in range(1, generations + 1)
+    }
+    executed_steps = 0
+    executed_events = 0
+    jumps = 0
+
+    def run_step(step):
+        nonlocal executed_events
         projected_generation = current_generation + step
         step_date = current_date + timedelta(days=step - 1)
         point = _simulate_step(sim, variant_index, rng, projected_generation, step_date, contract)
-        scale = contract["variant_mutation_scales"][variant_index]
         point["t_offset"] = step
-        point["uncertainty"] = steps.uncertainty_at(step, scale)
+        horizon_scale = math.sqrt(step / max(1, generations))
+        point["uncertainty"] = _round(_clamp(
+            steps.uncertainty_at(step, scale)
+            + float(entropy_uncertainty_modifier) * horizon_scale
+            + float(qpy_uncertainty_modifier) * horizon_scale,
+            0.0, 0.85))
+        point["atto"] = {
+            "slot": int((step - 1) * ATTO_SLOTS_PER_GENERATION + 1 + variant_index),
+            "slots_per_generation": ATTO_SLOTS_PER_GENERATION,
+            "execution_mode": execution_mode,
+        }
         points.append(point)
+        executed_events += 1
+
+    if execution_mode == "step_by_step":
+        total_slots = int(generations * ATTO_SLOTS_PER_GENERATION)
+        for slot in range(total_slots + 1):
+            executed_steps += 1
+            if slot in events:
+                run_step(events[slot])
+    else:
+        previous_slot = 0
+        for slot in sorted(events):
+            if slot > previous_slot:
+                jumps += 1
+            executed_steps += 1
+            run_step(events[slot])
+            previous_slot = slot
 
     discounted_utility = 0.0
     for point in points:
@@ -288,7 +330,10 @@ def _simulate_variant(state, variant_index, generations, contract, base_seed, cu
     terminal_risk = points[-1]["metrics"]["risk"] if points else 0.0
     avg_uncertainty = sum(p["uncertainty"] for p in points) / max(1, len(points))
     min_fitness = min((p["metrics"]["min_fitness"] for p in points), default=1.0)
-    decision_score = discounted_utility - 3.0 * max_risk - 1.5 * terminal_risk - 0.5 * avg_uncertainty
+    decision_score = (
+        discounted_utility - 3.0 * max_risk - 1.5 * terminal_risk
+        - 0.5 * avg_uncertainty - float(qpy_risk_penalty)
+    )
     rejected = min_fitness < 0.45 or max_risk > 0.78 or any(
         p["metrics"]["critical_species_count"] > 0 for p in points)
     risks = _variant_risks(points, sim["species"], sim["regions"], contract)
@@ -310,11 +355,22 @@ def _simulate_variant(state, variant_index, generations, contract, base_seed, cu
         "points": points,
         "final_species": copy.deepcopy(sim["species"]),
         "final_regions": copy.deepcopy(sim["regions"]),
+        "atto_execution": {
+            "mode": execution_mode,
+            "executed_steps": int(executed_steps),
+            "executed_events": int(executed_events),
+            "jumps": int(jumps),
+            "slots_per_generation": ATTO_SLOTS_PER_GENERATION,
+            "skipped_steps": int(max(0, generations * ATTO_SLOTS_PER_GENERATION + 1 - executed_steps)) if execution_mode != "step_by_step" else 0,
+            "note": "Atto przeskakuje puste sloty do następnej funkcji kroku; wynik jest identyczny jak krok-po-kroku.",
+        },
     }
 
 
 def project_variants(state, generations=5, variant_indices=None, contract=None,
-                     base_seed=None, current_date=None, time_steps=None):
+                     base_seed=None, current_date=None, time_steps=None,
+                     entropy_modulation=True, qpy_control=True, execution_mode="atto",
+                     input_signals=None):
     """Projekcja wariantów ewolucji na N pokoleń; nie mutuje stanu świata."""
     contract = _contract(contract)
     try:
@@ -339,9 +395,44 @@ def project_variants(state, generations=5, variant_indices=None, contract=None,
     if not clean_indices:
         clean_indices = [0, 1, 2]
     steps = time_steps or TimeStepParameters(horizon_generations=generations)
+    execution_mode = execution_mode if execution_mode in ("atto", "step_by_step") else "atto"
+
+    entropy_context = None
+    entropy_uncertainty_modifier = 0.0
+    scenario_temperature = 1.0
+    if entropy_modulation:
+        try:
+            from ..core.entropy import entropy_prediction_context
+
+            entropy_context = entropy_prediction_context(state)
+            entropy_uncertainty_modifier = float(entropy_context.get("uncertainty_modifier", 0.0))
+            scenario_temperature = float(entropy_context.get("scenario_temperature", 1.0))
+        except Exception:
+            entropy_context = None
+    qpy_context = None
+    qpy_uncertainty_modifier = 0.0
+    qpy_risk_penalty = 0.0
+    if qpy_control:
+        try:
+            from ..geometry.qpy_control import qpy_control_context
+
+            qpy_context = qpy_control_context(
+                state, input_signals=input_signals, entropy=entropy_context)
+            control = qpy_context.get("control") or {}
+            qpy_uncertainty_modifier = float(control.get("uncertainty_modifier", 0.0))
+            qpy_risk_penalty = float(control.get("risk_penalty", 0.0))
+            scenario_temperature *= float(control.get("scenario_temperature", 1.0))
+        except Exception:
+            qpy_context = None
+    scenario_temperature = _clamp(scenario_temperature, 0.35, 2.5)
 
     variants = [
-        _simulate_variant(state, index, generations, contract, int(base_seed), current_date, steps=steps)
+        _simulate_variant(
+            state, index, generations, contract, int(base_seed), current_date, steps=steps,
+            entropy_uncertainty_modifier=entropy_uncertainty_modifier,
+            qpy_uncertainty_modifier=qpy_uncertainty_modifier,
+            qpy_risk_penalty=qpy_risk_penalty,
+            execution_mode=execution_mode)
         for index in clean_indices
     ]
     acceptable = [v for v in variants if not v["rejected"]]
@@ -375,7 +466,10 @@ def project_variants(state, generations=5, variant_indices=None, contract=None,
     # wariantów nieodrzuconych (reprezentacja obliczeniowa, nie pewność).
     scores = [v["decision_score"] for v in variants]
     top = max(scores) if scores else 0.0
-    weights = [math.exp(min(20.0, s - top)) if not v["rejected"] else 0.0 for s, v in zip(scores, variants)]
+    weights = [
+        math.exp(min(20.0, (s - top) / scenario_temperature)) if not v["rejected"] else 0.0
+        for s, v in zip(scores, variants)
+    ]
     total_weight = sum(weights) or 1.0
     scenario_probabilities = [
         {
@@ -402,6 +496,18 @@ def project_variants(state, generations=5, variant_indices=None, contract=None,
         "horizon_generations": generations,
         "time_steps": steps.as_dict(),
         "base_seed": int(base_seed),
+        "entropy": entropy_context,
+        "entropy_modulation": bool(entropy_modulation),
+        "qpy_control": qpy_context,
+        "scenario_temperature": _round(scenario_temperature),
+        "atto_execution": {
+            "mode": execution_mode,
+            "executed_steps": sum(int((v.get("atto_execution") or {}).get("executed_steps", 0)) for v in variants),
+            "executed_events": sum(int((v.get("atto_execution") or {}).get("executed_events", 0)) for v in variants),
+            "skipped_steps": sum(int((v.get("atto_execution") or {}).get("skipped_steps", 0)) for v in variants),
+            "slots_per_generation": ATTO_SLOTS_PER_GENERATION,
+            "note": "Atto przeskakuje puste sloty do następnej funkcji kroku wariantu; wynik identyczny jak krok-po-kroku.",
+        },
         "variants": variants,
         "scenario_probabilities": scenario_probabilities,
         "recommended_variant": {
@@ -575,7 +681,8 @@ def _temperature_estimate(region, month, weather_probs):
     return _round(temperature, 2)
 
 
-def forecast(state, horizon_generations=5, horizon_days=7, contract=None, current_date=None):
+def forecast(state, horizon_generations=5, horizon_days=7, contract=None, current_date=None,
+             entropy_modulation=True, qpy_control=True, execution_mode="atto", input_signals=None):
     """Prognoza Q-BRAIN: regiony, sejsmika, migracje i pogoda w horyzoncie czasu."""
     contract = _contract(contract)
     current_date = _date_value(current_date)
@@ -585,7 +692,9 @@ def forecast(state, horizon_generations=5, horizon_days=7, contract=None, curren
         horizon_days = 7
     horizon_days = int(_clamp(horizon_days, 1, 31))
     projection = project_variants(
-        state, generations=horizon_generations, contract=contract, current_date=current_date)
+        state, generations=horizon_generations, contract=contract, current_date=current_date,
+        entropy_modulation=entropy_modulation, qpy_control=qpy_control,
+        execution_mode=execution_mode, input_signals=input_signals)
     recommended_index = projection["recommended_variant"]["index"]
     variant = next(v for v in projection["variants"] if v["index"] == recommended_index)
     final_by_region = {r["region"]: r for r in variant["final_regions"]}
@@ -702,6 +811,10 @@ def forecast(state, horizon_generations=5, horizon_days=7, contract=None, curren
         "horizon_days": horizon_days,
         "recommended_variant": projection["recommended_variant"],
         "scenario_probabilities": projection["scenario_probabilities"],
+        "scenario_temperature": projection.get("scenario_temperature"),
+        "entropy": projection.get("entropy"),
+        "qpy_control": projection.get("qpy_control"),
+        "atto_execution": projection.get("atto_execution"),
         "projection_summary": projection_summary(projection),
         "regions": region_forecasts,
         "highest_seismic_risk": [
@@ -781,7 +894,8 @@ def _apply_deed_region_effect(state, deed, region):
 
 
 def simulate_deed(state, player, deed, region=None, generations=5,
-                  current_morality=None, contract=None, current_date=None):
+                  current_morality=None, contract=None, current_date=None,
+                  entropy_modulation=True, qpy_control=True, execution_mode="atto"):
     """Symuluje konsekwencje czynu w czasie; nie rejestruje czynu i nie mutuje świata."""
     contract = _contract(contract)
     current_date = _date_value(current_date)
@@ -798,10 +912,17 @@ def simulate_deed(state, player, deed, region=None, generations=5,
     path_before = _fate_path(morality_before, contract)
     path_after = _fate_path(morality_after, contract)
 
-    baseline = project_variants(state, generations=generations, contract=contract, current_date=current_date)
+    input_signals = {"deed": {"player": player, "deed": deed, "region": region, "morality": morality_before}}
+    baseline = project_variants(
+        state, generations=generations, contract=contract, current_date=current_date,
+        entropy_modulation=entropy_modulation, qpy_control=qpy_control,
+        execution_mode=execution_mode, input_signals=input_signals)
     deed_state = copy.deepcopy(state)
     region_effect = _apply_deed_region_effect(deed_state, deed, region)
-    deed_projection = project_variants(deed_state, generations=generations, contract=contract, current_date=current_date)
+    deed_projection = project_variants(
+        deed_state, generations=generations, contract=contract, current_date=current_date,
+        entropy_modulation=entropy_modulation, qpy_control=qpy_control,
+        execution_mode=execution_mode, input_signals=input_signals)
 
     def recommended_variant(projection):
         index = projection["recommended_variant"]["index"]
@@ -863,6 +984,9 @@ def simulate_deed(state, player, deed, region=None, generations=5,
         "region_effect": region_effect,
         "baseline_projection": projection_summary(baseline),
         "deed_projection": projection_summary(deed_projection),
+        "entropy": deed_projection.get("entropy"),
+        "qpy_control": deed_projection.get("qpy_control"),
+        "atto_execution": deed_projection.get("atto_execution"),
         "delta": {
             "decision_score": score_delta,
             "max_risk": risk_delta,
@@ -880,22 +1004,37 @@ def simulate_deed(state, player, deed, region=None, generations=5,
     }
 
 
-def project_emergent_pressure(state, projection=None, horizon_generations=5):
+def project_emergent_pressure(state, projection=None, horizon_generations=5, entropy_modulation=True):
     """Projekcja presji łańcuchów emergentnych na horyzoncie Pierścienia B."""
     emergent = state.get("emergent") if isinstance(state.get("emergent"), dict) else {}
     chains = [c for c in emergent.get("active_chains", []) if isinstance(c, dict)]
+    entropy_signal = None
+    decay = 0.82
+    sustain = 0.22
+    intensity_modifier = 0.0
+    if entropy_modulation:
+        try:
+            from ..core.entropy import entropy_signal_for_emergent
+
+            entropy_signal = entropy_signal_for_emergent(state)
+            decay = _clamp(0.82 + float(entropy_signal.get("decay_modifier", 0.0)), 0.5, 0.98)
+            sustain = _clamp(0.22 + float(entropy_signal.get("sustain_modifier", 0.0)), 0.05, 0.6)
+            intensity_modifier = float(entropy_signal.get("intensity_modifier", 0.0))
+        except Exception:
+            entropy_signal = None
     projected = []
     for chain in chains:
         intensity = float(chain.get("intensity", 0.0))
         trajectory = []
         value = intensity
         for step in range(1, int(horizon_generations) + 1):
-            value = _round(_clamp(value * 0.82 + intensity * 0.45 * 0.4, 0.0, 1.0))
+            value = _round(_clamp(value * decay + intensity * 0.45 * 0.4 + intensity_modifier * 0.1, 0.0, 1.0))
             trajectory.append({
                 "t_offset": step,
                 "generation": int(state.get("generation", 0)) + step,
+                "atto_slot": int((step - 1) * ATTO_SLOTS_PER_GENERATION + 256),
                 "intensity": value,
-                "active": value >= 0.22,
+                "active": value >= sustain,
                 "epistemic_status": EPISTEMIC_PREDICTION,
             })
         projected.append({
@@ -911,7 +1050,16 @@ def project_emergent_pressure(state, projection=None, horizon_generations=5):
         "horizon_generations": int(horizon_generations),
         "active_chains": len(chains),
         "projected_chains": projected,
-        "basis": "histereza warstwy emergentnej: zanik ×0,82 + podtrzymanie sygnałów; próg aktywności 0,22",
+        "entropy": entropy_signal,
+        "effective_decay": _round(decay),
+        "effective_sustain": _round(sustain),
+        "atto_execution": {
+            "mode": "atto",
+            "events": len(chains) * int(horizon_generations),
+            "slots_per_generation": ATTO_SLOTS_PER_GENERATION,
+            "note": "trajektorie łańcuchów są zdarzeniami atto na horyzoncie Pierścienia B",
+        },
+        "basis": "histereza warstwy emergentnej sterowana entropią: zanik i próg aktywności wynikają z równowagi porządku i chaosu",
         "epistemic_status": EPISTEMIC_PREDICTION,
     }
 
@@ -923,20 +1071,29 @@ class Prediction:
         self.state = state
         self.contract = _contract(contract)
 
-    def project(self, generations=5, variant_indices=None, current_date=None):
+    def project(self, generations=5, variant_indices=None, current_date=None,
+                entropy_modulation=True, qpy_control=True, execution_mode="atto", input_signals=None):
         return project_variants(
             self.state, generations=generations, variant_indices=variant_indices,
-            contract=self.contract, current_date=current_date)
+            contract=self.contract, current_date=current_date,
+            entropy_modulation=entropy_modulation, qpy_control=qpy_control,
+            execution_mode=execution_mode, input_signals=input_signals)
 
-    def forecast(self, horizon_generations=5, horizon_days=7, current_date=None):
+    def forecast(self, horizon_generations=5, horizon_days=7, current_date=None,
+                 entropy_modulation=True, qpy_control=True, execution_mode="atto", input_signals=None):
         return forecast(
             self.state, horizon_generations=horizon_generations,
-            horizon_days=horizon_days, contract=self.contract, current_date=current_date)
+            horizon_days=horizon_days, contract=self.contract, current_date=current_date,
+            entropy_modulation=entropy_modulation, qpy_control=qpy_control,
+            execution_mode=execution_mode, input_signals=input_signals)
 
-    def simulate_deed(self, player, deed, region=None, generations=5, current_morality=None, current_date=None):
+    def simulate_deed(self, player, deed, region=None, generations=5, current_morality=None, current_date=None,
+                      entropy_modulation=True, qpy_control=True, execution_mode="atto"):
         return simulate_deed(
             self.state, player, deed, region=region, generations=generations,
-            current_morality=current_morality, contract=self.contract, current_date=current_date)
+            current_morality=current_morality, contract=self.contract, current_date=current_date,
+            entropy_modulation=entropy_modulation, qpy_control=qpy_control,
+            execution_mode=execution_mode)
 
 
 __all__ = [
