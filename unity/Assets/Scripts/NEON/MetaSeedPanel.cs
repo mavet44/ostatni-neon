@@ -21,6 +21,12 @@ namespace LastNeon.NEON
         [Header("Layer activity bars (optional, 7 sliders)")]
         public Slider[] layerSliders;
 
+        [Header("METASeedy (optional)")]
+        public Text seedsText;
+        public Button evolveSeedButton;
+        public Button rollbackSeedButton;
+        public Button freezeSeedButton;
+
         private static readonly string[] LayerNamesPl =
         {
             "Percepcja", "Pamięć", "Uczenie", "Rozumowanie",
@@ -34,6 +40,45 @@ namespace LastNeon.NEON
             if (titleText != null) titleText.text = "METASeed — cykl poznawczy NEON-a";
             if (refreshButton != null) refreshButton.onClick.AddListener(Refresh);
             if (runCycleButton != null) runCycleButton.onClick.AddListener(RunCycle);
+            if (evolveSeedButton != null) evolveSeedButton.onClick.AddListener(EvolveSeed);
+            if (rollbackSeedButton != null) rollbackSeedButton.onClick.AddListener(RollbackSeed);
+            if (freezeSeedButton != null) freezeSeedButton.onClick.AddListener(ToggleFreezeSeed);
+            if (MetaSeedSystem.Instance != null)
+                MetaSeedSystem.Instance.OnCoreSeedChanged += RenderSeeds;
+        }
+
+        private void OnDestroy()
+        {
+            if (MetaSeedSystem.Instance != null)
+                MetaSeedSystem.Instance.OnCoreSeedChanged -= RenderSeeds;
+        }
+
+        public void EvolveSeed()
+        {
+            if (seedsText != null) seedsText.text = "Ewolucja METASeedów: mutacja, symulacja, SCI, selekcja...";
+            MetaSeedSystem.Instance?.EvolveSeeds(force: true);
+            RenderSeeds();
+        }
+
+        public void RollbackSeed()
+        {
+            MetaSeedSystem.Instance?.RollbackSeed();
+            RenderSeeds();
+        }
+
+        public void ToggleFreezeSeed()
+        {
+            var system = MetaSeedSystem.Instance;
+            if (system != null) system.FreezeSeed(!system.Frozen);
+            RenderSeeds();
+        }
+
+        public void RenderSeeds()
+        {
+            if (seedsText == null) return;
+            seedsText.text = MetaSeedSystem.Instance != null
+                ? MetaSeedSystem.Instance.AdminText()
+                : "METASeedy niedostępne: brak systemu seedów.";
         }
 
         private void OnEnable() { Branding.ApplyMonochrome(transform); Branding.ApplyAtomPattern(transform); Refresh(); }
@@ -48,6 +93,8 @@ namespace LastNeon.NEON
         public void Refresh()
         {
             NeonCoreClient.Instance?.FetchMetaSeedState(Render);
+            MetaSeedSystem.Instance?.SyncWithCore();
+            RenderSeeds();
             if (NeonCoreClient.Instance == null && layersText != null)
                 layersText.text = "METASeed niedostępny: brak klienta NEON.";
         }

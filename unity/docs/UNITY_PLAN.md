@@ -26,7 +26,7 @@ Unity 2022.3 LTS + URP 14. Buildy: WebGL (beta do testów w przeglądarce), Andr
 | Q-BRAIN 4D | QBRAINSubsystem | QBRAINPanel + endpointy /qbrain/* |
 | QPY SPATIAL | SpatialProgramSubsystem | QPYVisualizer (węzły/pola/ścieżki) |
 | SCI | SCIWidget | SCIPanel |
-| METASeed | MetaSeedSubsystem | MetaSeedPanel (7 warstw) |
+| METASeed | MetaSeedSubsystem + MetaSeedSystem (METASeedy: rdzenny seed, populacja, selekcja, rollback/freeze) | MetaSeedPanel (7 warstw + sekcja seedów) |
 | Odpowiedzialność | ResponsibilitySubsystem | ResponsibilityPanel (księga decyzji) |
 | Rozkład ciał | — (nowość Unity) | CorpseSystem + Corpse (30 min–3 h czasu gry) |
 | HUD/menu | UMG | HUD, Splash/Title/Login/Settings/Loading (UI monochromatyczne) |

@@ -60,6 +60,14 @@ namespace LastNeon.Core
         public string[] emergentChainScopes = new string[0];
         public float[] emergentChainIntensities = new float[0];
 
+        // --- METASeedy (MetaSeedSystem): rdzenny seed NEON-a i swiata ---
+        public int metaseedCoreGeneration;                 // generacja rdzenia seeda
+        public float[] metaseedGenome = new float[0];      // genom rdzenia (18 genow, kolejnosc MetaSeedSystem.GeneNames)
+        public bool metaseedFrozen;                        // zamrozona ewolucja seeda
+        public int metaseedEvolutionCount;                 // cykle ewolucji seeda
+        public int[] metaseedHistoryGenerations = new int[0];   // generacje rdzenia w historii (rollback)
+        public float[] metaseedHistoryGenomes = new float[0];   // genomy historii splaszczone (18 genow x generacje)
+
         // --- Swiat po smierciach NPC (NpcDeathConsequences) ---
         public string[] deadNpcIds = new string[0];
         public string[] capturedNpcIds = new string[0];

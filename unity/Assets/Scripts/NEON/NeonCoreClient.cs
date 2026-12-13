@@ -327,6 +327,126 @@ namespace LastNeon.NEON
         public bool register = true;
     }
 
+    // --- METASeedy: rdzenny seed NEON-a i swiata (metaseed_seeds.py) ---
+    [Serializable]
+    public class MetaSeedGenomeDto
+    {
+        public float emergent_chain_threshold = 0.35f;
+        public float emergent_chain_sustain = 0.22f;
+        public float emergent_chain_decay = 0.82f;
+        public int emergent_max_new_chains = 8;
+        public float entropy_budget = 0.5f;
+        public float entropy_target = 0.5f;
+        public float mutation_scale_gentle = 0.04f;
+        public float mutation_scale_balanced = 0.09f;
+        public float mutation_scale_bold = 0.18f;
+        public float leader_brake = 0.45f;
+        public float niche_guard_bonus = 0.015f;
+        public float seismic_caution = 0.5f;
+        public float story_adaptivity = 0.5f;
+        public float evolution_boldness = 0.5f;
+        public float reputation_trust = 0.5f;
+        public float sci_confidence_threshold = 0.6f;
+        public int qbrain_projection_horizon = 5;
+        public float qbrain_risk_threshold = 0.7f;
+    }
+
+    [Serializable]
+    public class MetaSeedFitnessDto
+    {
+        public float total;
+        public float diversity;
+        public float stability;
+        public float prediction_accuracy;
+        public float player_activity;
+        public float entropy_balance;
+        public float entropy;
+    }
+
+    [Serializable]
+    public class MetaSeedCoreDto
+    {
+        public string id = "CORE-G0";
+        public int generation;
+        public MetaSeedGenomeDto genome = new MetaSeedGenomeDto();
+        public string genome_hash = "";
+        public float fitness;
+        public string parent_id = "";
+        public string origin = "initial";
+        public string decision_id = "";
+    }
+
+    [Serializable]
+    public class MetaSeedSciDto
+    {
+        public string verdict = "";
+        public string status = "";
+        public string claim_id = "";
+        public float confidence;
+        public string summary = "";
+    }
+
+    [Serializable]
+    public class MetaSeedCandidateDto
+    {
+        public string id = "";
+        public string origin = "";
+        public string status = "";
+        public float simulated_fitness;
+        public string genome_hash = "";
+        public MetaSeedSciDto sci = new MetaSeedSciDto();
+    }
+
+    [Serializable]
+    public class MetaSeedSelectionDto
+    {
+        public string winner_id = "";
+        public string new_core_id = "";
+        public int new_core_generation;
+        public string previous_core_id = "";
+        public float core_fitness_before;
+        public float simulated_fitness;
+        public string decision_id = "";
+        public string reason = "";
+    }
+
+    [Serializable]
+    public class MetaSeedSeedsResponse
+    {
+        public bool ok;
+        public string model = "";
+        public string version = "";
+        public int generation;
+        public bool frozen;
+        public MetaSeedCoreDto core = new MetaSeedCoreDto();
+        public MetaSeedCandidateDto[] population = Array.Empty<MetaSeedCandidateDto>();
+        public int[] history_generations = Array.Empty<int>();
+        public int evolution_count;
+        public MetaSeedSelectionDto selection = new MetaSeedSelectionDto();
+        public string decision_id = "";
+        public string error = "";
+    }
+
+    [Serializable]
+    public class MetaSeedEvolveRequest
+    {
+        public int population_size = 6;
+        public bool force;
+        public int generations = 5;
+    }
+
+    [Serializable]
+    public class MetaSeedRollbackRequest
+    {
+        public int generation = -1; // -1 = poprzednia generacja rdzenia
+    }
+
+    [Serializable]
+    public class MetaSeedFreezeRequest
+    {
+        public bool frozen = true;
+    }
+
     [Serializable]
     public class AdminMessageRequest
     {
@@ -354,6 +474,7 @@ namespace LastNeon.NEON
         public WorldStateResponse LastWorldState { get; private set; }
         public ReputationResponse LastReputation { get; private set; }
         public EmergentResponse LastEmergent { get; private set; }
+        public MetaSeedSeedsResponse LastMetaSeeds { get; private set; }
 
         public event Action<DeedResponse> OnDeedJudged;
         public event Action<WorldStateResponse> OnWorldState;
@@ -363,6 +484,7 @@ namespace LastNeon.NEON
         public event Action<QpyProgramResponse> OnQpyProgram;
         public event Action<ReputationResponse> OnReputation;
         public event Action<EmergentResponse> OnEmergent;
+        public event Action<MetaSeedSeedsResponse> OnMetaSeeds;
         public event Action<string> OnOfflineFallback;   // endpoint that fell back
         public event Action<bool> OnConnectionChanged;
 
@@ -618,6 +740,41 @@ namespace LastNeon.NEON
                 new EmergentEvaluateRequest(),
                 r => { LastEmergent = r; OnEmergent?.Invoke(r); cb?.Invoke(r); },
                 () => new EmergentResponse { ok = false, model = "Emergencja NEON-a (offline)" }));
+        }
+
+        /// <summary>METASeedy: pobiera rdzenny seed i populacje seedow potomnych z rdzenia.</summary>
+        public void FetchMetaSeeds(Action<MetaSeedSeedsResponse> cb = null)
+        {
+            StartCoroutine(GetJson<MetaSeedSeedsResponse>("/metaseed/seeds",
+                r => { LastMetaSeeds = r; OnMetaSeeds?.Invoke(r); cb?.Invoke(r); },
+                () => new MetaSeedSeedsResponse { ok = false, model = "METASeedy (offline)" }));
+        }
+
+        /// <summary>METASeedy: wymusza cykl ewolucji seeda (mutacja + symulacja + SCI + selekcja).</summary>
+        public void EvolveMetaSeeds(bool force = true, int populationSize = 6, Action<MetaSeedSeedsResponse> cb = null)
+        {
+            StartCoroutine(PostJson<MetaSeedEvolveRequest, MetaSeedSeedsResponse>("/metaseed/seeds/evolve",
+                new MetaSeedEvolveRequest { population_size = populationSize, force = force },
+                r => { LastMetaSeeds = r; OnMetaSeeds?.Invoke(r); cb?.Invoke(r); },
+                () => new MetaSeedSeedsResponse { ok = false, model = "METASeedy (offline)" }));
+        }
+
+        /// <summary>METASeedy: cofa rdzenny seed do poprzedniej (lub wskazanej) generacji.</summary>
+        public void RollbackMetaSeed(int generation = -1, Action<MetaSeedSeedsResponse> cb = null)
+        {
+            StartCoroutine(PostJson<MetaSeedRollbackRequest, MetaSeedSeedsResponse>("/metaseed/seeds/rollback",
+                new MetaSeedRollbackRequest { generation = generation },
+                r => { LastMetaSeeds = r; OnMetaSeeds?.Invoke(r); cb?.Invoke(r); },
+                () => new MetaSeedSeedsResponse { ok = false, model = "METASeedy (offline)" }));
+        }
+
+        /// <summary>METASeedy: zamraza lub odmraza autonomiczna ewolucje seeda.</summary>
+        public void FreezeMetaSeed(bool frozen, Action<MetaSeedSeedsResponse> cb = null)
+        {
+            StartCoroutine(PostJson<MetaSeedFreezeRequest, MetaSeedSeedsResponse>("/metaseed/seeds/freeze",
+                new MetaSeedFreezeRequest { frozen = frozen },
+                r => { LastMetaSeeds = r; OnMetaSeeds?.Invoke(r); cb?.Invoke(r); },
+                () => new MetaSeedSeedsResponse { ok = false, model = "METASeedy (offline)" }));
         }
 
         public void FetchAdminMessages(Action<AdminMessagesResponse> cb)
