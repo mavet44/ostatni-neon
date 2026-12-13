@@ -401,10 +401,15 @@ def _infer_claim_shape(state, text, payload):
 
     predicate = _clean_text(payload.get("predicate") or "", 100) or None
     if not kind:
-        if region and ("bezpiecz" in folded or "dom" in folded):
-            kind = "region_safety"
-        elif region and ("niebezpiecz" in folded or "zagro" in folded or "ryzyk" in folded):
+        danger_phrases = (
+            "niebezpiecz", "zagro", "ryzyk", "wysoka aktywnosc sejsmiczna",
+            "wysoką aktywność sejsmiczną", "silny wstrzas", "silny wstrząs",
+            "wymagaja wzmocnien", "wymagają wzmocnień", "wstrzas jest mozliwy",
+            "wstrząs jest możliwy")
+        if region and any(phrase in folded for phrase in danger_phrases):
             kind = "region_danger"
+        elif region and ("bezpiecz" in folded or "dom" in folded):
+            kind = "region_safety"
         elif "wariant" in folded and ("ewoluc" in folded or any(_fold(v) in folded for v in VARIANT_NAMES)):
             kind = "evolution_variant"
         elif species and ("migru" in folded or "migrac" in folded or "przemieszcz" in folded):
@@ -1656,18 +1661,23 @@ def _run_metaseed_batch(state, conclusions, plan=None, contract=None):
         if species:
             payload["species"] = species
         folded = _fold(text)
-        if subject and not region and not species:
+        known_players = state.get("players") if isinstance(state.get("players"), dict) else {}
+        morality_context = any(word in folded for word in ("gracz", "czysty", "winny", "neutralny", "los w strone"))
+        if subject and not region and not species and (str(subject) in known_players or morality_context):
             payload["player"] = str(subject)
+        danger_phrases = (
+            "niebezpiecz", "zagro", "ryzyk", "wysoka aktywnosc sejsmiczna",
+            "silny wstrzas", "wymagaja wzmocnien", "wstrzas jest mozliwy")
         if "los w strone: winny" in folded:
             payload["kind"] = "player_morality"
             payload["parameters"]["asserted_fate_path"] = "Guilty"
         elif "los w strone: czysty" in folded:
             payload["kind"] = "player_morality"
             payload["parameters"]["asserted_fate_path"] = "Pure"
+        elif region and any(phrase in folded for phrase in danger_phrases):
+            payload["kind"] = "region_danger"
         elif "bezpiecz" in folded and region:
             payload["kind"] = "region_safety"
-        elif "niebezpiecz" in folded and region:
-            payload["kind"] = "region_danger"
         return payload
 
     def record_from_cycle(conclusion, cycle):

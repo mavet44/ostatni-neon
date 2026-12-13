@@ -23,6 +23,8 @@ Virtual Shadow Maps, Niagara).
 | HUD mobilnego MMORPG | `ALastNeonHUD` + widgety UMG (status, zadania, minimapa, hotbar) |
 | NEON: ewolucja, wydarzenia, fabuła | `UNeonWorldSubsystem` ↔ zewnętrzny rdzeń NEON-a (API) |
 | Q-BRAIN 4D: model 3D + czas t | `QBRAIN/` — `UQBRAINSubsystem` (projekcje, prognozy, symulacje czynów, oś czasu admina) ↔ `neon-core-server/qbrain4d.py`; szczegóły: `docs/QBRAIN4D.md` |
+| QPY SPATIAL: program geometryczny NEON-a | `QPY/` — `USpatialProgramSubsystem` (graf węzłów/pól/ścieżek, wizualizacja w świecie, edycja admina) ↔ `neon-core-server/qpy_spatial.py`; szczegóły: `docs/QPY_SPATIAL.md` |
+| Self-Critical Intelligence: twierdzenia NEON-a | `SCI/` — `FNeonSCIClaim`/`FNeonSCIError` + `USCIWidget` (panel admina) + integracja `UNeonWorldSubsystem` ↔ `neon-core-server/sci.py`; szczegóły: `docs/SELF_CRITICAL_INTELLIGENCE.md` |
 | Dzień/noc wg zegara | `UNeonWorldSubsystem::UpdateSunAndMoon` + DirectionalLight/SkyAtmosphere |
 | 30 FPS, tylko poziom | `ALastNeonGameMode` (SetMaxFPS) + Config (landscape) |
 | Ekran startowy Amazing Legacy → tytuł → logowanie | UMG: WBP_Splash, WBP_Title, WBP_Login (Blueprinty na klasach C++) |
@@ -207,6 +209,58 @@ fizyczny wymiar przestrzenny. Pełna koncepcja: `docs/QBRAIN4D.md`.
   wydarzenia mogą zmienić trajektorię. NEON raportuje wybraną
   decyzję wraz z ryzykami i powodami odrzucenia innych wariantów.
 
+## Etap 6 (zrealizowany w kodzie): QPY SPATIAL — program przestrzenny NEON-a
+
+Decyzja Wiktora: „QPY SPATIAL — koncepcja programowania przestrzennego,
+w którym algorytmy i polecenia są rozmieszczane geometrycznie, zamiast
+występować wyłącznie jako liniowy tekst."
+
+QPY SPATIAL jest warstwą programowania NEON-a: algorytmy boga świata
+istnieją jako struktury geometryczne w przestrzeni Meta Universum.
+Węzeł ma pozycję 3D, region, pole wpływu i czwartą współrzędną z
+Q-BRAIN 4D — czas `t` (pokolenie, godzina, horyzont projekcji,
+prognoza). Krawędzie są ścieżkami przepływu danych i decyzji.
+QPY nie usuwa tekstu ani kodu: dodaje geometrię jako nośnik znaczenia
+obok liniowego zapisu. Pełna koncepcja: `docs/QPY_SPATIAL.md`.
+
+- **Rdzeń NEON-a** (`neon-core-server/qpy_spatial.py`): graf programów
+  (sejsmiczny, migracji, losu, pogody i czasu Q-BRAIN; 34 węzły,
+  31 krawędzi), silnik wykonania przestrzennego (siła pól: kula,
+  walec, prostopadłościan, korytarz ścieżki; propagacja po
+  krawędziach bez omijania geometrii; hamowanie przez pola ochronne)
+  oraz wykrywanie konfliktów pól jako samokrytycyzm NEON-a.
+  Endpointy: `GET /qpy/program`, `POST /qpy/evaluate`,
+  `POST /qpy/node`, `POST /qpy/edge`, `GET /qpy/conflicts`.
+  Ewaluacja pobiera świeżą prognozę Q-BRAIN, a przy kontekście czynu
+  także symulację konsekwencji czynu w czasie.
+- **Reguły bezpieczeństwa**: pola sejsmiczne istnieją tylko nad
+  regionami sejsmicznymi; pola ochronne nad Bielskiem-Białą i
+  Wrocławiem wygrywają z polem destrukcyjnym; geometria wygrywa
+  z deklarowanym regionem węzła; silne wstrząsy przechodzą przez
+  bramkę QPY i cooldown sejsmiki.
+- **UE5** (`Source/LastNeon/QPY/`): `USpatialProgramSubsystem`
+  pobiera graf z rdzenia albo buduje lokalny program startowy,
+  wizualizuje węzły jako świecące struktury geometryczne nad
+  regionami, pola wpływu i ścieżki migracji (`AQPYNodeActor`,
+  `AQPYEdgeActor`), ewaluuje program przy graczu co 5 s i po
+  czynach gracza oraz przekazuje polecenia systemom gry.
+- **Integracje**: `USeismicSubsystem` mnoży harmonogram przez pole
+  sejsmiczne QPY, bramka silnych wstrząsów wymaga otwartej bramki
+  QPY, a wywołanie wstrząsu jest odrzucane, gdy pole ochronne QPY
+  zabrania zniszczeń. `UWeatherSubsystem` waży prawdopodobieństwa
+  Q-BRAIN polami pogodowymi regionu gracza. `UQuestComponent`
+  przyjmuje zadania losu i ratunkowe z aktywnych węzłów QPY.
+  `ANeonWolfAIController` podąża ścieżką migracji QPY
+  Wrocław → Poznań → Bydgoszcz → Gdańsk.
+- **Admin Marcus**: komendy konsoli `NeonQPYShow`, `NeonQPYHide`,
+  `NeonQPYEvaluate`, `NeonQPYAddNode <typ> <domena> <promień m>`,
+  `NeonQPYConnect <z> <do>`, `NeonQPYConflicts`, `NeonQPYStatus`.
+  Stawianie węzła w miejscu Marcusa jest programowaniem NEON-a
+  gestem w przestrzeni; węzeł zapisuje się też w rdzeniu
+  (`POST /qpy/node`). W edytorze należy utworzyć Blueprinty
+  `BP_QPYNodeActor`/`BP_QPYEdgeActor` z materiałami emissive
+  i przypisać je w `USpatialProgramSubsystem`.
+
 ## Etap 7 (zrealizowany w kodzie): NPC reagują na moralność gracza
 
 Decyzja Wiktora (dosłownie): „I niech empc ty reagują na to czy ktoś
@@ -240,6 +294,41 @@ moralności i psychologi". Pełna koncepcja: `docs/NPC_MORALITY.md`.
   postrzegana moralność per region, pewność, nagrody, regiony
   rozjazdu prawdy i reputacji); `POST /deed` przyjmuje świadków.
   `GET /world-state` bez zmian (kontrakt UE5).
+
+## Etap 8 (zrealizowany w kodzie): Self-Critical Intelligence — samokrytyka NEON-a
+
+Definicja Wiktora (dosłownie): „Self-Critical Intelligence — mechanizm
+generowania twierdzeń, krytykowania ich, weryfikacji dowodów
+i poprawiania błędów. Dla Neona." Pełna koncepcja:
+`docs/SELF_CRITICAL_INTELLIGENCE.md`.
+
+- **Cykl SCI**: NEON generuje twierdzenia o świecie (regiony, gatunki,
+  gracze, ewolucja), atakuje je własnym krytykiem (kontrprzykłady,
+  alternatywne wyjaśnienia, słabe punkty), weryfikuje dowodami
+  (stan świata, historia Q-BRAIN 4D, projekcje, QPY SPATIAL, czyny)
+  i poprawia błędy: rewizja albo odrzucenie twierdzenia, korekta
+  algorytmu, wpis do dziennika błędów i lekcji.
+- **Rejestr twierdzeń** (`neon-core-server/sci.py`): statusy
+  hipoteza/krytykowane/zweryfikowane/odrzucone/poprawione, pewność
+  0..1, dowody za/przeciw, krytyki, werdykt, poprawiona wersja
+  i reguła decyzji. Decyzja tylko na twierdzeniach zweryfikowanych
+  albo jawnie oznaczonych jako hipotezy; poprawione oryginały
+  i twierdzenia odrzucone są zablokowane decyzyjnie.
+- **Ewolucja przez SCI**: `POST /evolve` tworzy twierdzenia dla
+  3 wariantów, krytyka i weryfikacja projekcją Q-BRAIN poprzedzają
+  zastosowanie wariantu. Q-BRAIN jest dowodem, nie pewnością.
+  Raport NEON-a zawiera jedno zdanie samokrytyki z cyklu SCI.
+- **Endpointy**: `GET /sci/claims`, `POST /sci/claim`,
+  `POST /sci/critique`, `POST /sci/verify`, `POST /sci/cycle`,
+  `GET /sci/errors`, `GET /sci/status`. `GET /world-state` niesie
+  podsumowanie SCI, a czat admina odpowiada na pytania o SCI.
+- **UE5**: `Source/LastNeon/SCI/SCITypes.h`, `USCIWidget` (panel
+  admina: twierdzenia, pewność, dowody, dziennik błędów) oraz
+  integracja `UNeonWorldSubsystem` (pobieranie rejestru, cykle SCI,
+  raporty ze zdaniem samokrytyki, fallback offline).
+- **Granice uczciwości**: SCI to jawna procedura obliczeniowa
+  weryfikacji twierdzeń, nie świadomość ani AGI. NEON przyznaje
+  niepewność adminowi, zamiast ukrywać ją za pewnością.
 
 ## Etap 9 (zrealizowany w kodzie): METASeed — cyfrowy mózg NEON-a
 
@@ -308,7 +397,10 @@ NEON nie jest częścią kodu gry. Architektura docelowa:
   etap 5 dodaje Q-BRAIN 4D (`qbrain4d.py`): `GET /qbrain/timeline`,
   `POST /qbrain/project`, `GET /qbrain/forecast`,
   `POST /qbrain/simulate-deed`; etap 7 dodaje reputację
-  (`reputation.py`): `POST /witness`, `GET /reputation`; etap 10
+  (`reputation.py`): `POST /witness`, `GET /reputation`; etap 8
+  dodaje Self-Critical Intelligence (`sci.py`): rejestr twierdzeń,
+  krytyka, weryfikacja dowodów, poprawki i dziennik błędów —
+  `GET /sci/claims`, `POST /sci/cycle`, `GET /sci/errors`; etap 10
   dodaje Algorithmic Responsibility (`responsibility.py`): księga
   decyzji z przesłankami, skutkami, błędami i korektami —
   `GET /responsibility/decisions`, `GET /responsibility/audit`,

@@ -376,9 +376,9 @@ void USpatialProgramSubsystem::BuildLocalProgram()
 
 	struct FFateNodeSpec { const TCHAR* Id; const TCHAR* Name; FVector Offset; EFatePath Path; const TCHAR* QuestId; };
 	const FFateNodeSpec FateSpecs[] = {
-		{ TEXT("fate_pure_path"), TEXT("Ścieżka czysta"), FVector(-32000.0f, -4000.0f, 10000.0f), EFatePath::Pure, TEXT("Fate_Pure_Guardian") },
-		{ TEXT("fate_neutral_path"), TEXT("Ścieżka neutralna"), FVector(0.0f, 8000.0f, 10000.0f), EFatePath::Neutral, TEXT("Fate_Neutral_Path") },
-		{ TEXT("fate_guilty_path"), TEXT("Ścieżka winna i odkupienie"), FVector(32000.0f, -4000.0f, 10000.0f), EFatePath::Guilty, TEXT("Fate_Guilty_Redemption") }
+		{ TEXT("fate_pure_path"), TEXT("Ścieżka czysta"), FVector(-30000.0f, -35000.0f, 10000.0f), EFatePath::Pure, TEXT("Fate_Pure_Guardian") },
+		{ TEXT("fate_neutral_path"), TEXT("Ścieżka neutralna"), FVector(0.0f, 5000.0f, 10000.0f), EFatePath::Neutral, TEXT("Fate_Neutral_Path") },
+		{ TEXT("fate_guilty_path"), TEXT("Ścieżka winna i odkupienie"), FVector(25000.0f, -35000.0f, 10000.0f), EFatePath::Guilty, TEXT("Fate_Guilty_Redemption") }
 	};
 	for (const FFateNodeSpec& Spec : FateSpecs)
 	{

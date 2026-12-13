@@ -192,7 +192,7 @@ Marcus jako admin może programować NEON-a gestem w przestrzeni:
 - zobaczyć konflikty pól;
 - wykonać program w bieżącym miejscu.
 
-W UE5 węzły są świecącymi strukturami geometrycznymi, pola są półprzezroczystymi bryłami, a krawędzie i ścieżki migracji są liniami prowadzącymi przez świat. Zwykli gracze nie widzą warstwy programistycznej; admin widzi program NEON-a jako część świata.
+W UE5 węzły są świecącymi strukturami geometrycznymi, pola są półprzezroczystymi bryłami, a krawędzie i ścieżki migracji są liniami prowadzącymi przez świat. Gracze widzą struktury NEON-a jako zjawiska neonowej magii świata; etykiety węzłów i edycja programu są dostępne tylko adminowi Marcusowi.
 
 ## API rdzenia NEON-a
 

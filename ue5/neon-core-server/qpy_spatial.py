@@ -760,9 +760,9 @@ def build_default_qpy_state(state):
         condition={"requires_deed_context": True},
     ))
     fate_nodes = [
-        ("fate_pure_path", "Ścieżka czysta", -320, -40, "Pure", "Fate_Pure_Guardian", 30),
-        ("fate_neutral_path", "Ścieżka neutralna", 0, 80, "Neutral", "Fate_Neutral_Path", 0),
-        ("fate_guilty_path", "Ścieżka winna i odkupienie", 320, -40, "Guilty", "Fate_Guilty_Redemption", -30),
+        ("fate_pure_path", "Ścieżka czysta", -300, -350, "Pure", "Fate_Pure_Guardian", 30),
+        ("fate_neutral_path", "Ścieżka neutralna", 0, 50, "Neutral", "Fate_Neutral_Path", 0),
+        ("fate_guilty_path", "Ścieżka winna i odkupienie", 250, -350, "Guilty", "Fate_Guilty_Redemption", -30),
     ]
     for node_id, name, dx, dy, path, quest_id, threshold in fate_nodes:
         nodes.append(_node(

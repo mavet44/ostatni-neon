@@ -9,6 +9,8 @@ stan świata, a NEON na serwerze:
   i plotki propagowane w czasie budują postrzeganie gracza w każdym
   regionie (`reputation.py`; szczegóły: „Reputacja i plotki” poniżej),
 - prowadzi ewolucję świata z **samokrytycyzmem** (3 warianty, scoring, ryzyka),
+- prowadzi **Self-Critical Intelligence** (`sci.py`): generuje twierdzenia,
+  krytykuje je, weryfikuje dowodami i poprawia błędy przed decyzjami,
 - generuje wydarzenie dnia i korekty algorytmu z obserwacji świata,
 - prowadzi **czat admina** (Marcus ↔ NEON).
 
@@ -334,6 +336,160 @@ przyszłość przekracza próg bezpieczeństwa. `POST /deed` również
 najpierw symuluje konsekwencje czynu i zwraca je w polu
 `qbrain_simulation`. Czat admina odpowiada na „Q-BRAIN”, „projekcję”,
 „prognozę” i „oś czasu”.
+
+## QPY SPATIAL — program przestrzenny NEON-a
+
+> QPY SPATIAL — koncepcja programowania przestrzennego, w którym algorytmy i polecenia są rozmieszczane geometrycznie, zamiast występować wyłącznie jako liniowy tekst.
+
+Moduł `qpy_spatial.py` zapisuje algorytmy NEON-a jako graf węzłów
+i krawędzi w przestrzeni świata 7,5 × 7,5 km. Węzeł ma pozycję 3D
+w metrach, region, promień i kształt pola wpływu, parametry,
+warunek oraz okno czasu z Q-BRAIN 4D. Krawędź jest ścieżką przepływu
+danych albo decyzji. Silnik ewaluacji liczy siłę pól (kula, walec,
+prostopadłościan, korytarz ścieżki), propaguje sygnały po
+krawędziach bez omijania geometrii pól, hamuje polecenia polami
+ochronnymi i wykrywa konflikty pól jako samokrytycyzm NEON-a.
+Programy startowe: sejsmiczny, migracji stworzeń, losu przy Domu
+NEON-a, pogody i czasu Q-BRAIN. Szczegóły: `../docs/QPY_SPATIAL.md`.
+
+### `GET /qpy/program`
+
+Zwraca pełny graf QPY: programy, węzły, krawędzie, konflikty
+i kontekst czasu Q-BRAIN.
+
+```bash
+curl http://127.0.0.1:8777/qpy/program
+```
+
+### `POST /qpy/evaluate`
+
+Wykonuje program przestrzenny dla pozycji i czasu. Payload:
+`position` (`x`, `y`, `z` w metrach), opcjonalnie `region` oraz
+`context` (`player`, `deed`, `morality`, `fate_path`,
+`seismic_event`, `magnitude`, `species`). Serwer pobiera świeżą
+prognozę Q-BRAIN, a przy czynie także symulację konsekwencji czynu.
+Odpowiedź zawiera aktywne węzły, polecenia, propagację, węzły
+zablokowane, konflikty i wyjścia systemowe: sejsmikę, pogodę,
+migracje i zadania losu.
+
+```bash
+curl -X POST http://127.0.0.1:8777/qpy/evaluate \
+  -H 'Content-Type: application/json' \
+  -d '{"position": {"x": 1500, "y": 1500, "z": 0}, "region": "Warszawa", "context": {"player": "Marcus", "deed": "HelpedSurvivor", "morality": 35, "seismic_event": true, "magnitude": 6.5}}'
+```
+
+### `POST /qpy/node`
+
+Admin Marcus albo NEON dodaje węzeł. Wymagane: `actor: "Marcus"`
+albo `admin: true`, `type`, `domain`, `position`. Geometria jest
+źródłem prawdy regionu; id węzła musi być unikalne. Odpowiedź
+zawiera węzeł i konflikty po zmianie programu.
+
+```bash
+curl -X POST http://127.0.0.1:8777/qpy/node \
+  -H 'Content-Type: application/json' \
+  -d '{"actor": "Marcus", "admin": true, "id": "admin_weather_node", "type": "field", "domain": "weather", "position": {"x": -3000, "y": 100, "z": 50}, "field_radius_m": 300, "parameters": {"command": {"action": "ApplyWeatherWeight", "weather": "Snow"}, "weather": "Snow", "weight": 1.4}}'
+```
+
+### `POST /qpy/edge`
+
+Admin Marcus albo NEON łączy istniejące węzły krawędzią
+(`from`, `to`, `type`: `data_flow`, `decision_flow`, `path`,
+`inhibits`, `amplifies`, `triggers`, `requires`).
+
+```bash
+curl -X POST http://127.0.0.1:8777/qpy/edge \
+  -H 'Content-Type: application/json' \
+  -d '{"actor": "Marcus", "admin": true, "from": "weather_forecast_node", "to": "admin_weather_node", "type": "data_flow"}'
+```
+
+### `GET /qpy/conflicts`
+
+Zwraca konflikty pól i grafu: węzły poza światem, niezgodność
+regionu z geometrią, pola destrukcyjne w regionach bezpiecznych,
+przecięcia pól sprzecznych, cykle decyzyjne i osierocone akcje.
+Pola ochronne wygrywają z polami destrukcyjnymi.
+
+```bash
+curl http://127.0.0.1:8777/qpy/conflicts
+```
+
+`GET /world-state` zawiera podsumowanie `qpy_spatial` (liczby
+programów, węzłów, krawędzi i konfliktów). Czat admina odpowiada
+na „QPY”, „przestrzenny” i „węzły” statusem programu przestrzennego.
+
+## Self-Critical Intelligence — samokrytyka NEON-a
+
+> Self-Critical Intelligence — mechanizm generowania twierdzeń, krytykowania ich, weryfikacji dowodów i poprawiania błędów. Dla Neona.
+
+Moduł `sci.py` formalizuje samokrytycyzm NEON-a. NEON generuje
+twierdzenia o regionach, gatunkach, graczach i ewolucji; krytyk
+szuka kontrprzykładów i alternatywnych wyjaśnień; weryfikator ocenia
+dowody ze stanu świata, historii i projekcji Q-BRAIN 4D oraz
+konfliktów QPY SPATIAL; korektor tworzy poprawioną wersję, korektę
+algorytmu i wpis do dziennika błędów. Statusy: hipoteza, krytykowane,
+zweryfikowane, odrzucone, poprawione. Decyzja może opierać się tylko
+na twierdzeniu zweryfikowanym albo jawnie oznaczonym jako hipoteza;
+poprawiony oryginał i twierdzenie odrzucone są zablokowane.
+Szczegóły: `../docs/SELF_CRITICAL_INTELLIGENCE.md`.
+
+### `GET /sci/claims`
+
+Rejestr twierdzeń z statusami, pewnością, dowodami, krytykami,
+werdyktami i regułą decyzji. Opcjonalne filtry: `status`, `limit`.
+
+```bash
+curl 'http://127.0.0.1:8777/sci/claims?limit=20'
+```
+
+### `POST /sci/claim`
+
+Dodaje twierdzenie NEON-a/admina. Payload: `text`, opcjonalnie
+`kind`, `subject`, `predicate`, `parameters`, `source`, `confidence`.
+
+```bash
+curl -X POST http://127.0.0.1:8777/sci/claim \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"Gdańsk jest bezpieczny dla domów.","source":"Marcus admin"}'
+```
+
+### `POST /sci/critique`
+
+Generuje krytykę twierdzenia (`claim_id` albo `text`): brak dowodów,
+kontrprzykłady, alternatywne wyjaśnienia i słabe punkty.
+
+### `POST /sci/verify`
+
+Weryfikuje twierdzenie na danych świata, aktualizuje pewność,
+a przy obaleniu tworzy poprawkę, lekcję i korektę algorytmu.
+
+### `POST /sci/cycle`
+
+Pełny cykl SCI: twierdzenie → krytyka → weryfikacja → poprawka.
+Zwraca twierdzenie, ewentualną poprawioną wersję i jedno zdanie
+samokrytyki NEON-a.
+
+```bash
+curl -X POST http://127.0.0.1:8777/sci/cycle \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"Gdańsk jest bezpieczny dla domów.","source":"Marcus admin"}'
+```
+
+### `GET /sci/errors`
+
+Dziennik błędów i lekcji SCI: obalone twierdzenia, poprawki,
+korekty algorytmu i reguły na przyszłość.
+
+### `GET /sci/status`
+
+Podsumowanie SCI: definicja, liczniki statusów, ostatnie zdanie
+samokrytyki i polityka decyzji.
+
+`POST /evolve` przepuszcza warianty ewolucji przez SCI przed
+zastosowaniem wybranego wariantu. Odpowiedź ewolucji zawiera `sci`
+oraz `self_criticism_sentence`; `GET /world-state` zawiera
+podsumowanie `sci`. Czat admina odpowiada na pytania o „SCI”,
+„samokrytykę”, „twierdzenia” i „dziennik błędów”.
 
 ## METASeed — cyfrowy mózg NEON-a
 

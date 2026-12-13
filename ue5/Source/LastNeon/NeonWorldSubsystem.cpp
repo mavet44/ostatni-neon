@@ -1379,6 +1379,10 @@ void UNeonWorldSubsystem::RunLocalSCIEvolutionCritique(int32 BestVariant, const 
 			Error.Severity = TEXT("low");
 			Error.Generation = WorldGeneration + 1;
 			SCIErrors.Add(Error);
+			while (SCIErrors.Num() > 120)
+			{
+				SCIErrors.RemoveAt(0);
+			}
 		}
 		Claim.StatusPl = GetSCIStatusDisplayName(Claim.Status);
 		UpsertSCIClaim(Claim);
@@ -1487,6 +1491,17 @@ void UNeonWorldSubsystem::OnCoreWorldStateResponse(FHttpRequestPtr Request, FHtt
 	if (Json->TryGetNumberField(TEXT("generation"), Generation))
 	{
 		WorldGeneration = static_cast<int32>(Generation);
+	}
+
+	const TSharedPtr<FJsonObject>* SCIObj = nullptr;
+	if (Json->TryGetObjectField(TEXT("sci"), SCIObj) && SCIObj && (*SCIObj).IsValid())
+	{
+		FString Sentence;
+		if ((*SCIObj)->TryGetStringField(TEXT("last_self_criticism"), Sentence) && !Sentence.IsEmpty())
+		{
+			LastSelfCriticismSentence = Sentence;
+			OnSCIUpdated.Broadcast();
+		}
 	}
 
 	const TArray<TSharedPtr<FJsonValue>>* SpeciesArray = nullptr;

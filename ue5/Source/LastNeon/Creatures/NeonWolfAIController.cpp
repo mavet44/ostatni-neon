@@ -342,7 +342,26 @@ void ANeonWolfAIController::DecisionTick()
 		}
 	}
 
-	// 7) Spokój: wędrówka wokół domu z przerwami na spoczynek.
+	// 7) Migracja QPY: ścieżka geometryczna NEON-a prowadzi stado,
+	// gdy nie ma zagrożenia ani gracza w zasięgu percepcji.
+	FVector MigrationTarget = FVector::ZeroVector;
+	if (TryGetQPYMigrationTarget(MigrationTarget))
+	{
+		if (!bHasWanderTarget || FVector::Dist(WanderTarget, MigrationTarget) > 5000.0f)
+		{
+			WanderTarget = MigrationTarget;
+			bHasWanderTarget = true;
+		}
+		if (FVector::Dist(Wolf->GetActorLocation(), WanderTarget) > 300.0f)
+		{
+			SetState(EWolfState::Wander);
+			MoveToLocation(WanderTarget, 120.0f);
+			return;
+		}
+		bHasWanderTarget = false;
+	}
+
+	// 8) Spokój: wędrówka wokół domu z przerwami na spoczynek.
 	if (CurrentState == EWolfState::Idle)
 	{
 		if (Now < IdleEndTime)
