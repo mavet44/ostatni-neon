@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
-<title>Ostatni Neon — gra 3D w czasie rzeczywistym</title>
+<title>Last Neon — gra 3D w czasie rzeczywistym</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#0b1c26; }
+  html, body { margin:0; padding:0; height:100%; height:100dvh; width:100%; width:100dvw; overflow:hidden; overscroll-behavior:none; background:#0b1c26; }
   body {
     font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
     color:#f4f1e6; user-select:none; -webkit-user-select:none;
@@ -221,9 +221,6 @@
     #playBtn { margin-top:11px; padding:13px; font-size:17px; }
     #start .keys { margin-top:8px; font-size:11px; line-height:1.4; }
   }
-  /* przycisk: gra tylko w poziomie (opcjonalny pełny ekran) */
-  #landscapeBtn { margin-top:9px; width:100%; padding:11px; border-radius:12px; border:1px solid rgba(255,217,138,.65); background:rgba(242,181,68,.16); color:#ffd98a; font-size:13.5px; font-weight:800; }
-  #landscapeBtn:active { background:rgba(242,181,68,.4); }
   /* ===== EKRAN GRY W POZIOMIE (telefon obrócony / niski ekran) ===== */
   /* ===== EKRAN GRY W POZIOMIE =====
      Klasę landscape-layout ustawia skrypt w <head>: prawdziwy poziom o niskim
@@ -286,7 +283,7 @@
   html.landscape-layout #start .dims { margin-top:8px; gap:6px; }
   html.landscape-layout #start .dim { font-size:11px; padding:5px 8px; }
   html.landscape-layout #playBtn { margin-top:10px; padding:12px; font-size:17px; }
-  html.landscape-layout #downloadBtn, html.landscape-layout #adminStartBtn, html.landscape-layout #landscapeBtn { display:inline-block; width:calc(33.333% - 7px); margin:8px 2px 0; padding:9px 6px; font-size:12px; vertical-align:top; line-height:1.25; }
+  html.landscape-layout #downloadBtn, html.landscape-layout #adminStartBtn { display:inline-block; width:calc(33.333% - 7px); margin:8px 2px 0; padding:9px 6px; font-size:12px; vertical-align:top; line-height:1.25; }
   html.landscape-layout #regionSelect, html.landscape-layout #classSelect { margin-top:10px; }
   html.landscape-layout .regionGrid { grid-template-columns:1fr 1fr 1fr; gap:6px; margin-top:7px; }
   html.landscape-layout .regionBtn { padding:7px 5px; font-size:12.5px; }
@@ -306,7 +303,7 @@
   html.landscape-layout #start {
     display:grid; text-align:left; background:rgba(8,24,32,.94);
     grid-template-columns:minmax(0,42%) minmax(0,1fr);
-    grid-template-areas:"title class" "desc class" "play class" "download region" "admin region" "landscape region" "diag region";
+    grid-template-areas:"title class" "desc class" "play class" "download region" "admin region" "diag region";
     column-gap:16px; row-gap:6px; align-content:center;
     padding:10px 16px;
   }
@@ -319,8 +316,7 @@
   html.landscape-layout #playBtn { grid-area:play; margin:0; padding:11px; font-size:16px; }
   html.landscape-layout #downloadBtn { grid-area:download; }
   html.landscape-layout #adminStartBtn { grid-area:admin; }
-  html.landscape-layout #landscapeBtn { grid-area:landscape; }
-  html.landscape-layout #downloadBtn, html.landscape-layout #adminStartBtn, html.landscape-layout #landscapeBtn {
+  html.landscape-layout #downloadBtn, html.landscape-layout #adminStartBtn {
     display:block; width:auto; margin:0; padding:7px 8px; font-size:11.5px; line-height:1.25;
   }
   html.landscape-layout #classSelect { grid-area:class; margin:0; align-self:center; }
@@ -469,7 +465,7 @@
   html.landscape-layout #start h1 { font-size:23px; }
   html.landscape-layout #start p { font-size:11.5px; }
   html.landscape-layout #playBtn { padding:9px; font-size:14.5px; }
-  html.landscape-layout #downloadBtn, html.landscape-layout #adminStartBtn, html.landscape-layout #landscapeBtn { padding:6px 7px; font-size:10.5px; }
+  html.landscape-layout #downloadBtn, html.landscape-layout #adminStartBtn { padding:6px 7px; font-size:10.5px; }
   html.landscape-layout .regionTitle { font-size:10px; }
   html.landscape-layout .regionBtn { padding:4px 4px; font-size:11px; }
   html.landscape-layout .regionBtn small { font-size:9px; }
@@ -548,6 +544,296 @@
   html.landscape-layout #diagWrap { grid-area:diag; margin-top:0; }
   html.landscape-layout #diagBtn { min-height:36px; padding:6px 7px; font-size:11px; }
   html.landscape-layout #diagResult { font-size:10.5px; max-height:150px; }
+
+  /* ===== EKRAN STARTOWY AMAZING LEGACY (splash przed menu gry) =====
+     Pokazuje się od razu po otwarciu gry, w tym samym poziomym układzie
+     co cała gra (mieszka w #stage), i znika sam po kilku sekundach
+     albo po dotknięciu. Żadnych komunikatów o orientacji ekranu. */
+  #splash { position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(ellipse 90% 90% at 50% 38%, #12303f 0%, #0b1c26 58%, #050f16 100%);
+    cursor:pointer; opacity:1; transition:opacity .55s ease; }
+  #splash.gone { opacity:0; pointer-events:none; visibility:hidden; transition:opacity .55s ease, visibility 0s linear .55s; }
+  .splashInner { text-align:center; padding:12px 20px; max-width:94%; animation:splashIn .9s ease both; }
+  @keyframes splashIn { from { opacity:0; transform:translateY(10px) scale(.985); } to { opacity:1; transform:none; } }
+  .splashEmblem { width:clamp(96px,27vmin,176px); height:auto; filter:drop-shadow(0 0 18px rgba(55,230,255,.35)); }
+  .splashStudio { margin-top:2px; font-size:clamp(30px,9.5vmin,66px); font-weight:900; letter-spacing:.14em; line-height:1.05; color:#f4f1e6; text-shadow:0 0 26px rgba(242,181,68,.35); }
+  .splashStudio span { color:#f2b544; }
+  .splashCreators { margin-top:10px; display:flex; align-items:center; justify-content:center; gap:12px;
+    font-size:clamp(15px,4.4vmin,26px); font-weight:900; letter-spacing:.1em; text-transform:uppercase; }
+  .splashCreators .who { display:flex; align-items:center; gap:8px; }
+  .splashCreators .human { color:#ffd98a; }
+  .splashCreators .ai { color:#7fe9ff; }
+  .splashCreators svg { width:clamp(26px,7vmin,44px); height:clamp(26px,7vmin,44px); flex:none; }
+  .splashPlus { color:#ff5fd2; font-size:1.15em; text-shadow:0 0 14px rgba(255,95,210,.8); }
+  .splashTagline { margin:8px 0 0; font-size:clamp(13px,3.8vmin,20px); font-weight:700; color:#ffb8ec; letter-spacing:.04em; }
+  .splashGame { margin-top:14px; font-size:clamp(11px,3.2vmin,16px); font-weight:900; letter-spacing:.24em; color:#aee9ff; text-transform:uppercase; }
+  .splashBeta { display:inline-block; margin-left:10px; vertical-align:middle; letter-spacing:.14em;
+    font-size:clamp(10px,2.9vmin,14px); color:#0b1c26; background:linear-gradient(90deg,#37e6ff,#ff5fd2);
+    padding:4px 11px; border-radius:99px; box-shadow:0 0 16px rgba(255,95,210,.65); }
+  .splashBar { margin:18px auto 0; width:min(340px,62%); height:5px; border-radius:99px; background:rgba(255,255,255,.14); overflow:hidden; }
+  .splashBar div { height:100%; width:0; border-radius:99px; background:linear-gradient(90deg,#f2b544,#ff5fd2,#37e6ff); animation:splashLoad 3s linear forwards; }
+  @keyframes splashLoad { to { width:100%; } }
+  @media (prefers-reduced-motion: reduce) {
+    .splashInner { animation:none; }
+    .splashBar div { animation:none; width:100%; }
+    #splash { transition:none; }
+  }
+
+  /* ===== HUD JAK W MOBILNYM SURVIVALU (wzór twórcy) =====
+     Lewy górny róg: status i tracker zadań. Prawy górny: zegar, świat,
+     temperatura i okrągła minimapa z kompasem. Prawa strona: okrągłe,
+     półprzezroczyste przyciski akcji. Dół: Buduj/Plecak, czat i hotbar.
+     Środek ekranu wolny, z celownikiem. */
+  #crosshair { position:fixed; left:50%; top:50%; width:22px; height:22px; z-index:9;
+    transform:translate(-50%,-50%); pointer-events:none; display:none;
+    filter:drop-shadow(0 1px 2px rgba(0,0,0,.8)); }
+  body.playing #crosshair { display:block; }
+  #crosshair::before, #crosshair::after { content:""; position:absolute; background:rgba(255,255,255,.92); }
+  #crosshair::before { left:50%; top:0; width:2px; height:100%; transform:translateX(-50%);
+    -webkit-mask:linear-gradient(#000 0 32%, transparent 32% 68%, #000 68%); mask:linear-gradient(#000 0 32%, transparent 32% 68%, #000 68%); }
+  #crosshair::after { top:50%; left:0; height:2px; width:100%; transform:translateY(-50%);
+    -webkit-mask:linear-gradient(90deg,#000 0 32%, transparent 32% 68%, #000 68%); mask:linear-gradient(90deg,#000 0 32%, transparent 32% 68%, #000 68%); }
+  #hotbar, #leftDock, #chatBar { display:none; }
+  body.playing #hotbar { display:flex; }
+  body.playing #leftDock { display:flex; }
+  body.playing #chatBar { display:block; }
+  #hotbar { left:50%; transform:translateX(-50%); bottom:calc(8px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    z-index:12; gap:5px; padding:5px; border-radius:13px; pointer-events:auto;
+    background:rgba(5,12,16,.55); border:1px solid rgba(255,255,255,.22); backdrop-filter:blur(6px); }
+  .hbSlot { position:relative; width:48px; height:48px; min-height:48px; padding:3px 2px 10px;
+    border-radius:10px; border:1px solid rgba(255,255,255,.28); background:rgba(255,255,255,.07);
+    color:#f4f1e6; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; }
+  .hbSlot svg { width:23px; height:23px; }
+  .hbSlot.selected { border-color:#f2b544; background:rgba(242,181,68,.28); box-shadow:0 0 10px rgba(242,181,68,.5); }
+  .hbSlot:active { background:rgba(55,230,255,.35); }
+  .hbName { font-size:8px; font-weight:800; letter-spacing:.03em; opacity:.9; margin-top:1px; }
+  .hbCount { position:absolute; right:4px; bottom:2px; font-size:12px; font-weight:900;
+    font-variant-numeric:tabular-nums; text-shadow:0 1px 3px #000; }
+  #leftDock { left:max(10px, env(safe-area-inset-left,0px)); z-index:12; gap:8px; pointer-events:auto;
+    bottom:calc(8px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px))); }
+  .dockBtn { width:54px; height:54px; min-height:54px; border-radius:50%;
+    border:1.5px solid rgba(255,255,255,.4); background:rgba(5,12,16,.5); color:#f4f1e6;
+    font-size:10px; font-weight:900; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
+    backdrop-filter:blur(5px); }
+  .dockBtn svg { width:22px; height:22px; }
+  .dockBtn:active { background:rgba(242,181,68,.5); }
+  #chatBar { left:126px; z-index:12; width:min(240px,30%); pointer-events:auto;
+    bottom:calc(64px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px))); }
+  #chatLog { font-size:11px; line-height:1.35; color:#eaf6ff; text-shadow:0 1px 3px #000;
+    margin-bottom:4px; max-height:30px; overflow:hidden; pointer-events:none; }
+  #chatLog b { color:#7fe0b2; }
+  #chatRow { display:flex; gap:5px; }
+  #chatInput { flex:1; min-width:0; height:32px; border-radius:99px; border:1px solid rgba(255,255,255,.35);
+    background:rgba(5,12,16,.55); color:#f4f1e6; padding:0 12px; font-size:12px; font-family:inherit; outline:none; }
+  #chatInput::placeholder { color:rgba(244,241,230,.65); }
+  #chatSend { width:38px; height:32px; min-height:32px; border-radius:99px; border:1px solid rgba(127,224,178,.6);
+    background:rgba(46,158,107,.45); color:#fff; font-size:14px; font-weight:900; }
+  /* lewy górny róg: lekki status + tracker zadań bez ciężkich płyt */
+  #survival, #quest { background:linear-gradient(100deg, rgba(5,12,16,.55), rgba(5,12,16,.18) 82%, transparent);
+    border:none; box-shadow:none; backdrop-filter:none; border-radius:10px; }
+  #quest .qLabel { color:#ffd98a; font-size:10.5px; letter-spacing:.1em; text-shadow:0 1px 3px #000; }
+  #quest .qLabel2 { margin-top:7px; color:#7fe9ff; }
+  #questText, #questProg, #eventQuest, #fateInfo, #evoInfo { text-shadow:0 1px 3px #000; }
+  #questText::before { content:"◆ "; color:#ffd98a; font-size:10px; }
+  /* prawy górny róg: zegar/świat/temperatura + okrągła minimapa */
+  #clock { background:transparent; border:none; box-shadow:none; backdrop-filter:none; text-align:right; }
+  #clockWorld { font-size:11px; font-weight:900; letter-spacing:.06em; color:#aee9ff; text-shadow:0 1px 3px #000; }
+  #clockTemp { font-size:12px; font-weight:900; color:#ffd98a; text-shadow:0 1px 3px #000; }
+  #minimapWrap { border-radius:50%; padding:0; overflow:hidden;
+    border:2px solid rgba(255,255,255,.45); box-shadow:0 6px 18px rgba(0,0,0,.45), inset 0 0 0 2px rgba(5,12,16,.5);
+    background:rgba(5,12,16,.4); }
+  #minimap { border-radius:50%; }
+  /* prawa strona: okrągłe półprzezroczyste akcje */
+  #actions .roundBtn, #camModeBtn, #eatBtn { background:rgba(5,12,16,.45); border-color:rgba(255,255,255,.4); }
+  #attackBtn, #collectBtn, #spellBtn { opacity:.95; }
+  html.landscape-layout #controls { padding-bottom:calc(64px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px))); }
+  html.landscape-layout #speech { bottom:calc(104px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px))); }
+  html.landscape-layout #tutorial, html.landscape-layout #choice { bottom:calc(104px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px))); }
+  html.landscape-layout #minimapWrap { top:66px; right:max(8px, env(safe-area-inset-right,0px)); left:auto; }
+  html.landscape-layout #minimap { width:88px; height:88px; }
+  html.landscape-layout #clock { padding:2px 4px; width:186px; }
+  #settingsHudBtn, #fullscreenHudBtn { display:inline-block; width:calc(50% - 3px); margin:3px 0 0;
+    padding:3px 2px; font-size:9.5px; min-height:26px; line-height:1.15; vertical-align:top;
+    border-radius:8px; border:1px solid rgba(255,255,255,.3); background:rgba(5,12,16,.5); color:#eafffa; font-weight:800; }
+  html.landscape-layout #clockTime { font-size:15px; }
+  html.landscape-layout #survival { top:38px; }
+  html.landscape-layout #quest { top:150px; max-height:calc(100% - 300px); }
+  html.landscape-layout #team { bottom:calc(150px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px))); }
+  html.forced-landscape #hotbar { bottom:8px; }
+  html.forced-landscape #leftDock { left:max(10px, env(safe-area-inset-top,0px)); bottom:8px; }
+  html.forced-landscape #chatBar { bottom:64px; }
+  html.forced-landscape #controls { padding-bottom:64px; }
+  @media (max-width:760px) { .hbSlot { width:42px; height:44px; min-height:44px; } #chatBar { width:min(200px,28%); } }
+
+  /* ===== EKRANY: TYTUŁ / LOGOWANIE / ŁADOWANIE / USTAWIENIA =====
+     Ciemny, turkusowo-neonowy styl jak na wzorach twórcy. */
+  :root { --accent:#2ee6c8; }
+  .uiScreen { position:fixed; inset:0; display:none; }
+  .uiScreen.open { display:flex; }
+  /* ekran tytułowy LAST NEON */
+  #titleScreen { z-index:65; flex-direction:column; align-items:center; justify-content:center;
+    background:
+      radial-gradient(ellipse 70% 55% at 50% 30%, rgba(46,230,200,.20), transparent 70%),
+      linear-gradient(180deg,#123a3d 0%,#1d565a 45%,#123f42 78%,#0d2b2e 100%);
+    overflow:hidden; text-align:center; padding:14px; }
+  #titleScreen .fog { position:absolute; inset:auto -10% -6% -10%; height:52%;
+    background:radial-gradient(ellipse at 50% 100%, rgba(190,240,235,.28), transparent 70%); pointer-events:none; }
+  .titleGiant { position:absolute; top:2%; left:50%; transform:translateX(-50%); width:min(300px,44vmin);
+    opacity:.5; filter:blur(.4px); pointer-events:none; }
+  .titleStudio { position:relative; font-size:clamp(10px,2.6vmin,14px); font-weight:900;
+    letter-spacing:.34em; color:#aef2e4; text-transform:uppercase; }
+  .titleName { position:relative; margin:2px 0 0; font-size:clamp(44px,15vmin,118px); font-weight:900;
+    letter-spacing:.14em; line-height:.98; color:rgba(240,255,252,.92);
+    text-shadow:0 0 34px rgba(46,230,200,.55), 0 4px 0 rgba(0,0,0,.25); }
+  .titleName span { color:#ff5fd2; text-shadow:0 0 34px rgba(255,95,210,.75); }
+  .titleBeta { position:relative; margin-top:6px; font-size:clamp(10px,2.8vmin,14px); font-weight:900;
+    letter-spacing:.3em; color:#0b1c26; background:linear-gradient(90deg,var(--accent),#ff5fd2);
+    padding:4px 14px; border-radius:99px; }
+  .titleHouse { position:relative; width:min(560px,86%); margin-top:10px; }
+  #verifyWrap { position:relative; width:min(680px,92%); margin-top:12px; text-align:left; }
+  #verifyText { font-size:clamp(12px,3.4vmin,17px); font-weight:700; color:#eafffa; text-shadow:0 1px 4px #000; }
+  #verifyBar { height:5px; margin-top:6px; background:rgba(255,255,255,.25); border-radius:99px; overflow:hidden; }
+  #verifyFill { height:100%; width:0%; background:#fff; border-radius:99px; transition:width .18s linear; }
+  #loginPanel { position:relative; display:none; width:min(380px,92%); margin-top:12px; padding:14px 16px;
+    background:rgba(4,20,22,.78); border:1px solid rgba(46,230,200,.5); border-radius:16px;
+    backdrop-filter:blur(8px); text-align:left; }
+  #loginPanel.open { display:block; }
+  #titleScreen.login-open .titleHouse, #titleScreen.login-open #verifyWrap,
+  #titleScreen.login-open .titleGiant { display:none; }
+  #titleScreen.login-open .titleName { font-size:clamp(28px,8vmin,48px); }
+  #titleScreen.login-open .titleStudio { display:none; }
+  #titleScreen.login-open .titleBeta { margin-top:3px; padding:3px 11px; }
+  #titleScreen.login-open #loginPanel h2 { font-size:16px; }
+  #titleScreen.login-open #loginPanel p { font-size:11px; line-height:1.35; }
+  #titleScreen.login-open #loginPanel label { margin-top:5px; }
+  #titleScreen.login-open .loginBtns { margin-top:9px; }
+  #titleScreen.login-open #loginMsg { margin-top:5px; min-height:14px; }
+  #titleScreen.login-open #loginPanel { margin-top:8px; padding:10px 14px; }
+  #titleScreen.login-open #loginPanel p { margin-bottom:4px; }
+  #titleScreen.login-open #loginPanel input { height:34px; }
+  #titleScreen.login-open .loginBtns button { min-height:38px; }
+  #loginPanel h2 { margin:0 0 4px; font-size:19px; letter-spacing:.08em; color:#eafffa; }
+  #loginPanel p { margin:0 0 10px; font-size:12px; line-height:1.45; color:#bfe8df; }
+  #loginPanel label { display:block; font-size:11px; font-weight:900; letter-spacing:.1em; color:var(--accent); margin-top:8px; }
+  #loginPanel input { width:100%; height:40px; margin-top:4px; border-radius:10px;
+    border:1px solid rgba(255,255,255,.35); background:rgba(255,255,255,.08); color:#fff;
+    padding:0 12px; font-size:15px; font-family:inherit; outline:none; }
+  .loginBtns { display:flex; gap:8px; margin-top:13px; flex-wrap:wrap; }
+  .loginBtns button { flex:1 1 30%; min-height:44px; border-radius:11px; font-weight:900; font-size:13.5px;
+    border:1px solid rgba(46,230,200,.65); background:rgba(46,230,200,.18); color:#eafffa; }
+  #loginBtn { background:linear-gradient(180deg,#35f0d0,#159a86); color:#04231e; border:none; }
+  #loginMsg { margin-top:9px; font-size:12.5px; line-height:1.4; color:#ffd98a; min-height:17px; }
+  /* ekran ładowania z poradami lore */
+  #loadingScreen { z-index:66; flex-direction:column; justify-content:flex-end;
+    background:
+      radial-gradient(ellipse 60% 60% at 72% 34%, rgba(255,95,210,.22), transparent 65%),
+      radial-gradient(ellipse 70% 70% at 24% 70%, rgba(46,230,200,.20), transparent 65%),
+      linear-gradient(160deg,#05090f 0%,#0a1a26 55%,#120a24 100%);
+    padding:22px 26px calc(20px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px))); }
+  #loadingScreen .loadGiant { position:absolute; right:4%; top:4%; width:min(340px,52vmin); opacity:.55; pointer-events:none; }
+  #loadTipTitle { position:relative; font-size:clamp(20px,5.6vmin,32px); font-weight:900; color:#fff; }
+  #loadTipText { position:relative; margin-top:6px; max-width:min(620px,72%); font-size:clamp(13px,3.8vmin,18px);
+    line-height:1.45; color:#d8f4ee; }
+  .loadTipBtns { position:relative; display:flex; gap:18px; margin-top:14px; }
+  .loadTipBtns button { min-height:40px; padding:8px 14px; border-radius:9px;
+    border:1px solid rgba(255,255,255,.4); background:rgba(5,12,16,.55); color:#fff; font-weight:800; font-size:14px; }
+  #loadRing { position:absolute; right:26px; bottom:64px; width:104px; height:104px; }
+  #loadRing svg { width:100%; height:100%; transform:rotate(-90deg); }
+  #loadPct { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-size:27px; font-weight:900; color:#fff; }
+  #loadStage { position:absolute; right:26px; bottom:34px; width:104px; text-align:center;
+    font-size:11.5px; color:#bfe8df; }
+  /* ustawienia */
+  #settingsScreen { z-index:58; background:linear-gradient(120deg,#0a1e22,#071417 60%,#0a1a20);
+    color:#eafffa; flex-direction:column; padding:12px 16px calc(12px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px))); }
+  .setHead { display:flex; align-items:center; gap:12px; }
+  .setHead h2 { margin:0; font-size:clamp(19px,5vmin,28px); letter-spacing:.04em; }
+  .setHead .spacer { flex:1; }
+  .setHead button { min-height:38px; padding:7px 13px; border-radius:9px; font-weight:800; font-size:12.5px;
+    border:1px solid rgba(255,255,255,.35); background:rgba(255,255,255,.07); color:#eafffa; }
+  #cloudBtn { border-color:rgba(46,230,200,.7); background:rgba(46,230,200,.16); }
+  #settingsClose { width:42px; font-size:17px; }
+  .setBody { flex:1; display:flex; gap:14px; margin-top:12px; min-height:0; }
+  .setCats { width:150px; flex:none; display:flex; flex-direction:column; gap:2px;
+    border-right:1px solid rgba(46,230,200,.35); padding-right:10px; }
+  .setCat { text-align:left; min-height:42px; padding:9px 10px; border:none; border-radius:8px;
+    background:transparent; color:#9fc6bd; font-size:14.5px; font-weight:800; }
+  .setCat.active { color:#fff; background:linear-gradient(90deg, rgba(46,230,200,.28), transparent);
+    box-shadow:inset 3px 0 0 var(--accent); }
+  .setMain { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .setTabs { display:flex; gap:4px; flex-wrap:wrap; }
+  .setTab { flex:1 1 18%; min-height:38px; padding:8px 6px; border:1px solid rgba(255,255,255,.18);
+    background:rgba(255,255,255,.05); color:#cfe8e2; font-weight:800; font-size:12.5px; border-radius:6px 6px 0 0; }
+  .setTab.active { background:rgba(46,230,200,.35); color:#fff; border-color:rgba(46,230,200,.6); }
+  .setScroll { flex:1; overflow-y:auto; padding:12px 4px 6px; min-height:0; }
+  .setSection { display:none; }
+  .setSection.open { display:block; }
+  .setSection h3 { margin:4px 0 12px; font-size:16px; border-left:3px solid var(--accent); padding-left:9px; }
+  .setGrid { display:grid; grid-template-columns:1fr 1fr; gap:14px 26px; align-content:start; }
+  .setRow { align-self:start; }
+  .setRow label { display:block; font-size:13.5px; font-weight:700; color:#d8f4ee; margin-bottom:7px; }
+  .seg { display:flex; border:1px solid rgba(255,255,255,.25); border-radius:5px; overflow:hidden; }
+  .seg button { flex:1; min-height:38px; border:none; background:rgba(255,255,255,.06);
+    color:#cfe8e2; font-weight:800; font-size:13px; }
+  .seg button.active { background:rgba(23,150,133,.85); color:#fff; }
+  .sliderRow { display:flex; align-items:center; gap:10px; }
+  .sliderRow input[type=range] { flex:1; accent-color:var(--accent); height:32px; }
+  .sliderVal { width:38px; text-align:right; font-weight:900; font-variant-numeric:tabular-nums; }
+  .setNote { font-size:12.5px; line-height:1.5; color:#bfe8df; }
+  .setFoot { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .setFoot button { flex:1 1 13%; min-height:42px; padding:8px 6px; border-radius:8px;
+    border:1px solid rgba(255,255,255,.3); background:rgba(255,255,255,.06); color:#eafffa;
+    font-weight:800; font-size:12px; line-height:1.25; }
+  #setMsg { margin-top:8px; font-size:12.5px; color:#ffd98a; min-height:17px; }
+  #promoRow { display:none; gap:8px; margin-top:8px; }
+  #promoRow.open { display:flex; }
+  #promoInput { flex:1; height:38px; border-radius:9px; border:1px solid rgba(255,255,255,.35);
+    background:rgba(255,255,255,.08); color:#fff; padding:0 12px; font-family:inherit; }
+  /* przyciski zapisu i ustawień w menu */
+  #saveRow { display:flex; gap:7px; margin-top:9px; flex-wrap:wrap; }
+  #saveRow button { flex:1 1 0; min-width:0; min-height:40px; padding:8px 5px; border-radius:11px;
+    border:1px solid rgba(46,230,200,.55); background:rgba(46,230,200,.13); color:#c9fff3;
+    font-weight:900; font-size:12px; line-height:1.25; }
+  #accountLine { margin-top:8px; font-size:12px; font-weight:800; color:#aef2e4; }
+  html.landscape-layout #saveRow { grid-area:save; margin-top:0; }
+  html.landscape-layout #start { grid-template-areas:"title class" "desc class" "play class" "account region" "download region" "admin region" "diag region" "save save"; row-gap:4px; }
+  html.landscape-layout #accountLine { grid-area:account; margin:0; font-size:10.5px; align-self:center; }
+  html.landscape-layout #saveRow { flex-wrap:nowrap; }
+  html.landscape-layout #saveRow button { min-height:32px; padding:5px 3px; font-size:10.5px; }
+  html.landscape-layout #start p { -webkit-line-clamp:2; }
+  html.landscape-layout .regionBtn { padding:3px 4px; }
+  body.hud-no-hotbar #hotbar { display:none !important; }
+  body.hud-no-chat #chatBar { display:none !important; }
+  @media (max-width:760px) {
+    .setCats { width:104px; } .setCat { font-size:12.5px; padding:8px 6px; }
+    .setGrid { grid-template-columns:1fr; gap:10px; }
+    #loadTipText { max-width:64%; }
+  }
+  html.landscape-layout .setGrid { grid-template-columns:1fr 1fr; gap:10px 22px; }
+  html.landscape-layout .setCats { width:132px; }
+  html.landscape-layout #loadTipText { max-width:70%; }
+
+  /* ===== PRZEZROCZYSTY HUD, CZYTELNE NAPISY =====
+     Panele są półprzezroczyste (świat gry widać przez nie), a tekst ma
+     jasny kolor i subtelny cień, więc napisy czyta się na każdym tle. */
+  .hud, #speech, #tutorial, #choice, #team { text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 8px rgba(0,0,0,.45); }
+  .plate { background:rgba(5,14,18,.42); border-color:rgba(255,255,255,.2);
+    backdrop-filter:blur(5px); box-shadow:0 4px 14px rgba(0,0,0,.28); }
+  #survival, #quest { background:linear-gradient(100deg, rgba(5,12,16,.48), rgba(5,12,16,.14) 82%, transparent); }
+  #resBar, #clock { background:transparent; border:none; box-shadow:none; backdrop-filter:none; }
+  .res { background:rgba(5,14,18,.45); color:#fff; }
+  #hotbar { background:rgba(5,12,16,.42); }
+  .hbSlot { background:rgba(255,255,255,.06); color:#fff; }
+  .dockBtn { background:rgba(5,12,16,.42); color:#fff; }
+  #chatInput { background:rgba(5,12,16,.45); color:#fff; }
+  #actions .roundBtn, #camModeBtn, #eatBtn { background:rgba(5,12,16,.42); color:#fff; }
+  #joy { background:rgba(5,12,16,.3); }
+  #speech, #tutorial, #choice { background:rgba(5,14,18,.55); color:#fff; }
+  #team { background:rgba(5,14,18,.45); }
+  .teamBtn { background:rgba(255,255,255,.08); color:#fff; }
+  html.landscape-layout #start { background:rgba(8,24,32,.84); }
+  #panel { background:rgba(10,30,40,.92); }
+  .barLabel, .barNum, #questText, #questProg, .hbName, .hbCount { color:#fff; }
 </style>
 <script>
 /* Gra działa tylko w poziomie — nie ma trybu pionowego.
@@ -592,12 +878,16 @@
     <span class="res" id="res-berry"><svg viewBox="0 0 24 24"><circle cx="9" cy="14" r="5" fill="#c94f7c"/><circle cx="16" cy="16" r="4.4" fill="#a83a63"/><path d="M12 9 Q13 4 18 4 Q17 9 12 9Z" fill="#3f9e5f"/></svg><span>0</span></span>
   </div>
   <div class="plate" id="clock">
-    <div style="font-size:10.5px;font-weight:900;letter-spacing:.16em;color:#ff9ae6">META UNIVERSUM · OSTATNI NEON</div>
+    <div style="font-size:10.5px;font-weight:900;letter-spacing:.16em;color:#ff9ae6">META UNIVERSUM · LAST NEON</div>
     <div id="clockTime">--:--:--</div>
     <div id="clockPhase">Czas rzeczywisty</div>
+    <div id="clockWorld">Last Neon · Polska</div>
+    <div id="clockTemp">--°C</div>
     <div id="clockMeta"></div>
     <button id="previewBtn" type="button">Podgląd: +3 godz.</button>
     <button id="adminBtn" type="button">Tryb admina: wyłączony</button>
+    <button id="settingsHudBtn" type="button" aria-label="Ustawienia gry">⚙ Ustawienia</button>
+    <button id="fullscreenHudBtn" type="button" aria-label="Pełny ekran">⛶ Pełny ekran</button>
   </div>
 </div>
 
@@ -619,13 +909,15 @@
 </div>
 <div class="hud plate" id="minimapWrap"><canvas id="minimap" width="208" height="208" aria-label="Mapa świata"></canvas></div>
 <div id="dmgFlash"></div>
+<div id="crosshair" aria-hidden="true"></div>
 
 <div class="hud plate" id="quest">
-  <div id="questHead"><span class="qLabel">Zadania wspólne</span><button id="questToggle" type="button" aria-expanded="true" aria-label="Zwiń listę zadań">▾</button></div>
+  <div id="questHead"><span class="qLabel">◆ FABUŁA GŁÓWNA</span><button id="questToggle" type="button" aria-expanded="true" aria-label="Zwiń listę zadań">▾</button></div>
   <div id="questBody">
     <div id="questText">Zbierz drewno z drzew</div>
     <div id="questProg"></div>
     <div id="questTrack"><div id="questFill"></div></div>
+    <div class="qLabel qLabel2">◆ ZADANIA I LOS</div>
     <div id="eventQuest"></div>
     <div id="fateInfo">NEON dostraja fabułę do Twoich czynów…</div>
     <div id="evoInfo" style="font-size:12px;color:#7dff6a;font-weight:800;margin-top:5px;line-height:1.35"></div>
@@ -634,7 +926,7 @@
 
 <div class="plate" id="tutorial" role="dialog" aria-label="Samouczek">
   <div id="tutStep">Samouczek · krok 1/7</div>
-  <div id="tutTitle">Witaj w Ostatnim Neonie, Marcus</div>
+  <div id="tutTitle">Witaj w Last Neon, Marcus</div>
   <div id="tutText"></div>
   <div id="tutBtns">
     <button id="tutSkip" type="button">Pomiń samouczek</button>
@@ -670,6 +962,8 @@
       <button id="camModeBtn" type="button" aria-label="Zmień rodzaj kamery"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2.5h6L17 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><circle cx="12" cy="12.5" r="3.6"/></svg><span class="camModeText"><small>KAMERA</small><span id="camModeLabel">TPP</span></span></button>
       <button class="roundBtn" id="camRight" type="button" aria-label="Obróć kamerę"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 12a8 8 0 1 0-2.3 5.6M20 18v-5h-5"/></svg>Obróć</button>
       <button class="roundBtn" id="jumpBtn" type="button" aria-label="Skok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 19V6M6 11l6-6 6 6"/></svg>Skok</button>
+      <button class="roundBtn" id="aimBtn" type="button" aria-label="Celowanie — widok z oczu postaci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Celuj</button>
+      <button class="roundBtn" id="dodgeBtn" type="button" aria-label="Unik — szybki odskok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 19c5-1 9-5 10-11M14 4l1 5-5-1M4 13c3-.6 5.5-2.4 7-5"/></svg>Unik</button>
       <button class="roundBtn" id="sprintBtn" type="button" aria-label="Bieg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 8h9M5 12h11M3 16h8M17 5l4 7-4 7"/></svg>Bieg</button>
     </div>
     <div class="btnRow">
@@ -684,10 +978,32 @@
   </div>
 </div>
 
+
+<div class="hud" id="leftDock">
+  <button class="dockBtn" id="buildDockBtn" type="button" aria-label="Buduj"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 11 12 3l9 8M6 10v10h12V10"/></svg>Buduj</button>
+  <button class="dockBtn" id="backpackBtn" type="button" aria-label="Plecak — crafting i przedmioty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 21V9a5 5 0 0 1 10 0v12Z"/><path d="M9 21v-6h6v6M10 9V6a2 2 0 0 1 4 0v3"/></svg>Plecak</button>
+</div>
+<div class="hud" id="chatBar">
+  <div id="chatLog" aria-live="polite"></div>
+  <div id="chatRow">
+    <input id="chatInput" type="text" maxlength="120" placeholder="[System] Napisz do Echo…" aria-label="Czat z Echo">
+    <button id="chatSend" type="button" aria-label="Wyślij wiadomość czatu">➤</button>
+  </div>
+</div>
+<div class="hud" id="hotbar" aria-label="Pasek szybkiego wyboru przedmiotów">
+  <button class="hbSlot" data-item="wood" type="button" aria-label="Drewno"><svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="7" rx="3.5" fill="#a9743f"/><circle cx="7" cy="12.5" r="2.4" fill="#d9b07c"/></svg><span class="hbName">Drewno</span><span class="hbCount" id="hb-wood">0</span></button>
+  <button class="hbSlot" data-item="stone" type="button" aria-label="Gruz"><svg viewBox="0 0 24 24"><path d="M4 18 L7 8 L14 5 L20 10 L19 18 Z" fill="#9aa7b1"/></svg><span class="hbName">Gruz</span><span class="hbCount" id="hb-stone">0</span></button>
+  <button class="hbSlot" data-item="scrap" type="button" aria-label="Złom"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="#c47b4a"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3" stroke="#c47b4a" stroke-width="2.6"/></svg><span class="hbName">Złom</span><span class="hbCount" id="hb-scrap">0</span></button>
+  <button class="hbSlot" data-item="crystal" type="button" aria-label="Kryształ energii"><svg viewBox="0 0 24 24"><path d="M12 2 L17 9 L12 22 L7 9 Z" fill="#8fe3ff"/></svg><span class="hbName">Kryształ</span><span class="hbCount" id="hb-crystal">0</span></button>
+  <button class="hbSlot" data-item="berry" type="button" aria-label="Jagody — zjedz"><svg viewBox="0 0 24 24"><circle cx="9" cy="14" r="5" fill="#c94f7c"/><circle cx="16" cy="16" r="4.4" fill="#a83a63"/><path d="M12 9 Q13 4 18 4 Q17 9 12 9Z" fill="#3f9e5f"/></svg><span class="hbName">Jagody</span><span class="hbCount" id="hb-berry">0</span></button>
+  <button class="hbSlot" data-item="meat" type="button" aria-label="Mięso — zjedz"><svg viewBox="0 0 24 24"><path d="M15 4a6 6 0 1 1-6 8L4 17a2.6 2.6 0 1 0 3 3l5-5a6 6 0 0 0 3-11Z" fill="#c46a5a"/></svg><span class="hbName">Mięso</span><span class="hbCount" id="hb-meat">0</span></button>
+  <button class="hbSlot" data-item="potions" type="button" aria-label="Mikstura — wypij"><svg viewBox="0 0 24 24"><path d="M10 3h4v4l3 4v8a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-8l3-4Z" fill="#ff5fd2"/></svg><span class="hbName">Mikstura</span><span class="hbCount" id="hb-potions">0</span></button>
+</div>
+
 <div id="panelWrap" role="dialog" aria-modal="true" aria-label="Budowa, ulepszenia i rynek">
   <div id="panel">
     <div id="panelHead">
-      <h2 id="panelTitle">Ostatni Neon rośnie</h2>
+      <h2 id="panelTitle">Last Neon rośnie</h2>
       <button id="closePanel" type="button" aria-label="Zamknij panel">✕</button>
     </div>
     <div id="tabs">
@@ -702,20 +1018,27 @@
 </div>
 
 <div class="plate" id="start">
-  <h1><span class="presenter">Amazing Legacy prezentuje · Meta Universum</span>Ostatni <span>Neon</span> <span class="betaBadge">WERSJA BETA</span></h1>
-  <p><b>Meta Universum</b> to ogólna nazwa całego świata gry — w przyszłości wiele światów, a <b>Ostatni Neon</b> jest pierwszym z nich. NEON, bóg tego świata, ma własny rdzeń i Dom NEON-a w Bielsku-Białej: analizuje Twoje czyny i dostraja fabułę na bieżąco, więc los każdego gracza jest inny — możesz być niewinny i czysty albo winny i nieczysty. Neonowa postapokalipsa z magią w klimacie MMORPG, którą budujemy razem: eksploruj pustkowia po upadku cywilizacji z ocalałymi NPC, przeszukuj ruiny i wraki, zbieraj złom, craftuj artefakty, rzucaj zaklęcia i zarabiaj monety. Pilnuj zdrowia i głodu — nocą wychodzą zmutowane wilki, a neon i runy świecą w ruinach. Czwarty wymiar to <b>prawdziwy czas</b>: słońce, noc i wydarzenia działają według Twojego zegara.</p>
+  <h1><span class="presenter">Amazing Legacy prezentuje · Meta Universum</span>Last <span>Neon</span> <span class="betaBadge">WERSJA BETA</span></h1>
+  <p><b>Meta Universum</b> to ogólna nazwa całego świata gry — w przyszłości wiele światów, a <b>Last Neon</b> jest pierwszym z nich. NEON, bóg tego świata, ma własny rdzeń i Dom NEON-a w Bielsku-Białej: analizuje Twoje czyny i dostraja fabułę na bieżąco, więc los każdego gracza jest inny — możesz być niewinny i czysty albo winny i nieczysty. Neonowa postapokalipsa z magią w klimacie MMORPG, którą budujemy razem: eksploruj pustkowia po upadku cywilizacji z ocalałymi NPC, przeszukuj ruiny i wraki, zbieraj złom, craftuj artefakty, rzucaj zaklęcia i zarabiaj monety. Pilnuj zdrowia i głodu — nocą wychodzą zmutowane wilki, a neon i runy świecą w ruinach. Czwarty wymiar to <b>prawdziwy czas</b>: słońce, noc i wydarzenia działają według Twojego zegara.</p>
   <div class="dims">
     <span class="dim">Meta Universum — pierwszy świat</span><span class="dim">Postapokalipsa + neon + magia</span>
     <span class="dim hot">4D — czas rzeczywisty</span>
     <span class="dim" id="startClock">--:--</span>
   </div>
   <button id="playBtn" type="button">Graj jako Marcus</button>
+  <div id="accountLine">Konto: gość (beta lokalna)</div>
+  <div id="saveRow">
+    <button id="saveBtn" type="button">Zapisz postęp</button>
+    <button id="loadBtn" type="button">Wczytaj zapis</button>
+    <button id="newSaveBtn" type="button">Nowy zapis</button>
+    <button id="settingsBtn" type="button">Ustawienia</button>
+    <button id="fullscreenBtn" type="button">⛶ Pełny ekran</button>
+  </div>
   <div id="downloadWrap">
     <button id="downloadBtn" type="button">Pobierz grę jako plik HTML (działa bez serwera)</button>
     <div id="downloadNote" role="status" aria-live="polite"></div>
   </div>
   <button id="adminStartBtn" type="button">Tryb admina Marcusa: wyłączony — włącz, aby grać z Echo</button>
-  <button id="landscapeBtn" type="button" aria-label="Gra działa tylko w poziomie. Obróć telefon bokiem. Przycisk opcjonalnie włącza pełny ekran.">Tylko poziom — obróć telefon bokiem</button>
   <div id="diagWrap">
     <button id="diagBtn" type="button">Diagnostyka gry — sprawdź przyciski i silnik</button>
     <div id="diagResult" role="status" aria-live="polite"></div>
@@ -745,10 +1068,263 @@
       <button class="regionBtn" data-region="lodz" type="button">Łódź<small>centrum · baza</small></button>
     </div>
     <div class="regionNote">Meta Universum rośnie: mapa Europy, wybór kraju i kolejne światy — w późniejszych etapach. Dom NEON-a stoi koło Bielska-Białej.</div>
-    <div class="credit">© Amazing Legacy — twórcy Meta Universum i Ostatniego Neonu</div>
+    <div class="credit">© Amazing Legacy — twórcy Meta Universum i Last Neon</div>
   </div>
   <div class="keys">Telefon: joystick + przycisk Zbierz &nbsp;·&nbsp; Klawiatura: WASD / strzałki, E — zbierz, Spacja — skok, Shift — bieg<br>Klawisz <b>C</b> lub duży przycisk kamery przełącza widok: FPP → TPP → izometryczny. F — atak, Q — zaklęcie, R — jedz. Klawisze 1–4 wydają polecenia Echo. Przeciągnij ekran, aby się rozglądać.</div>
 </div>
+
+
+<div class="uiScreen" id="titleScreen" aria-label="Last Neon — ekran tytułowy i logowanie">
+  <svg class="titleGiant" viewBox="0 0 200 220" aria-hidden="true">
+    <path d="M100 8 L122 44 L150 30 L138 70 L168 92 L140 104 L150 150 L124 128 L118 205 L102 150 L88 205 L80 126 L54 150 L62 102 L34 90 L64 68 L52 28 L80 44 Z" fill="#062a2e"/>
+    <ellipse cx="88" cy="58" rx="7" ry="13" fill="#bffcf2" transform="rotate(-14 88 58)"/>
+    <ellipse cx="116" cy="52" rx="6" ry="11" fill="#ffd7f4" transform="rotate(12 116 52)"/>
+    <circle cx="101" cy="118" r="9" fill="#ff5fd2"/>
+  </svg>
+  <div class="titleStudio">Amazing Legacy prezentuje · Meta Universum</div>
+  <h1 class="titleName">LAST <span>NEON</span></h1>
+  <div class="titleBeta">WERSJA BETA · CZŁOWIEK + AI</div>
+  <svg class="titleHouse" viewBox="0 0 560 120" aria-hidden="true">
+    <rect x="60" y="52" width="440" height="52" fill="#0a2226"/>
+    <path d="M44 54 L516 54 L492 34 L70 34 Z" fill="#12363b"/>
+    <g fill="#ff7ad9">
+      <rect x="92" y="68" width="26" height="24"/><rect x="150" y="68" width="20" height="24"/>
+      <rect x="238" y="66" width="30" height="30"/><rect x="330" y="68" width="22" height="24"/>
+      <rect x="404" y="68" width="26" height="24"/><rect x="458" y="70" width="18" height="22"/>
+    </g>
+    <g stroke="#0a2226" stroke-width="5"><path d="M20 104 V30 M8 44 H34 M540 104 V24 M526 40 H554"/></g>
+    <path d="M0 106 H560" stroke="rgba(190,240,235,.5)" stroke-width="3"/>
+  </svg>
+  <div class="fog"></div>
+  <div id="verifyWrap">
+    <div id="verifyText">Weryfikacja plików (0%)</div>
+    <div id="verifyBar"><div id="verifyFill"></div></div>
+  </div>
+  <div id="loginPanel">
+    <h2>Logowanie do gry</h2>
+    <p>Utwórz własne konto osobiste albo zaloguj się na istniejące. Konto <b>Marcusa</b> to wersja administracyjna z Echo — admin testuje betę na bieżąco. Zapis konta i postępu trzyma ta przeglądarka (beta lokalna).</p>
+    <label for="loginName">NAZWA GRACZA</label>
+    <input id="loginName" type="text" maxlength="24" autocomplete="username" placeholder="np. Marcus">
+    <label for="loginPass">HASŁO</label>
+    <input id="loginPass" type="password" maxlength="64" autocomplete="current-password" placeholder="hasło konta">
+    <div class="loginBtns">
+      <button id="loginBtn" type="button">Zaloguj</button>
+      <button id="createAccountBtn" type="button">Utwórz konto</button>
+      <button id="guestBtn" type="button">Graj jako gość</button>
+    </div>
+    <div id="loginMsg" role="status" aria-live="polite"></div>
+  </div>
+</div>
+
+<div class="uiScreen" id="loadingScreen" aria-label="Last Neon — ładowanie świata">
+  <svg class="loadGiant" viewBox="0 0 200 220" aria-hidden="true">
+    <path d="M100 8 L122 44 L150 30 L138 70 L168 92 L140 104 L150 150 L124 128 L118 205 L102 150 L88 205 L80 126 L54 150 L62 102 L34 90 L64 68 L52 28 L80 44 Z" fill="#0d2436"/>
+    <ellipse cx="88" cy="58" rx="7" ry="13" fill="#bffcf2" transform="rotate(-14 88 58)"/>
+    <ellipse cx="116" cy="52" rx="6" ry="11" fill="#ffd7f4" transform="rotate(12 116 52)"/>
+    <circle cx="101" cy="118" r="9" fill="#ff5fd2"/>
+  </svg>
+  <div id="loadTipTitle">NEON, bóg Meta Universum</div>
+  <div id="loadTipText"></div>
+  <div class="loadTipBtns">
+    <button id="tipPrev" type="button">‹ Poprzednia</button>
+    <button id="tipNext" type="button">Następna ›</button>
+  </div>
+  <div id="loadRing" aria-hidden="true">
+    <svg viewBox="0 0 104 104">
+      <circle cx="52" cy="52" r="46" fill="rgba(4,20,22,.65)" stroke="rgba(255,255,255,.22)" stroke-width="4"/>
+      <circle id="loadRingFill" cx="52" cy="52" r="46" fill="none" stroke="#2ee6c8" stroke-width="4"
+        stroke-linecap="round" stroke-dasharray="289" stroke-dashoffset="289"/>
+    </svg>
+    <div id="loadPct">0%</div>
+  </div>
+  <div id="loadStage">Ładowanie świata…</div>
+</div>
+
+
+<div class="uiScreen" id="settingsScreen" aria-label="Ustawienia gry Last Neon">
+  <div class="setHead">
+    <h2 id="settingsTitle">⚙ Ustawienia</h2>
+    <div class="spacer"></div>
+    <button id="cloudBtn" type="button">☁ Zapisz w chmurze</button>
+    <button id="cloudImportBtn" type="button" aria-label="Wczytaj zapis z pliku">⬇ Wczytaj zapis</button>
+    <input id="cloudFile" type="file" accept="application/json,.json" style="display:none" aria-label="Plik zapisu gry">
+    <button id="settingsClose" type="button" aria-label="Zamknij ustawienia">✕</button>
+  </div>
+  <div class="setBody">
+    <nav class="setCats" aria-label="Kategorie ustawień">
+      <button class="setCat active" data-cat="podstawowe" type="button">Podstawowe</button>
+      <button class="setCat" data-cat="grafika" type="button">Grafika</button>
+      <button class="setCat" data-cat="hud" type="button">Układ HUD</button>
+      <button class="setCat" data-cat="czulosc" type="button">Czułość</button>
+      <button class="setCat" data-cat="dzwiek" type="button">Dźwięk</button>
+      <button class="setCat" data-cat="personalizacja" type="button">Personalizacja</button>
+    </nav>
+    <div class="setMain">
+      <div class="setTabs" role="tablist" aria-label="Zakładki ustawień">
+        <button class="setTab active" data-tab="ogolne" type="button">Ustawienia ogólne</button>
+        <button class="setTab" data-tab="walka" type="button">Walka</button>
+        <button class="setTab" data-tab="jezyk" type="button">Język</button>
+        <button class="setTab" data-tab="regulamin" type="button">Regulamin</button>
+      </div>
+      <div class="setScroll">
+  <div class="setSection" data-cat="podstawowe">
+    <h3>Podstawowe sterowanie</h3>
+    <div class="setGrid">
+      <div class="setRow"><label>Czułość sprintu (joystick)</label><div class="sliderRow"><input type="range" id="setSprintSens" min="0" max="100" step="1" aria-label="Czułość sprintu (joystick)"><span class="sliderVal" id="setSprintSensVal">50</span></div></div>
+      <div class="setRow"><label>Automatyczne podążanie kamery przy ataku wręcz</label><div class="seg" id="setCamFollow"><button type="button" data-val="on">Włącz</button><button type="button" data-val="off">Wyłącz</button></div></div>
+      <div class="setRow"><label>Szybki atak wręcz</label><div class="seg" id="setQuickMelee"><button type="button" data-val="on">Włącz</button><button type="button" data-val="off">Wyłącz</button></div></div>
+      <div class="setRow"><label>Automatyczna latarka nocą</label><div class="seg" id="setFlashlight"><button type="button" data-val="yes">Tak</button><button type="button" data-val="no">Nie</button></div></div>
+      <div class="setRow"><label>Limit 30 FPS (stabilna płynność)</label><div class="seg" id="setFpsLimit"><button type="button" data-val="on">Włącz</button><button type="button" data-val="off">Wyłącz</button></div></div>
+    </div>
+  </div>
+  <div class="setSection" data-cat="grafika">
+    <h3>Grafika</h3>
+    <div class="setGrid">
+      <div class="setRow"><label>Jakość grafiki (rozdzielczość renderu)</label><div class="seg" id="setQuality"><button type="button" data-val="0">Wysoka</button><button type="button" data-val="2">Średnia</button><button type="button" data-val="4">Niska</button></div></div>
+      <div class="setRow"><label>Limit 30 FPS</label><div class="seg" id="setFpsLimit2"><button type="button" data-val="on">Włącz</button><button type="button" data-val="off">Wyłącz</button></div></div>
+    </div>
+    <p class="setNote">Last Neon celuje w stabilne 30 FPS: przy spadkach rozdzielczość renderu obniża się sama, a przy zapasie mocy wraca w górę. Cienie, neon i tekstury działają w tym budżecie.</p>
+  </div>
+  <div class="setSection" data-cat="hud">
+    <h3>Układ HUD</h3>
+    <div class="setGrid">
+      <div class="setRow"><label>Pasek szybkiego wyboru (hotbar)</label><div class="seg" id="setShowHotbar"><button type="button" data-val="yes">Tak</button><button type="button" data-val="no">Nie</button></div></div>
+      <div class="setRow"><label>Pasek czatu</label><div class="seg" id="setShowChat"><button type="button" data-val="yes">Tak</button><button type="button" data-val="no">Nie</button></div></div>
+    </div>
+    <p class="setNote">HUD jak w mobilnym survivalu: tracker zadań po lewej, okrągła minimapa z kompasem w prawym górnym rogu, akcje po prawej, hotbar na dole, celownik na środku.</p>
+  </div>
+  <div class="setSection" data-cat="czulosc">
+    <h3>Czułość</h3>
+    <div class="setGrid">
+      <div class="setRow"><label>Czułość rozglądania</label><div class="sliderRow"><input type="range" id="setLookSens" min="0" max="100" step="1" aria-label="Czułość rozglądania"><span class="sliderVal" id="setLookSensVal">50</span></div></div>
+      <div class="setRow"><label>Czułość sprintu</label><div class="sliderRow"><input type="range" id="setSprintSens2" min="0" max="100" step="1" aria-label="Czułość sprintu"><span class="sliderVal" id="setSprintSens2Val">50</span></div></div>
+    </div>
+  </div>
+  <div class="setSection" data-cat="dzwiek">
+    <h3>Dźwięk</h3>
+    <div class="setGrid">
+      <div class="setRow"><label>Głośność efektów</label><div class="sliderRow"><input type="range" id="setVolume" min="0" max="100" step="1" aria-label="Głośność efektów"><span class="sliderVal" id="setVolumeVal">50</span></div></div>
+    </div>
+  </div>
+  <div class="setSection" data-cat="personalizacja">
+    <h3>Personalizacja</h3>
+    <div class="setGrid">
+      <div class="setRow"><label>Kolor neonu interfejsu</label><div class="seg" id="setAccent"><button type="button" data-val="#2ee6c8">Turkus</button><button type="button" data-val="#ff5fd2">Róż NEON-a</button><button type="button" data-val="#f2b544">Złoto</button></div></div>
+      <div class="setRow"><label>Język interfejsu</label><div class="seg" id="setLang"><button type="button" data-val="pl">Polski</button><button type="button" data-val="en">English</button></div></div>
+    </div>
+  </div>
+  <div class="setSection" data-cat="walka">
+    <h3>Walka</h3>
+    <div class="setGrid">
+      <div class="setRow"><label>Szybki atak wręcz</label><div class="seg" id="setQuickMelee2"><button type="button" data-val="on">Włącz</button><button type="button" data-val="off">Wyłącz</button></div></div>
+      <div class="setRow"><label>Kamera podąża przy ataku</label><div class="seg" id="setCamFollow2"><button type="button" data-val="on">Włącz</button><button type="button" data-val="off">Wyłącz</button></div></div>
+      <div class="setRow"><label>Automatyczna latarka</label><div class="seg" id="setFlashlight2"><button type="button" data-val="yes">Tak</button><button type="button" data-val="no">Nie</button></div></div>
+    </div>
+  </div>
+  <div class="setSection" data-cat="jezyk">
+    <h3>Język</h3>
+    <div class="setGrid">
+      <div class="setRow"><label>Język interfejsu</label><div class="seg" id="setLang2"><button type="button" data-val="pl">Polski</button><button type="button" data-val="en">English</button></div></div>
+    </div>
+    <p class="setNote">W becie tłumaczone są główne etykiety menu i ustawień; fabuła i zadania pozostają po polsku.</p>
+  </div>
+  <div class="setSection" data-cat="regulamin">
+    <h3>Regulamin bety</h3>
+    <p class="setNote">Last Neon — wersja beta studia Amazing Legacy (twórcy: człowiek i AI), świat Meta Universum.
+    Konto i zapis postępu trzyma lokalnie ta przeglądarka; „Zapisz w chmurze” w becie eksportuje zapis jako plik,
+    który możesz zaimportować na innym urządzeniu. Konto Marcusa jest wersją administracyjną do testów bety na bieżąco.
+    NEON analizuje czyny gracza i dostraja fabułę — zadania wspólne są identyczne, losy różnią się wyborami.</p>
+  </div>
+</div>
+    </div>
+  </div>
+  <div id="promoRow">
+    <input id="promoInput" type="text" maxlength="24" placeholder="Wpisz kod promocyjny (beta: NEONBETA)" aria-label="Kod promocyjny">
+    <button id="promoApply" type="button" class="setFootBtn">Zastosuj kod</button>
+  </div>
+  <div class="setFoot">
+    <button id="unstuckBtn" type="button">Odblokuj postać</button>
+    <button id="selfDestructBtn" type="button">Autodestrukcja</button>
+    <button id="promoBtn" type="button">Kod promocyjny</button>
+    <button id="reportBtn" type="button">Zgłoś błąd</button>
+    <button id="accountBtn" type="button">Konto gracza</button>
+    <button id="linkAccountBtn" type="button">Połącz konto</button>
+  </div>
+  <div id="setMsg" role="status" aria-live="polite"></div>
+</div>
+
+<div id="splash" aria-label="Amazing Legacy — stworzone przez człowieka i AI. Last Neon, wersja beta.">
+  <div class="splashInner">
+    <svg class="splashEmblem" viewBox="0 0 200 150" role="img" aria-label="Logo Amazing Legacy: litera A łącząca człowieka i AI">
+      <defs>
+        <linearGradient id="splashGold" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0" stop-color="#e89b2e"/><stop offset="1" stop-color="#ffe3a3"/>
+        </linearGradient>
+        <linearGradient id="splashNeon" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#37e6ff"/><stop offset="1" stop-color="#ff5fd2"/>
+        </linearGradient>
+      </defs>
+      <!-- lewe ramię A: człowiek -->
+      <path d="M100 14 L38 136" stroke="url(#splashGold)" stroke-width="15" stroke-linecap="round" fill="none"/>
+      <!-- prawe ramię A: AI, ścieżka obwodu -->
+      <path d="M100 14 L162 136" stroke="url(#splashNeon)" stroke-width="15" stroke-linecap="round" fill="none"/>
+      <!-- poprzeczka: połączenie człowieka i AI -->
+      <path d="M66 96 H134" stroke="#f4f1e6" stroke-width="10" stroke-linecap="round"/>
+      <!-- głowa człowieka na złotym ramieniu -->
+      <circle cx="72" cy="70" r="11" fill="#0b1c26" stroke="#ffd98a" stroke-width="4"/>
+      <!-- węzły obwodu AI na neonowym ramieniu -->
+      <circle cx="128" cy="70" r="7" fill="#0b1c26" stroke="#7fe9ff" stroke-width="4"/>
+      <circle cx="143" cy="104" r="5.5" fill="#0b1c26" stroke="#ff9ae6" stroke-width="3.5"/>
+      <!-- rdzeń na szczycie -->
+      <circle cx="100" cy="14" r="10" fill="#ff5fd2"/>
+      <circle cx="100" cy="14" r="4.5" fill="#fff"/>
+    </svg>
+    <div class="splashStudio">AMAZING <span>LEGACY</span></div>
+    <div class="splashCreators">
+      <span class="who human">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6.5" r="3.6" fill="#ffd98a"/><path d="M4.5 21c.8-4.2 3.8-6.5 7.5-6.5s6.7 2.3 7.5 6.5Z" fill="#f2b544"/></svg>
+        Człowiek
+      </span>
+      <span class="splashPlus" aria-hidden="true">+</span>
+      <span class="who ai">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#37e6ff" stroke-width="1.8">
+          <rect x="6" y="6" width="12" height="12" rx="2.5" fill="rgba(55,230,255,.14)"/>
+          <circle cx="12" cy="12" r="2.6" fill="#ff5fd2" stroke="none"/>
+          <path d="M9 6V3M15 6V3M9 21v-3M15 21v-3M6 9H3M6 15H3M21 9h-3M21 15h-3" stroke-linecap="round"/>
+        </svg>
+        AI
+      </span>
+    </div>
+    <p class="splashTagline">Stworzone przez człowieka i AI</p>
+    <div class="splashGame">Meta Universum · Last Neon<span class="splashBeta">Wersja beta</span></div>
+    <div class="splashBar" aria-hidden="true"><div></div></div>
+  </div>
+</div>
+<script>
+/* Ekran startowy Amazing Legacy: pokazuje się przed menu gry i sam znika
+   po kilku sekundach; dotknięcie lub klawisz przechodzi do menu od razu.
+   Element zostaje w dokumencie (tylko ukryty klasą), więc pobrana kopia
+   gry też zaczyna od tego ekranu — skrypt przy starcie go przywraca. */
+(function(){
+  var splash=document.getElementById("splash");
+  if(!splash) return;
+  splash.classList.remove("gone");
+  splash.removeAttribute("aria-hidden");
+  var done=false;
+  function dismiss(){
+    if(done) return;
+    done=true;
+    splash.classList.add("gone");
+    if(typeof window.__afterSplash==="function") window.__afterSplash();
+    splash.setAttribute("aria-hidden","true");
+  }
+  var timer=setTimeout(dismiss,3200);
+  splash.addEventListener("pointerdown",function(){ clearTimeout(timer); dismiss(); });
+  document.addEventListener("keydown",function(e){
+    if(!done&&(e.key==="Enter"||e.key===" ")){ clearTimeout(timer); dismiss(); }
+  });
+})();
+</script>
 
 </div><!-- /#stage -->
 
@@ -5454,6 +6030,10 @@ var S = {
   moral:0, fatePath:"rozdroze",
   deeds:{help:0,rescue:0,steal:0,destroy:0,build:0,talk:0,defend:0,offering:0,desecrate:0}
 };
+var SETTINGS={sprintSens:60, lookSens:50, camFollow:true, quickMelee:true, flashlight:true,
+  quality:0, fpsLimit:true, volume:80, lang:"pl", showHotbar:true, showChat:true, accent:"#2ee6c8"};
+if('ontouchstart' in window) SETTINGS.quality=1;
+window.SETTINGS=SETTINGS;
 var RES_NAME = {wood:"drewno", stone:"gruz", crystal:"kryształ energii", berry:"jagody", coins:"monety", scrap:"złom"};
 var nowDate = new Date();
 var daySeed = nowDate.getFullYear()*372 + (nowDate.getMonth()+1)*31 + nowDate.getDate();
@@ -5465,21 +6045,21 @@ var FOLIAGE = {zima:0x46584c, wiosna:0x6b7d43, lato:0x5d7038, "jesień":0xa8642e
 
 /* ============ SCENA ============ */
 var container = document.getElementById("game");
-var renderer = new THREE.WebGLRenderer({antialias:false});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 1.1));
+var renderer = new THREE.WebGLRenderer({antialias:false, powerPreference:"high-performance"});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 1));
 renderer.setSize(window.__viewW||window.innerWidth, window.__viewH||window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.18;
 container.appendChild(renderer.domElement);
 
 var scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87c5e8);
-scene.fog = new THREE.Fog(0xb3ad94, 42, 128);
+scene.fog = new THREE.Fog(0xb3ad94, 55, 185);
 var camera = new THREE.PerspectiveCamera(55, (window.__viewW||window.innerWidth)/(window.__viewH||window.innerHeight), 0.1, 400);
 
 var hemi = new THREE.HemisphereLight(0xcfe8ff, 0x4a6b4f, 0.85);
@@ -5487,8 +6067,8 @@ scene.add(hemi);
 var sun = new THREE.DirectionalLight(0xfff2d8, 2.2);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
-sun.shadow.camera.left=-58; sun.shadow.camera.right=58;
-sun.shadow.camera.top=58; sun.shadow.camera.bottom=-58;
+sun.shadow.camera.left=-52; sun.shadow.camera.right=52;
+sun.shadow.camera.top=52; sun.shadow.camera.bottom=-52;
 sun.shadow.camera.far=220; sun.shadow.bias=-0.0006;
 scene.add(sun); scene.add(sun.target);
 var moonLight = new THREE.DirectionalLight(0x9db8ff, 0);
@@ -5511,13 +6091,13 @@ function grassTexture(){
   }
   if(SEASON==="jesień"){ for(var j=0;j<500;j++){ g.fillStyle=["#d9822b","#c45f2e","#e8a83e"][j%3]; g.beginPath(); g.arc(r()*512,r()*512,2+r()*3,0,7); g.fill(); } }
   var tex=new THREE.CanvasTexture(c);
-  tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.repeat.set(9,9);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.repeat.set(17,17); tex.anisotropy=4;
   tex.colorSpace=THREE.SRGBColorSpace;
   return tex;
 }
 
 /* wyspa i woda */
-var ISLAND_R = 46;
+var ISLAND_R = 72; /* większa mapa Polski */
 var islandSide = shadowed(new THREE.Mesh(
   new THREE.CylinderGeometry(ISLAND_R, ISLAND_R-9, 7, 48, 1, true), mat(0x8a6b4a, 1)));
 islandSide.position.y=-3.5; scene.add(islandSide);
@@ -5538,7 +6118,7 @@ function waterTexture(){
   tex.colorSpace=THREE.SRGBColorSpace; return tex;
 }
 var waterTex = waterTexture();
-var water = new THREE.Mesh(new THREE.CircleGeometry(190, 40),
+var water = new THREE.Mesh(new THREE.CircleGeometry(310, 40),
   new THREE.MeshStandardMaterial({map:waterTex, roughness:0.35, metalness:0.1, transparent:true, opacity:0.94}));
 water.rotation.x=-Math.PI/2; water.position.y=-1.7; scene.add(water);
 
@@ -5568,7 +6148,7 @@ plaza.rotation.x=-Math.PI/2; plaza.position.y=0.03; plaza.receiveShadow=true; sc
 /* odległe góry i chmury */
 var mountainMat = mat(0x6e6258, 1);
 for(var mi=0; mi<9; mi++){
-  var ang = mi/9*Math.PI*2 + 0.4, dist = 118 + (mi%3)*22, h = 20 + (mi%4)*7;
+  var ang = mi/9*Math.PI*2 + 0.4, dist = 165 + (mi%3)*30, h = 26 + (mi%4)*9;
   var mtn = new THREE.Mesh(new THREE.ConeGeometry(24+(mi%3)*9, h, 6), mountainMat);
   mtn.position.set(Math.cos(ang)*dist, h/2-3, Math.sin(ang)*dist);
   scene.add(mtn);
@@ -5585,7 +6165,7 @@ for(var ci=0; ci<9; ci++){
     puff.position.set(pi*3-puffs*1.4, rng()*1.2, rng()*2-1);
     puff.scale.y=0.55; cloud.add(puff);
   }
-  cloud.position.set(rng()*220-110, 34+rng()*16, rng()*220-110);
+  cloud.position.set(rng()*300-150, 40+rng()*18, rng()*300-150);
   scene.add(cloud); clouds.push(cloud);
 }
 
@@ -5781,7 +6361,7 @@ var PLOTS = [
 function clearOf(x,z){
   if(Math.hypot(x,z)<7.5) return false;
   if(Math.hypot(x-0,z-9)<4) return false;
-  if(Math.hypot(x+2,z-25)<5.5) return false; /* Dom NEON-a koło Bielska-Białej */
+  if(Math.hypot(x-2,z-40)<6) return false; /* Dom NEON-a koło Bielska-Białej */
   for(var i=0;i<PLOTS.length;i++) if(Math.hypot(x-PLOTS[i].x,z-PLOTS[i].z)<5.2) return false;
   for(var j=0;j<resources.length;j++){
     var p=resources[j].group.position;
@@ -5884,10 +6464,10 @@ resources.push(makeTree(2.5, 6.6, false));
 resources.push(makeBush(-3.4, 6.4));
 resources.push(makeRock(4.4, 11.5));
 var i, pos;
-for(i=0;i<26;i++){ pos=scatterPos(9,43); if(pos) resources.push(makeTree(pos.x,pos.z,rng()<0.45,rng()<0.3)); }
-for(i=0;i<20;i++){ pos=scatterPos(9,43); if(pos) resources.push(makeRock(pos.x,pos.z)); }
-for(i=0;i<13;i++){ pos=scatterPos(11,42); if(pos) resources.push(makeCrystal(pos.x,pos.z)); }
-for(i=0;i<12;i++){ pos=scatterPos(8,42); if(pos) resources.push(makeBush(pos.x,pos.z)); }
+for(i=0;i<46;i++){ pos=scatterPos(9,68); if(pos) resources.push(makeTree(pos.x,pos.z,rng()<0.45,rng()<0.3)); }
+for(i=0;i<30;i++){ pos=scatterPos(9,68); if(pos) resources.push(makeRock(pos.x,pos.z)); }
+for(i=0;i<20;i++){ pos=scatterPos(11,66); if(pos) resources.push(makeCrystal(pos.x,pos.z)); }
+for(i=0;i<18;i++){ pos=scatterPos(8,66); if(pos) resources.push(makeBush(pos.x,pos.z)); }
 /* skrzynie i beczki — konstrukcje do rozbicia */
 function makeCrate(x,z,barrel){
   var g=new THREE.Group();
@@ -5914,7 +6494,7 @@ function makeCrate(x,z,barrel){
   scene.add(g);
   return {type:"crate", group:g, crown:g, available:true, respawnAt:0, baseScale:1, radius:0.85};
 }
-for(i=0;i<9;i++){ pos=scatterPos(8,40); if(pos) resources.push(makeCrate(pos.x,pos.z,rng()<0.4)); }
+for(i=0;i<14;i++){ pos=scatterPos(8,64); if(pos) resources.push(makeCrate(pos.x,pos.z,rng()<0.4)); }
 var RES_HP={wood:3, stone:3, crystal:2, berry:1, crate:2};
 resources.forEach(function(r){
   r.hp=RES_HP[r.type]; r.maxHp=RES_HP[r.type]; r.shake=0;
@@ -6121,7 +6701,7 @@ function playSound(kind){
     osc.type="sine"; osc.frequency.value=freq;
     var t=audioCtx.currentTime+i*0.09;
     gain.gain.setValueAtTime(0.0001,t);
-    gain.gain.exponentialRampToValueAtTime(0.14,t+0.02);
+    gain.gain.exponentialRampToValueAtTime(0.14*(SETTINGS.volume/100),t+0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001,t+0.28);
     osc.connect(gain); gain.connect(audioCtx.destination);
     osc.start(t); osc.stop(t+0.3);
@@ -6133,7 +6713,7 @@ var speechTimer=null;
 function say(html, ms){
   var el=document.getElementById("speech");
   el.classList.remove("neon");
-  el.innerHTML="<b>"+(S.admin?"Echo":"Ostatni Neon")+":</b> "+html;
+  el.innerHTML="<b>"+(S.admin?"Echo":"Last Neon")+":</b> "+html;
   el.classList.add("show");
   clearTimeout(speechTimer);
   speechTimer=setTimeout(function(){ el.classList.remove("show"); }, ms||4200);
@@ -6161,6 +6741,9 @@ function refreshHud(pulseRes){
     document.getElementById("asikEnergyNum").textContent=Math.ceil(Math.max(0,ASIK.energy));
     document.getElementById("echoLevel").textContent=S.level;
   }
+  ["wood","stone","scrap","crystal","berry","meat","potions"].forEach(function(k){
+    var hb=document.getElementById("hb-"+k); if(hb) hb.textContent=Math.floor(S[k]);
+  });
   document.getElementById("eatBtn").textContent =
     S.meat>0 ? "Zjedz mięso ("+S.meat+")" :
     S.berry>=1 ? "Zjedz jagody ("+Math.floor(S.berry)+")" :
@@ -6234,7 +6817,7 @@ function buySkill(skill){
   S.skills[skill.id]++;
   if(skill.id==="survival"){ S.maxHp+=12; S.hp=Math.min(S.maxHp,S.hp+12); }
   playSound("quest");
-  say("<b>"+skill.name+" poziom "+S.skills[skill.id]+"!</b> Marcus rośnie w siłę w Ostatnim Neonie.");
+  say("<b>"+skill.name+" poziom "+S.skills[skill.id]+"!</b> Marcus rośnie w siłę w Last Neon.");
   refreshHud(); renderPanel();
 }
 var floats=[];
@@ -6824,10 +7407,10 @@ function nearSafety(){
   return false;
 }
 
-/* ============ OSTATNI NEON: RUINY, WRAKI, PROMIENIOWANIE, NEON I MAGIA ============ */
+/* ============ LAST NEON: RUINY, WRAKI, PROMIENIOWANIE, NEON I MAGIA ============ */
 var neonSigns=[], runeCircles=[], portals=[], magicMotes=[];
 var radiationZones=[
-  {x:-25,z:15,r:7.5},{x:27,z:-21,r:8.5},{x:19,z:28,r:6.5}
+  {x:-38,z:22,r:9},{x:42,z:-32,r:10},{x:30,z:44,r:8},{x:-52,z:-38,r:9}
 ];
 var radWarnAt=0, portalCooldownUntil=0;
 function neonSignTexture(text,color){
@@ -6926,7 +7509,7 @@ makeRuinedBuilding(-27,3,6.5,5,5.2,1.15,"SKLEP","#ffe14d");
 makeRuinedBuilding(14,19,7.5,6,8.4,-2.4,"NEON","#ff5fd2");
 makeRuinedBuilding(-13,26,6,5,4.6,2.7,"RYNEK","#5dff8a");
 makeRuinedBuilding(30,9,6.5,5.5,6.4,-1.5,null,null);
-makeNeonSign("OSTATNI NEON","#ff5fd2",0,4.6,-6.4,0,1.15);
+makeNeonSign("LAST NEON","#ff5fd2",0,4.6,-6.4,0,1.15);
 [-3.4,3.4].forEach(function(px){
   var post=shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.11,4.6,8), mat(0x4a4238,0.8,0.4)));
   post.position.set(px,2.3,-6.4); scene.add(post);
@@ -7163,8 +7746,9 @@ function updateSky(){
   sun.color.copy(_c1);
   var dayProgress=(h-6)/12;
   var elev=Math.sin(dayProgress*Math.PI);
-  sun.position.set(Math.cos(dayProgress*Math.PI)*95, Math.max(elev,0.02)*85+6, 38);
-  sunBall.position.copy(sun.position).multiplyScalar(1.65);
+  sun.position.set(player.position.x+Math.cos(dayProgress*Math.PI)*95, Math.max(elev,0.02)*85+6, player.position.z+38);
+  sun.target.position.set(player.position.x,0,player.position.z);
+  sunBall.position.set(Math.cos(dayProgress*Math.PI)*157, (Math.max(elev,0.02)*85+6)*1.65, 63);
   sunBall.visible=elev>-0.12;
   var nightProgress=((h+6)%24)/12;
   moonBall.position.set(Math.cos(nightProgress*Math.PI)*120, Math.max(Math.sin(nightProgress*Math.PI),0.05)*95+8, -55);
@@ -7207,6 +7791,11 @@ function updateClock(){
   document.getElementById("clockMeta").textContent=
     dateStr+" · "+SEASON+" · dzień świata nr "+dayOfYear+
     ". Pokolenie świata "+EVOL.gen+" — istoty ewoluują z prawdziwym czasem, także między sesjami.";
+  var tempBase={"zima":-2,"wiosna":11,"lato":24,"jesień":9}[SEASON]||12;
+  var temp=Math.round(tempBase+Math.sin((gameHour()-9)/24*Math.PI*2)*5);
+  document.getElementById("clockTemp").textContent=temp+"°C · "+SEASON;
+  var regionNow=(typeof currentRegionName==="function")?currentRegionName():null;
+  document.getElementById("clockWorld").textContent="Last Neon · Polska"+(regionNow?" · "+regionNow.name:"");
   document.getElementById("previewBtn").textContent=
     S.previewOffset? "Wróć do czasu rzeczywistego" : "Podgląd: +3 godz.";
 }
@@ -7338,9 +7927,9 @@ renderer.domElement.addEventListener("pointermove", function(e){
   var d=toStageDelta(e.clientX-dragLast.x, e.clientY-dragLast.y);
   var dx=d.x, dy=d.y;
   dragLast={x:e.clientX,y:e.clientY};
-  camYaw-=dx*0.006;
-  if(camMode().id==="fpp") camPitch=THREE.MathUtils.clamp(camPitch-dy*0.005,-0.85,0.85);
-  else if(camMode().id==="tpp") camPitch=THREE.MathUtils.clamp(camPitch+dy*0.004,-0.15,0.85);
+  camYaw-=dx*0.006*(SETTINGS.lookSens/50);
+  if(camMode().id==="fpp") camPitch=THREE.MathUtils.clamp(camPitch-dy*0.005*(SETTINGS.lookSens/50),-0.85,0.85);
+  else if(camMode().id==="tpp") camPitch=THREE.MathUtils.clamp(camPitch+dy*0.004*(SETTINGS.lookSens/50),-0.15,0.85);
 });
 ["pointerup","pointercancel"].forEach(function(ev){
   renderer.domElement.addEventListener(ev, function(e){
@@ -7348,6 +7937,7 @@ renderer.domElement.addEventListener("pointermove", function(e){
   });
 });
 window.addEventListener("keydown", function(e){
+  if(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName)) return;
   var k=e.key.toLowerCase();
   if(["arrowup","arrowdown","arrowleft","arrowright"," "].indexOf(k)>=0) e.preventDefault();
   ensureAudio();
@@ -7506,7 +8096,7 @@ function talkTo(npc){
     var memory=npc.meetings>2
       ? "Znowu Ty, Marcus — spotykamy się już "+npc.meetings+". raz. Pamiętam nasze pierwsze spotkanie ("+(npc.firstPhase||"dzień").toLowerCase()+"). "
       : "Witaj znowu, Marcus. Pamiętam Cię z poprzedniego spotkania. ";
-    var styleNote=S.stats.built>0?"Widzę, że Ostatni Neon rośnie dzięki Tobie ("+S.stats.built+" budynków). "
+    var styleNote=S.stats.built>0?"Widzę, że Last Neon rośnie dzięki Tobie ("+S.stats.built+" budynków). "
       : S.stats.wolves>0?"Słyszałam o wilkach, które pokonałeś. "
       : "";
     var moralNote="";
@@ -7533,7 +8123,7 @@ function useCollect(){
     say("Podejdź do drzewa, skały, krzewu albo wędrowcy — przycisk sam pokaże, co możesz zrobić.");
     return;
   }
-  hitCooldownUntil=now+330;
+  hitCooldownUntil=now+(SETTINGS.quickMelee?180:330);
   if(target.kind==="neonHome") visitNeonHome();
   else if(target.kind==="resource") hitResource(target.res);
   else if(target.kind==="npc") talkTo(target.npc);
@@ -7554,8 +8144,9 @@ function useAttack(){
   if(!S.started){ startGame(); return; }
   var now=performance.now();
   if(now<hitCooldownUntil) return;
-  hitCooldownUntil=now+330;
+  hitCooldownUntil=now+(SETTINGS.quickMelee?180:330);
   attackAnim=1;
+  if(SETTINGS.camFollow) camYaw=player.rotation.y;
   var fwd=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
   if(camMode().id==="fpp") fwd=camForward();
   /* wilk w zasięgu */
@@ -7658,7 +8249,7 @@ function updatePlayer(dt){
   if(keys["d"]||keys["arrowright"]) input.add(right);
   if(keys["a"]||keys["arrowleft"]) input.sub(right);
   var moving=input.lengthSq()>0.001;
-  var sprinting=(sprintHeld||keys["shift"])&&moving&&S.energy>2;
+  var sprinting=(sprintHeld||keys["shift"]||Math.hypot(joyF,joyR)>1.05-SETTINGS.sprintSens/100*0.45)&&moving&&S.energy>2;
   var speed=6.3*(1+0.18*(S.boots-1)+0.06*S.skills.speed+((S.classId==="lowca"||S.classId==="hybryda")?0.1:0))*(sprinting?1.55:1);
   if(moving){
     input.normalize();
@@ -7764,7 +8355,7 @@ function updatePlayer(dt){
         player.position.x=portal.destX; player.position.z=portal.destZ;
         spawnDebris(player.position.clone().add(new THREE.Vector3(0,1.8,0)),0xff5fd2,18,0.18,3,true);
         playSound("quest");
-        say("<b>Portal!</b> Magia przeniosła Cię przez pustkowia Ostatniego Neonu.");
+        say("<b>Portal!</b> Magia przeniosła Cię przez pustkowia Last Neon.");
         if(!portal.discovered){ portal.discovered=true; gainIntellect(1,"odkryty portal magiczny"); }
         gainXp(8);
         break;
@@ -8057,9 +8648,19 @@ function updateWorld(dt,t){
   waterTex.offset.y+=dt*0.005;
   clouds.forEach(function(c,i){
     c.position.x+=dt*(0.55+(i%4)*0.14);
-    if(c.position.x>125) c.position.x=-125;
+    if(c.position.x>170) c.position.x=-170;
   });
   var now=performance.now();
+  if(!updateWorld._cullAt||now-updateWorld._cullAt>260){
+    updateWorld._cullAt=now;
+    resources.forEach(function(r){
+      var d=Math.hypot(player.position.x-r.group.position.x,player.position.z-r.group.position.z);
+      r.group.visible=d<64&&(r.available||r.type==="wood"||r.type==="berry"||r.type==="crystal");
+    });
+    if(typeof POI_GROUPS!=="undefined") POI_GROUPS.forEach(function(g){
+      g.visible=Math.hypot(player.position.x-g.position.x,player.position.z-g.position.z)<78;
+    });
+  }
   resources.forEach(function(r){
     if(!r.available&&now>r.respawnAt) respawnResource(r);
     if(r.shake>0){
@@ -8190,14 +8791,30 @@ function drawMinimap(){
   g.beginPath(); g.moveTo(10,0); g.lineTo(-7,-6); g.lineTo(-4,0); g.lineTo(-7,6); g.closePath();
   g.fill(); g.stroke();
   g.restore();
-  g.fillStyle="#ffffff"; g.font="bold 17px Trebuchet MS, sans-serif"; g.textAlign="center";
-  g.fillText("N",C,20);
+  if(typeof POIS!=="undefined") POIS.forEach(function(poi){
+    dot(poi.x,poi.z,poi.color,6);
+    g.fillStyle="#0b1c26"; g.font="bold 9px Trebuchet MS, sans-serif"; g.textAlign="center";
+    g.fillText(poi.icon,C+poi.x*scale,C+poi.z*scale+3);
+  });
+  /* kompas wokół minimapy */
+  g.strokeStyle="rgba(255,255,255,.55)"; g.lineWidth=2;
+  for(var ti=0;ti<12;ti++){
+    var ta=ti/12*Math.PI*2, inner=ti%3===0?C-13:C-9;
+    g.beginPath();
+    g.moveTo(C+Math.sin(ta)*inner,C-Math.cos(ta)*inner);
+    g.lineTo(C+Math.sin(ta)*(C-4),C-Math.cos(ta)*(C-4));
+    g.stroke();
+  }
+  g.fillStyle="#ffffff"; g.font="bold 16px Trebuchet MS, sans-serif"; g.textAlign="center";
+  g.fillText("N",C,19);
+  g.font="bold 12px Trebuchet MS, sans-serif";
+  g.fillText("E",W-13,C+4); g.fillText("S",C,W-8); g.fillText("W",13,C+4);
 }
 setInterval(drawMinimap, 280);
 
 /* ============ META UNIVERSUM: RDZEŃ NEON-a, LOS I FABUŁA ============
    Meta Universum to ogólna nazwa całego świata gry — w przyszłości wiele
-   światów; Ostatni Neon jest pierwszym z nich. NEON, bóg tego świata, ma
+   światów; Last Neon jest pierwszym z nich. NEON, bóg tego świata, ma
    własny rdzeń OSOBNY od kodu i algorytmu gry: nie steruje mechaniką
    bezpośrednio, tylko obserwuje czyny gracza przez zdarzenia (neonDeed),
    analizuje je we własnej pamięci i dostraja fabułę — komunikaty, zadania
@@ -8446,7 +9063,7 @@ function showEncounter(){
 /* ===== Dom NEON-a: wirtualny dom boga świata koło Bielska-Białej ===== */
 var NEON_HOME=null;
 (function buildNeonHome(){
-  var x=-2, z=25;
+  var x=2, z=40;
   var g=new THREE.Group();
   var platform=shadowed(new THREE.Mesh(new THREE.CylinderGeometry(4.3,4.7,0.4,28),mat(0x3a3f4a,0.7,0.3)));
   platform.position.y=0.2; g.add(platform);
@@ -8478,7 +9095,7 @@ var NEON_HOME=null;
   g.position.set(x,0,z);
   scene.add(g);
   colliders.push({x:x,z:z,r:3.1});
-  var signAng=Math.atan2(6-x,29-z); /* napis patrzy ku Bielsku-Białej */
+  var signAng=Math.atan2(9.3-x,45-z); /* napis patrzy ku Bielsku-Białej */
   makeNeonSign("DOM NEON-A","#ff5fd2",x+Math.sin(signAng)*4.1,4.9,z+Math.cos(signAng)*4.1,signAng,0.95);
   NEON_HOME={x:x,z:z,group:g,core:core,coreInner:coreInner,light:light,ring:ring,dome:dome};
 })();
@@ -8543,6 +9160,10 @@ function neonTick(dt,t){
 
 /* ============ TRYB ADMINA, TUTORIAL I INTELIGENTNY ŚWIAT ============ */
 function setAdmin(on,announce){
+  if(on&&window.__accountReady&&(window.__playerName||"").toLowerCase()!=="marcus"){
+    say("Wersja administracyjna z Echo należy tylko do konta <b>Marcusa</b> — admin testuje betę na bieżąco.",5600);
+    on=false;
+  }
   S.admin=!!on;
   document.body.classList.toggle("admin",S.admin);
   companion.visible=S.admin;
@@ -8607,7 +9228,7 @@ function endTutorial(reward){
   if(wasActive&&reward){
     addCoins(20,player.position.clone().add(new THREE.Vector3(0,3.2,0)));
     gainXp(15);
-    say("Samouczek ukończony! +20 monet na start. Świat Ostatniego Neonu reaguje na Twój styl gry — powodzenia, Marcus.",6500);
+    say("Samouczek ukończony! +20 monet na start. Świat Last Neon reaguje na Twój styl gry — powodzenia, Marcus.",6500);
     playSound("quest");
   }
 }
@@ -8665,7 +9286,7 @@ function checkEventQuest(){
     if(doneLabel==="Los od NEON-a")
       neonSay("Zadanie losu ukończone, Marcus. +"+reward+" monet. Taką fabułę piszesz własnymi czynami — inni gracze Meta Universum idą inną drogą.",6500);
     else
-      say("<b>Wydarzenie świata ukończone!</b> +"+reward+" monet. Ostatni Neon zapamiętuje, jak grasz, Marcus.",6000);
+      say("<b>Wydarzenie świata ukończone!</b> +"+reward+" monet. Last Neon zapamiętuje, jak grasz, Marcus.",6000);
     playSound("quest");
   }
 }
@@ -8685,14 +9306,14 @@ function triggerSmartEvent(reason){
     setEventQuest("Pokonaj zmutowanego wilka tej nocy",function(){return S.stats.wolves>baseWolves;},70);
   } else if(style==="budowniczy"||style==="rzemieślnik"){
     S.scrap+=6; refreshHud("scrap");
-    say("<b>Dostawa złomu:</b> wędrowcy przywieźli części dla budowniczego Ostatniego Neonu — +6 złomu.",6500);
+    say("<b>Dostawa złomu:</b> wędrowcy przywieźli części dla budowniczego Last Neon — +6 złomu.",6500);
     setEventQuest("Wydaj surowce na budowę lub crafting",function(){return S.profile.build+S.profile.craft>0&&S.coins!==baseCoins||S.stats.built>0;},45);
   } else if(style==="zbieracz"){
     resources.forEach(function(r){ if(!r.available&&r.type!=="crate") respawnResource(r); });
     say("<b>Żyła surowców:</b> po katastrofie natura i magia odradzają zasoby szybciej wokół Ciebie, Marcus.",6500);
     setEventQuest("Zbierz jeszcze 5 drewna",function(){return S.stats.wood>=baseWood+5;},40);
   } else if(phase==="dawn"){
-    say("<b>Świt w Ostatnim Neonie:</b> dzikie jagody obrodziły po nocnej mgle magii.",6000);
+    say("<b>Świt w Last Neon:</b> dzikie jagody obrodziły po nocnej mgle magii.",6000);
     setEventQuest("Zbierz 4 porcje jagód o świcie",function(){return S.stats.berry>=baseBerry+4;},40);
   } else {
     S.mana=100; refreshHud();
@@ -8802,6 +9423,7 @@ var REGIONS={
   gdansk:{name:"Gdańsk",region:"Pomorze",x:2,z:-33,desc:"wybrzeże Bałtyku i wraki statków"},
   lodz:{name:"Łódź",region:"centrum Polski",x:0,z:2,desc:"baza ocalałych w sercu kraju"}
 };
+Object.keys(REGIONS).forEach(function(k){ REGIONS[k].x*=1.55; REGIONS[k].z*=1.55; });
 S.startRegion="bielsko";
 document.querySelectorAll(".regionBtn[data-region]").forEach(function(btn){
   btn.addEventListener("click",function(){
@@ -8815,7 +9437,7 @@ document.querySelectorAll(".regionBtn[data-region]").forEach(function(btn){
   });
 });
 /* zarys granic Polski na ziemi świata */
-var POLAND_OUTLINE=[[-29,-17],[-19,-29],[-6,-34],[3,-36],[15,-33],[25,-27],[32,-17],[35,-5],[31,6],[25,15],[17,25],[8,33],[-3,32],[-13,27],[-22,19],[-30,8],[-33,-5],[-29,-17]];
+var POLAND_OUTLINE=[[-29,-17],[-19,-29],[-6,-34],[3,-36],[15,-33],[25,-27],[32,-17],[35,-5],[31,6],[25,15],[17,25],[8,33],[-3,32],[-13,27],[-22,19],[-30,8],[-33,-5],[-29,-17]].map(function(p){ return [p[0]*1.55,p[1]*1.55]; });
 (function(){
   var pts=POLAND_OUTLINE.map(function(p){ return new THREE.Vector3(p[0],0.14,p[1]); });
   var geo=new THREE.BufferGeometry().setFromPoints(pts);
@@ -8827,8 +9449,8 @@ var POLAND_OUTLINE=[[-29,-17],[-19,-29],[-6,-34],[3,-36],[15,-33],[25,-27],[32,-
   scene.add(border2);
   /* granice regionów */
   var regionLines=[
-    [[-33,-16],[35,-16]],[[-33,12],[10,12]],[[10,12],[25,15]],
-    [[-8,-34],[-8,30]],[[12,-30],[12,25]],[[-30,0],[35,0]]
+    [[-51,-25],[54,-25]],[[-51,19],[16,19]],[[16,19],[39,23]],
+    [[-12,-53],[-12,47]],[[19,-47],[19,39]],[[-47,0],[54,0]]
   ];
   regionLines.forEach(function(line){
     var lp=line.map(function(p){ return new THREE.Vector3(p[0],0.1,p[1]); });
@@ -8843,7 +9465,7 @@ var POLAND_OUTLINE=[[-29,-17],[-19,-29],[-6,-34],[3,-36],[15,-33],[25,-27],[32,-
   ];
   regionNames.forEach(function(rn){
     var spr=nameSprite(rn[0],"rgba(255,255,255,0.92)");
-    spr.position.set(rn[1],2.6,rn[2]);
+    spr.position.set(rn[1]*1.55,2.6,rn[2]*1.55);
     spr.scale.set(5.4,1.35,1);
     spr.material.opacity=0.62;
     scene.add(spr);
@@ -8873,13 +9495,168 @@ Object.keys(REGIONS).forEach(function(key){
   scene.add(label);
 });
 /* góry Beskidów na południu i klify wybrzeża na północy */
-[[-4,37],[5,39],[14,36],[-13,34]].forEach(function(p,idx){
+[[-6,57],[8,60],[22,56],[-20,53]].forEach(function(p,idx){
   var peak=shadowed(new THREE.Mesh(new THREE.ConeGeometry(5.5-idx*0.5,7.5-idx*0.7,7),mat(0x5d6658,1)));
   peak.position.set(p[0],3.2,p[1]); scene.add(peak);
   var cap=shadowed(new THREE.Mesh(new THREE.ConeGeometry(1.7,2.4,7),mat(0xe8eef2,0.9)));
   cap.position.set(p[0],6.6-idx*0.7,p[1]); scene.add(cap);
   colliders.push({x:p[0],z:p[1],r:3.6});
 });
+
+/* ===== ROZBUDOWA MAPY: LOKACJE I PUNKTY ZAINTERESOWANIA =====
+   Większa Polska: ruiny miast, obóz ocalałych, puszcze, rzeka Wisła,
+   port, kopalnia złomu, obserwatorium i strefy niebezpieczne.
+   Każdy punkt ma znacznik na minimapie (POIS). */
+var POIS=[
+  {name:"Świątynia NEON-a", x:2, z:40, color:"#ff5fd2", icon:"N"},
+  {name:"Obóz ocalałych", x:-34, z:18, color:"#ffb84d", icon:"O"},
+  {name:"Puszcza Białowieska", x:44, z:-36, color:"#5dff8a", icon:"P"},
+  {name:"Rzeka Wisła", x:25, z:-2, color:"#37b6ff", icon:"W"},
+  {name:"Port Gdańsk", x:3, z:-53, color:"#aee9ff", icon:"G"},
+  {name:"Kopalnia złomu", x:-46, z:-28, color:"#c47b4a", icon:"K"},
+  {name:"Obserwatorium", x:50, z:28, color:"#c9a7ff", icon:"★"},
+  {name:"Las Beskidzki", x:-18, z:54, color:"#3f9e5f", icon:"L"},
+  {name:"Strefa niebezpieczna", x:-38, z:22, color:"#83ff5e", icon:"!"},
+  {name:"Ruiny Warszawy", x:23, z:-20, color:"#ffd98a", icon:"R"}
+];
+var POI_GROUPS=[];
+function poiLabel(poi){
+  var label=nameSprite(poi.name,poi.color);
+  label.position.set(poi.x,6.4,poi.z);
+  label.scale.set(4.6,1.15,1);
+  scene.add(label);
+  var beacon=new THREE.Mesh(new THREE.CylinderGeometry(0.26,0.45,13,10,1,true),
+    new THREE.MeshBasicMaterial({color:new THREE.Color(poi.color),transparent:true,opacity:0.15,
+      side:THREE.DoubleSide,depthWrite:false}));
+  beacon.position.set(poi.x,6.5,poi.z);
+  scene.add(beacon);
+}
+/* obóz ocalałych: namioty, ognisko, skrzynie */
+(function(){
+  var g=new THREE.Group();
+  [[-3,-2,0.4],[3,-3,-0.5],[0,3.4,2.8],[-4,2.4,1.4]].forEach(function(t){
+    var tent=shadowed(new THREE.Mesh(new THREE.ConeGeometry(2.1,2.4,4),
+      mat([0x8a6238,0x5d7d3a,0xb5533c,0x4a6b7a][Math.floor(Math.random()*4)],0.95)));
+    tent.position.set(t[0],1.2,t[1]); tent.rotation.y=t[2]; g.add(tent);
+    colliders.push({x:-34+t[0],z:18+t[1],r:1.7});
+  });
+  g.position.set(-34,0,18); scene.add(g); POI_GROUPS.push(g);
+  placeCampfire(-34,18);
+})();
+/* puszcze: gęste lasy dekoracyjne */
+function forestCluster(cx,cz,n,spread,pineRatio){
+  var g=new THREE.Group(); g.position.set(cx,0,cz); scene.add(g); POI_GROUPS.push(g);
+  for(var i=0;i<n;i++){
+    var a=rng()*Math.PI*2, r=2+rng()*spread;
+    var tree=makeTree(cx+Math.cos(a)*r,cz+Math.sin(a)*r,rng()<pineRatio,rng()<0.12);
+    g.attach(tree.group);
+  }
+}
+forestCluster(44,-36,16,9,0.65);
+forestCluster(-18,54,14,8,0.85);
+forestCluster(-52,34,10,7,0.5);
+/* rzeka Wisła: wstęga wody przez mapę */
+(function(){
+  var riverMat=new THREE.MeshStandardMaterial({color:0x2e7fa8,roughness:0.25,metalness:0.15,
+    emissive:0x0d3a52,emissiveIntensity:0.5,transparent:true,opacity:0.9});
+  var prev=null;
+  for(var i=0;i<=22;i++){
+    var z=-60+i*5.4, x=22+Math.sin(i*0.55)*5.5;
+    if(prev){
+      var len=Math.hypot(x-prev.x,z-prev.z)+0.4;
+      var seg=new THREE.Mesh(new THREE.PlaneGeometry(3.4,len),riverMat);
+      seg.rotation.x=-Math.PI/2;
+      seg.rotation.z=Math.atan2(x-prev.x,z-prev.z);
+      seg.position.set((x+prev.x)/2,0.045,(z+prev.z)/2);
+      seg.receiveShadow=true; scene.add(seg);
+    }
+    prev={x:x,z:z};
+  }
+})();
+/* port Gdańsk: kontenery i wrak statku */
+(function(){
+  var g=new THREE.Group();
+  [[-4,0,0xb5533c,0],[0,0.4,0x2e7d6b,0.2],[4,-0.4,0x33526e,-0.15],[-2,2.2,0xc47b4a,0.5],[2.4,2.4,0x6b4a7a,-0.4]].forEach(function(c){
+    var box=shadowed(new THREE.Mesh(new THREE.BoxGeometry(3.6,1.9,1.8),mat(c[2],0.8,0.25)));
+    box.position.set(c[0],0.95,c[1]); box.rotation.y=c[3]; g.add(box);
+    colliders.push({x:3+c[0],z:-53+c[1],r:2});
+  });
+  var hull=shadowed(new THREE.Mesh(new THREE.CylinderGeometry(1.6,0.7,9,8),mat(0x5d4a3a,0.9,0.3)));
+  hull.rotation.z=Math.PI/2; hull.rotation.y=0.5; hull.position.set(0,1.1,-5.5); g.add(hull);
+  var mast=shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.13,6.5,7),mat(0x4a4238,0.85)));
+  mast.position.set(-1,4,-5.5); mast.rotation.z=0.18; g.add(mast);
+  g.position.set(3,0,-53); scene.add(g); POI_GROUPS.push(g);
+})();
+/* kopalnia złomu: hałdy, kryształy, dźwig */
+(function(){
+  var g=new THREE.Group();
+  for(var i=0;i<7;i++){
+    var heap=shadowed(new THREE.Mesh(new THREE.ConeGeometry(1.6+rng()*1.4,1.4+rng()*1.2,8),
+      mat(i%2?0x6b5a48:0x7d6a52,1)));
+    var a=rng()*Math.PI*2;
+    heap.position.set(Math.cos(a)*(2+rng()*4),0.7,Math.sin(a)*(2+rng()*4)); g.add(heap);
+  }
+  var tower=shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.5,7,0.5),mat(0x8a5a38,0.8,0.4)));
+  tower.position.set(0,3.5,0); g.add(tower);
+  var arm=shadowed(new THREE.Mesh(new THREE.BoxGeometry(6.5,0.4,0.4),mat(0x8a5a38,0.8,0.4)));
+  arm.position.set(2.4,6.8,0); arm.rotation.z=-0.12; g.add(arm);
+  var hook=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,3,5),mat(0x333333,0.6,0.6));
+  hook.position.set(5.2,5.2,0); g.add(hook);
+  g.position.set(-46,0,-28); scene.add(g); POI_GROUPS.push(g);
+  colliders.push({x:-46,z:-28,r:1.2});
+})();
+/* obserwatorium na wzgórzu */
+(function(){
+  var g=new THREE.Group();
+  var hill=shadowed(new THREE.Mesh(new THREE.CylinderGeometry(4.6,6.2,2.2,18),mat(0x6e7a58,1)));
+  hill.position.y=1.1; g.add(hill);
+  var tower=shadowed(new THREE.Mesh(new THREE.CylinderGeometry(1.9,2.3,4.6,14),mat(0xd8d2c4,0.9)));
+  tower.position.y=4.4; g.add(tower);
+  var dome=shadowed(new THREE.Mesh(new THREE.SphereGeometry(2.15,18,12,0,Math.PI*2,0,Math.PI/2),
+    mat(0x8fa5b8,0.55,0.45)));
+  dome.position.y=6.7; g.add(dome);
+  var scope=shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.42,3.4,10),mat(0x3c4650,0.5,0.6)));
+  scope.position.set(0.9,7.6,0); scope.rotation.z=-0.85; g.add(scope);
+  var glow=new THREE.Mesh(new THREE.SphereGeometry(0.3,10,8),
+    new THREE.MeshStandardMaterial({color:0xc9a7ff,emissive:0x8a4dff,emissiveIntensity:1.8}));
+  glow.position.y=9.1; g.add(glow);
+  g.position.set(50,0,28); scene.add(g); POI_GROUPS.push(g);
+  colliders.push({x:50,z:28,r:3.4});
+})();
+/* dodatkowe ruiny i znaki stref */
+makeRuinedBuilding(27,-26,8,6,9,0.35,"WARSZAWA","#37e6ff");
+makeRuinedBuilding(-40,44,7,5.5,6.5,-0.9,"MAGAZYN","#ffe14d");
+makeRuinedBuilding(38,44,6.5,5,5.6,2.2,"SZPITAL","#5dff8a");
+makeNeonSign("STREFA NIEBEZPIECZNA","#83ff5e",-38,3.4,15.5,0,0.9);
+POIS.forEach(poiLabel);
+/* trawa i kamienie: instancje dla szczegółu bez kosztu klatek */
+(function(){
+  var tuftGeo=new THREE.ConeGeometry(0.16,0.55,5);
+  var tufts=new THREE.InstancedMesh(tuftGeo,mat(FOLIAGE,1),450);
+  var dummy=new THREE.Object3D(), placed=0;
+  for(var i=0;i<1000&&placed<450;i++){
+    var a=rng()*Math.PI*2, r=4+rng()*64;
+    var x=Math.cos(a)*r, z=Math.sin(a)*r;
+    if(Math.hypot(x,z)<6) continue;
+    dummy.position.set(x,0.26,z);
+    dummy.rotation.set((rng()-0.5)*0.35,rng()*3,(rng()-0.5)*0.35);
+    dummy.scale.setScalar(0.8+rng()*1.1);
+    dummy.updateMatrix();
+    tufts.setMatrixAt(placed++,dummy.matrix);
+  }
+  tufts.count=placed; scene.add(tufts);
+  var pebbles=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.22,0),mat(0x8d9aa6,1),260);
+  placed=0;
+  for(var j=0;j<700&&placed<260;j++){
+    var a2=rng()*Math.PI*2, r2=4+rng()*64;
+    dummy.position.set(Math.cos(a2)*r2,0.1,Math.sin(a2)*r2);
+    dummy.rotation.set(rng()*3,rng()*3,0);
+    dummy.scale.setScalar(0.6+rng()*1.4);
+    dummy.updateMatrix();
+    pebbles.setMatrixAt(placed++,dummy.matrix);
+  }
+  pebbles.count=placed; scene.add(pebbles);
+})();
 function currentRegionName(){
   var best=null,bestD=1e9;
   Object.keys(REGIONS).forEach(function(key){
@@ -8950,7 +9727,7 @@ document.getElementById("downloadBtn").addEventListener("click",function(){
     /* 1) automatyczna próba pobrania */
     var a=document.createElement("a");
     a.href=downloadUrl;
-    a.download="ostatni-neon-meta-universum.html";
+    a.download="last-neon-meta-universum.html";
     a.target="_blank";
     a.rel="noopener";
     document.body.appendChild(a);
@@ -8961,7 +9738,7 @@ document.getElementById("downloadBtn").addEventListener("click",function(){
     note.innerHTML="<b>Plik gry gotowy.</b> Jeśli pobieranie nie ruszyło, dotknij linku. "+
       "iPhone: plik otworzy się w karcie — <b>Udostępnij → Zapisz w Plikach</b>. "+
       "Aplikacja blokuje pobieranie? Otwórz grę w Chrome/Safari."+
-      '<a href="'+downloadUrl+'" download="ostatni-neon-meta-universum.html" target="_blank" rel="noopener">Dotknij tutaj, aby pobrać plik gry</a>';
+      '<a href="'+downloadUrl+'" download="last-neon-meta-universum.html" target="_blank" rel="noopener">Dotknij tutaj, aby pobrać plik gry</a>';
     note.classList.add("show");
     playSound("coin");
   }catch(err){
@@ -8969,46 +9746,6 @@ document.getElementById("downloadBtn").addEventListener("click",function(){
     note.classList.add("show");
     playSound("error");
   }
-});
-/* Gra jest zawsze pozioma: w pionie cały #stage jest obrócony o 90 stopni
-   w CSS, więc nie polegamy na blokadzie orientacji ani pełnym ekranie.
-   Ten przycisk tylko opcjonalnie włącza/wyłącza pełny ekran tam, gdzie
-   przeglądarka na to pozwala; bez niego gra też jest w poziomie. */
-function goLandscape(){
-  try{
-    var el=document.documentElement;
-    if(document.fullscreenElement){
-      if(document.exitFullscreen) document.exitFullscreen();
-      return;
-    }
-    if(el.requestFullscreen){
-      var fp;
-      try{ fp=el.requestFullscreen({navigationUI:"hide"}); }
-      catch(e){ fp=el.requestFullscreen(); }
-      var lock=function(){
-        try{
-          if(screen.orientation&&screen.orientation.lock){
-            var lp=screen.orientation.lock("landscape");
-            if(lp&&lp.catch) lp.catch(function(){});
-          }
-        }catch(e){}
-      };
-      if(fp&&fp.then) fp.then(lock).catch(function(){
-        try{ var retry=el.requestFullscreen(); if(retry&&retry.then) retry.then(lock).catch(function(){}); }catch(e){}
-      });
-      else lock();
-    }
-  }catch(e){}
-}
-document.getElementById("landscapeBtn").addEventListener("click",function(){
-  try{ ensureAudio(); }catch(e){}
-  goLandscape(); playSound("camera");
-  /* informacja zwrotna także tam, gdzie pełny ekran jest niedostępny (iPhone) */
-  var btn=this, old=btn.textContent;
-  btn.textContent=window.__forcedLandscape ?
-    "Poziom włączony — gra sama obróciła ekran. Możesz grać!" :
-    "Ekran w poziomie — pełny ekran przełącza ten przycisk.";
-  setTimeout(function(){ btn.textContent=old; }, 2600);
 });
 /* ===== DIAGNOSTYKA ABSOLUTNA: autotest każdego przycisku i silnika =====
    Sprawdza na urządzeniu gracza: silnik 3D, obecność i osiągalność
@@ -9023,14 +9760,16 @@ function runDiagnostics(){
   function add(ok,label,detail){ checks.push({ok:ok,label:label,detail:detail||""}); }
   try{
     add(typeof THREE!=="undefined","Silnik 3D (Three.js) wczytany");
+    add(window.__fpsCap===30,"Renderowanie: stabilne 30 FPS","limit klatek + adaptacyjna jakość (rozdzielczość "+(window.__pixelRatio||"?")+"x)");
     var canvas=renderer&&renderer.domElement;
     add(!!(canvas&&canvas.width>0&&canvas.height>0),"Obraz świata 3D",
       canvas?canvas.width+"×"+canvas.height+" px":"brak canvas");
     var gl=null; try{ gl=renderer.getContext(); }catch(e){}
     add(!!gl,"WebGL aktywny",gl?("maks. tekstura "+gl.getParameter(gl.MAX_TEXTURE_SIZE)):"");
-    var ids=["playBtn","downloadBtn","adminStartBtn","landscapeBtn","diagBtn",
+    var ids=["playBtn","downloadBtn","adminStartBtn","diagBtn",
       "previewBtn","adminBtn","questToggle","tutNext","tutSkip","camModeBtn","camRight",
-      "jumpBtn","sprintBtn","spellBtn","eatBtn","attackBtn","buildBtn","collectBtn","closePanel"];
+      "jumpBtn","sprintBtn","spellBtn","eatBtn","attackBtn","buildBtn","collectBtn","closePanel",
+      "aimBtn","dodgeBtn","buildDockBtn","backpackBtn","chatSend","fullscreenBtn","fullscreenHudBtn","settingsBtn"];
     var missing=ids.filter(function(id){ return !document.getElementById(id); });
     add(missing.length===0,"Wszystkie przyciski gry obecne ("+ids.length+")",
       missing.length?"brakuje: "+missing.join(", "):"menu, HUD, akcje, kamera, panel");
@@ -9041,7 +9780,7 @@ function runDiagnostics(){
       add(n>0,"Przyciski: "+g[1]+" ("+n+")");
     });
     /* czy przyciski menu da się faktycznie dotknąć (nic ich nie zasłania) */
-    var reach=["playBtn","downloadBtn","adminStartBtn","landscapeBtn","diagBtn"], blocked=[];
+    var reach=["playBtn","downloadBtn","adminStartBtn","diagBtn"], blocked=[];
     reach.forEach(function(id){
       var el=document.getElementById(id), r=el.getBoundingClientRect();
       var cx=r.left+r.width/2, cy=r.top+r.height/2;
@@ -9061,7 +9800,7 @@ function runDiagnostics(){
     add(!!window.PointerEvent,"Sterowanie dotykiem i myszą (Pointer Events)",
       ("ontouchstart" in window)?"ekran dotykowy wykryty":"mysz / klawiatura");
     add(!!document.documentElement.requestFullscreen,"Pełny ekran",
-      document.documentElement.requestFullscreen?"dostępny":"niedostępny — gra sama obraca ekran do poziomu");
+      document.documentElement.requestFullscreen?"dostępny":"niedostępny w tej przeglądarce");
     add(!!(S&&player),"Stan gry i awatar Marcusa",
       "klasa: "+(S.classId||"?")+", rejon: "+(S.startRegion||"?"));
     add(resources.length>0&&npcs.length>0,"Świat zaludniony",
@@ -9098,6 +9837,23 @@ document.getElementById("diagBtn").addEventListener("click",function(){
   runDiagnostics();
 });
 function startGame(){
+  if(S.started||S._loading) return;
+  if(typeof window.showLoading==="function"){
+    S._loading=true;
+    window.showLoading(function(){
+      S._loading=false;
+      startGameReal();
+      if(window.__savedPos){
+        player.position.set(window.__savedPos.x,0,window.__savedPos.z);
+        companion.position.set(window.__savedPos.x+1.9,0,window.__savedPos.z+1.4);
+        window.__savedPos=null;
+      }
+    });
+    return;
+  }
+  startGameReal();
+}
+function startGameReal(){
   if(S.started) return;
   S.started=true;
   document.body.classList.add("playing");
@@ -9116,14 +9872,14 @@ function startGame(){
   var phase=phaseOf(gameHour());
   NEON.nextChoiceAt=performance.now()+45000;
   refreshMoral();
-  say("Witaj w Meta Universum, Marcus — w jego pierwszym świecie: Ostatnim Neonie! Serwer Polska, rejon startowy: <b>"+spawn.name+"</b> ("+spawn.desc+"). Koło Bielska-Białej stoi Dom NEON-a, boga tego świata. Jest teraz <b>"+phase.name.toLowerCase()+"</b> według Twojego zegara. "+
+  say("Witaj w Meta Universum, Marcus — w jego pierwszym świecie: Last Neon! Serwer Polska, rejon startowy: <b>"+spawn.name+"</b> ("+spawn.desc+"). Koło Bielska-Białej stoi Dom NEON-a, boga tego świata. Jest teraz <b>"+phase.name.toLowerCase()+"</b> według Twojego zegara. "+
       phase.bonus+". Zacznij od ścięcia drzewa obok — a ja, Echo, idę przy Tobie i pomagam zarabiać.", 7000);
   playSound("quest");
   refreshHud(); refreshQuest();
-  applyClass();
+  if(!window.__saveLoaded) applyClass();
   setAdmin(S.admin,false);
-  if(!S.admin) startTutorial();
-  else say("Tryb admina aktywny — drużyna Marcus i Echo rusza na pustkowia Ostatniego Neonu.",6000);
+  if(!S.admin&&!window.__saveLoaded) startTutorial();
+  else say("Tryb admina aktywny — drużyna Marcus i Echo rusza na pustkowia Last Neon.",6000);
 }
 document.getElementById("playBtn").addEventListener("click", startGame);
 function fitScreen(){
@@ -9148,14 +9904,49 @@ refreshQuest();
 updateSky();
 updateClock();
 drawMinimap();
-var lastTime=performance.now(), errorShown=false, lastTitleFrame=0;
-function animate(){
+var lastTime=performance.now(), errorShown=false;
+/* ===== 30 FPS: stabilny limit klatek =====
+   Cała gra (menu i rozgrywka) renderuje się w równych 30 klatkach na
+   sekundę. Harmonogram trzyma stały rytm co 33,3 ms i nie nadrabia
+   zaległości seriami klatek, więc ruch jest równy także na telefonach
+   z ekranem 60/90/120 Hz. Jakość renderowania dostosowuje się sama:
+   gdy urządzenie nie domaga, rozdzielczość renderu schodzi stopniowo
+   w dół (do 0,6x), a gdy jest zapas mocy — wraca w górę (do 1,1x),
+   żeby utrzymać płynne 30 FPS bez spadków przy normalnej grze. */
+var FRAME_MS=1000/30, nextFrameAt=0;
+var qualitySteps=[1,0.88,0.76,0.64,0.52], qualityIdx=0;
+var perfFrames=0, perfIntervalSum=0, perfWorkSum=0, lastFrameAt=0;
+window.__fpsCap=30;
+window.__pixelRatio=Math.min(window.devicePixelRatio||1, qualitySteps[0]);
+function applyQuality(){
+  var pr=Math.min(window.devicePixelRatio||1, qualitySteps[qualityIdx]);
+  renderer.setPixelRatio(pr);
+  window.__pixelRatio=pr;
+  fitScreen();
+}
+function tuneQuality(intervalMs, workMs){
+  perfFrames++; perfIntervalSum+=intervalMs; perfWorkSum+=workMs;
+  if(perfFrames<24) return; /* szybka ocena: adaptacja w niecałą sekundę */
+  var avgInterval=perfIntervalSum/perfFrames, avgWork=perfWorkSum/perfFrames;
+  perfFrames=0; perfIntervalSum=0; perfWorkSum=0;
+  if(avgInterval>38&&qualityIdx<qualitySteps.length-1){
+    qualityIdx=Math.min(qualitySteps.length-1,qualityIdx+(avgInterval>70?2:1));
+    applyQuality(); /* za wolno: niższa rozdzielczość */
+  }else if(avgInterval<34.5&&avgWork<11&&qualityIdx>0){
+    qualityIdx--; applyQuality(); /* jest zapas: wyższa jakość */
+  }
+}
+function animate(frameNow){
+  var now=(typeof frameNow==="number")?frameNow:performance.now();
+  if(now<nextFrameAt-0.5){ requestAnimationFrame(animate); return; }
+  nextFrameAt+=FRAME_MS;
+  if(nextFrameAt<now) nextFrameAt=now+FRAME_MS; /* bez nadrabiania zaległości */
+  if(document.body.classList.contains("ui-paused")){
+    lastTime=now; lastFrameAt=now;
+    requestAnimationFrame(animate); return;
+  }
+  var workStart=performance.now();
   try{
-    var now=performance.now();
-    /* menu startowe: render co ~33 ms zamiast co klatkę — przyciski menu
-       reagują od razu także na słabszych telefonach, świat dalej żyje */
-    if(!S.started&&now-lastTitleFrame<33) return;
-    lastTitleFrame=now;
     var dt=Math.min(0.05,(now-lastTime)/1000);
     lastTime=now;
     var t=now/1000;
@@ -9172,6 +9963,8 @@ function animate(){
     updateCamera(dt);
     updateFloats();
     renderer.render(scene,camera);
+    if(lastFrameAt) tuneQuality(now-lastFrameAt, performance.now()-workStart);
+    lastFrameAt=now;
   }catch(err){
     if(!errorShown){
       errorShown=true;
@@ -9199,5 +9992,524 @@ requestAnimationFrame(animate);
   });
 })();
 </script>
+
+<script>
+/* ===== HUD: hotbar, dock, czat, celowanie i unik ===== */
+(function(){
+  function setCam(idx){
+    camModeIdx=idx;
+    var mode=camMode();
+    camYaw=player.rotation.y+(mode.id==="iso"?Math.PI/4:0);
+    player.visible=mode.id!=="fpp";
+    camera.fov=mode.id==="fpp"?68:mode.id==="iso"?42:56;
+    camera.updateProjectionMatrix();
+    document.getElementById("camModeLabel").textContent=mode.label;
+  }
+  document.getElementById("aimBtn").addEventListener("click",function(){
+    ensureAudio();
+    if(camMode().id==="fpp"){ setCam(1); say("<b>Celowanie wyłączone.</b> Kamera za plecami Marcusa."); }
+    else { setCam(0); say("<b>Celowanie:</b> widok z oczu Marcusa, celownik na środku ekranu."); }
+    playSound("camera");
+  });
+  var dodgeAt=0;
+  document.getElementById("dodgeBtn").addEventListener("click",function(){
+    ensureAudio();
+    var now=performance.now();
+    if(!S.started||now<dodgeAt) return;
+    dodgeAt=now+900;
+    var fwd=camForward();
+    impulse.x+=fwd.x*7.5; impulse.z+=fwd.z*7.5;
+    S.energy=Math.max(0,S.energy-6); refreshHud();
+    playSound("jump");
+  });
+  document.getElementById("buildDockBtn").addEventListener("click",function(){ ensureAudio(); openPanel(); });
+  document.getElementById("backpackBtn").addEventListener("click",function(){
+    ensureAudio(); openPanel();
+    var tab=document.querySelector('.tab[data-tab="craft"]');
+    if(tab) tab.click();
+  });
+  var ITEM_HINT={wood:"Drewno — do budowy i ogniska.",stone:"Gruz — do budowy i craftingu.",
+    scrap:"Złom — warsztat i ulepszenia.",crystal:"Kryształ energii — magia i technologia NEON-a."};
+  document.querySelectorAll(".hbSlot").forEach(function(slot){
+    slot.addEventListener("click",function(){
+      ensureAudio();
+      document.querySelectorAll(".hbSlot").forEach(function(x){ x.classList.remove("selected"); });
+      slot.classList.add("selected");
+      var item=slot.getAttribute("data-item");
+      if(item==="berry"||item==="meat"||item==="potions") eatFood();
+      else say("<b>"+slot.getAttribute("aria-label")+": "+Math.floor(S[item])+".</b> "+ITEM_HINT[item]);
+      playSound("camera");
+    });
+  });
+  var input=document.getElementById("chatInput"), log=document.getElementById("chatLog");
+  function replyFor(text){
+    var t=text.toLowerCase();
+    if(t.indexOf("neon")>=0) return "NEON, bóg Meta Universum, obserwuje Twoje czyny z Domu NEON-a koło Bielska-Białej. Los zapisuje się wyborami.";
+    if(t.indexOf("wilk")>=0) return "Wilki wychodzą nocą. Trzymaj się ogniska albo schronienia i miej Atak pod ręką.";
+    if(t.indexOf("zadani")>=0||t.indexOf("fabuł")>=0) return "Fabułę główną masz w trackerze po lewej. Zadania wspólne są dla wszystkich, ale Twój los zależy od wyborów.";
+    if(t.indexOf("map")>=0||t.indexOf("gdzie")>=0||t.indexOf("lokacj")>=0) return "Na minimapie masz miasta i punkty: obóz ocalałych, Puszczę, rzekę Wisłę, port, kopalnię złomu i strefy niebezpieczne.";
+    if(t.indexOf("bud")>=0) return "Buduj przyciskiem Buduj po lewej — schronienie, chata, ogród, warsztat i wieża radiowa zarabiają same.";
+    if(t.indexOf("cześć")>=0||t.indexOf("hej")>=0||t.indexOf("witaj")>=0) return "Cześć, Marcus! Last Neon czeka — zbieraj, buduj i wybieraj mądrze.";
+    if(t.indexOf("pomoc")>=0||t.indexOf("jak grać")>=0) return "Joystick po lewej, akcje po prawej, hotbar na dole. Zbieraj surowce, wykonuj zadania z trackera i pilnuj zdrowia oraz głodu.";
+    return "Słyszę Cię, Marcus. Meta Universum zapisuje każde słowo — a NEON analizuje czyny, nie obietnice.";
+  }
+  function sendChat(){
+    var text=input.value.trim();
+    if(!text) return;
+    input.value="";
+    log.innerHTML="<b>Marcus:</b> "+text.replace(/</g,"&lt;");
+    ensureAudio(); playSound("camera");
+    setTimeout(function(){
+      var reply=replyFor(text);
+      log.innerHTML="<b>Echo:</b> "+reply;
+      say(reply,5600);
+    },450);
+  }
+  document.getElementById("chatSend").addEventListener("click",sendChat);
+  input.addEventListener("keydown",function(e){ if(e.key==="Enter") sendChat(); });
+})();
+</script>
+<script>
+/* ===== PRZEPŁYW GRY: tytuł -> weryfikacja -> logowanie -> menu -> ładowanie -> gra
+   Konta i zapis postępu: lokalnie w tej przeglądarce (beta). Konto Marcusa
+   to wersja administracyjna z Echo. „Chmura” w becie = eksport/import pliku. */
+(function(){
+  var LS_ACCOUNTS="lastNeon.accounts.v1", LS_SAVE="lastNeon.save.", LS_SETTINGS="lastNeon.settings.";
+  window.__playerName=null; window.__accountReady=false; window.__saveLoaded=false;
+  function lsGet(k){ try{ var v=localStorage.getItem(k); return v?JSON.parse(v):null; }catch(e){ return null; } }
+  function lsSet(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); return true; }catch(e){ return false; } }
+  function hashPass(p){
+    var h=5381; for(var i=0;i<p.length;i++) h=((h<<5)+h+p.charCodeAt(i))>>>0;
+    return "h"+h.toString(36);
+  }
+  function accounts(){ return lsGet(LS_ACCOUNTS)||{}; }
+  function isMarcus(name){ return (name||"").trim().toLowerCase()==="marcus"; }
+
+  /* ---------- zapis postępu ---------- */
+  function collectSave(){
+    return {v:1, at:Date.now(), name:window.__playerName,
+      S:{coins:S.coins,wood:S.wood,stone:S.stone,scrap:S.scrap,crystal:S.crystal,berry:S.berry,
+        meat:S.meat,potions:S.potions,xp:S.xp,xpNext:S.xpNext,level:S.level,
+        skillPoints:S.skillPoints,intellectPoints:S.intellectPoints,skills:S.skills,
+        totalEarned:S.totalEarned,tool:S.tool,boots:S.boots,lantern:S.lantern,questIdx:S.questIdx,
+        deaths:S.deaths,hp:S.hp,maxHp:S.maxHp,hunger:S.hunger,energy:S.energy,mana:S.mana,
+        amulet:S.amulet,wand:S.wand,axe:S.axe,spear:S.spear,armor:!!S.armor,campfires:S.campfires,
+        stats:S.stats,moral:S.moral,fatePath:S.fatePath,deeds:S.deeds,profile:S.profile,
+        classId:S.classId,secondClass:S.secondClass||null,startRegion:S.startRegion},
+      built:Object.keys(builtState),
+      pos:{x:player.position.x,z:player.position.z}};
+  }
+  function applySave(data){
+    if(!data||!data.S) return false;
+    Object.keys(data.S).forEach(function(k){ S[k]=data.S[k]; });
+    if(S.classId&&typeof selectClass==="function") selectClass(S.classId);
+    document.querySelectorAll(".regionBtn[data-region]").forEach(function(b){
+      b.classList.toggle("selected",b.getAttribute("data-region")===S.startRegion);
+    });
+    (data.built||[]).forEach(function(id){
+      if(builtState[id]) return;
+      var plot=PLOTS.filter(function(x){return x.id===id;})[0];
+      if(!plot) return;
+      if(plot.marker){ scene.remove(plot.marker); plot.marker=null; }
+      var mesh=buildMesh(id);
+      mesh.position.set(plot.x,0,plot.z);
+      mesh.rotation.y=Math.atan2(-plot.x,-plot.z);
+      scene.add(mesh);
+      builtState[id]={mesh:mesh,born:performance.now()-2000,hp:120,maxHp:120};
+      colliders.push({x:plot.x,z:plot.z,r:2.6,building:id});
+    });
+    if(data.pos) window.__savedPos=data.pos;
+    window.__saveLoaded=true;
+    refreshHud(); refreshQuest(); if(typeof refreshMoral==="function") refreshMoral();
+    return true;
+  }
+  function saveGame(announce){
+    if(!window.__playerName) return false;
+    var ok=lsSet(LS_SAVE+window.__playerName.toLowerCase(),collectSave());
+    lsSet(LS_SETTINGS+window.__playerName.toLowerCase(),SETTINGS);
+    if(announce) say(ok?"<b>Postęp zapisany</b> na koncie "+window.__playerName+" (poziom "+S.level+", "+Math.floor(S.coins)+" monet).":
+      "Nie udało się zapisać w tej przeglądarce — użyj eksportu zapisu w ustawieniach.",5200);
+    return ok;
+  }
+  function loadGame(announce){
+    if(!window.__playerName) return false;
+    var data=lsGet(LS_SAVE+window.__playerName.toLowerCase());
+    if(!data){ if(announce) say("Brak zapisu na koncie "+window.__playerName+" — zacznij grę, a postęp zapisze się sam.",5200); return false; }
+    var ok=applySave(data);
+    if(announce&&ok) say("<b>Wczytano zapis</b> konta "+window.__playerName+": poziom "+S.level+", zadanie "+(S.questIdx+1)+", los "+S.moral+".",5600);
+    return ok;
+  }
+  window.__saveGame=saveGame; window.__loadGame=loadGame;
+  setInterval(function(){ if(S.started&&window.__playerName) saveGame(false); },20000);
+  document.addEventListener("visibilitychange",function(){
+    if(document.hidden&&S.started&&window.__playerName) saveGame(false);
+  });
+
+  /* ---------- ustawienia: wczytanie i zastosowanie ---------- */
+  function applySettings(){
+    document.documentElement.style.setProperty("--accent",SETTINGS.accent);
+    document.body.classList.toggle("hud-no-hotbar",!SETTINGS.showHotbar);
+    document.body.classList.toggle("hud-no-chat",!SETTINGS.showChat);
+    S.lantern=!!SETTINGS.flashlight;
+    if(typeof FRAME_MS!=="undefined") FRAME_MS=SETTINGS.fpsLimit?1000/30:0;
+    if(typeof qualityIdx!=="undefined"&&typeof applyQuality==="function"){
+      qualityIdx=Math.max(0,Math.min(4,SETTINGS.quality)); applyQuality();
+    }
+    var play=document.getElementById("playBtn");
+    if(play) play.textContent=SETTINGS.lang==="en"?"Play as "+(window.__playerName||"Marcus"):"Graj jako "+(window.__playerName||"Marcus");
+    var st=document.getElementById("settingsTitle");
+    if(st) st.textContent=SETTINGS.lang==="en"?"⚙ Settings":"⚙ Ustawienia";
+    syncSettingsUI();
+  }
+  function loadSettings(){
+    var saved=window.__playerName?lsGet(LS_SETTINGS+window.__playerName.toLowerCase()):null;
+    if(saved) Object.keys(saved).forEach(function(k){ SETTINGS[k]=saved[k]; });
+    applySettings();
+  }
+
+  /* ---------- ekran tytułowy + logowanie ---------- */
+  var title=document.getElementById("titleScreen");
+  var verifyText=document.getElementById("verifyText"), verifyFill=document.getElementById("verifyFill");
+  var loginPanel=document.getElementById("loginPanel"), loginMsg=document.getElementById("loginMsg");
+  window.__afterSplash=function(){
+    title.classList.add("open");
+    document.body.classList.add("ui-paused");
+    var pct=0;
+    var iv=setInterval(function(){
+      pct=Math.min(100,pct+4+Math.random()*9);
+      verifyText.textContent="Weryfikacja plików ("+Math.floor(pct)+"%)";
+      verifyFill.style.width=pct+"%";
+      if(pct>=100){
+        clearInterval(iv);
+        verifyText.textContent="Weryfikacja plików (100%) — gotowe";
+        loginPanel.classList.add("open"); title.classList.add("login-open");
+      }
+    },110);
+  };
+  function finishLogin(name,created){
+    window.__playerName=name; window.__accountReady=true;
+    title.classList.remove("open");
+    document.body.classList.remove("ui-paused");
+    loadSettings();
+    var hadSave=loadGame(false);
+    if(isMarcus(name)){ setAdmin(true,false); }
+    else setAdmin(false,false);
+    var adminBtn=document.getElementById("adminStartBtn");
+    if(adminBtn) adminBtn.disabled=!isMarcus(name);
+    document.getElementById("accountLine").textContent=
+      "Konto: "+name+(isMarcus(name)?" · ADMINISTRATOR (Echo)":"")+
+      (hadSave?" · wczytano zapis (poziom "+S.level+")":" · nowy zapis")+
+      " · postęp zapisuje się automatycznie";
+    applySettings();
+    say((created?"<b>Konto utworzone. </b>":"<b>Witaj z powrotem, "+name+". </b>")+
+      (isMarcus(name)?"Wersja administracyjna aktywna — Echo jest z Tobą, testuj betę na bieżąco.":
+        "Wybierz klasę i rejon startowy, potem graj. NEON obserwuje Twoje czyny."),6500);
+    playSound("quest");
+  }
+  function loginInput(){
+    return {name:document.getElementById("loginName").value.trim(),
+            pass:document.getElementById("loginPass").value};
+  }
+  document.getElementById("createAccountBtn").addEventListener("click",function(){
+    ensureAudio();
+    var inp=loginInput();
+    if(inp.name.length<3){ loginMsg.textContent="Nazwa gracza musi mieć co najmniej 3 znaki."; return; }
+    if(inp.pass.length<4){ loginMsg.textContent="Hasło musi mieć co najmniej 4 znaki."; return; }
+    var acc=accounts(), key=inp.name.toLowerCase();
+    if(acc[key]){ loginMsg.textContent="Konto o tej nazwie już istnieje — zaloguj się."; return; }
+    acc[key]={name:inp.name,pass:hashPass(inp.pass),created:Date.now(),admin:isMarcus(inp.name)};
+    if(!lsSet(LS_ACCOUNTS,acc)){ loginMsg.textContent="Ta przeglądarka blokuje zapis konta — graj jako gość."; return; }
+    finishLogin(inp.name,true);
+  });
+  document.getElementById("loginBtn").addEventListener("click",function(){
+    ensureAudio();
+    var inp=loginInput(), acc=accounts(), key=inp.name.toLowerCase();
+    if(!acc[key]){ loginMsg.textContent="Nie ma takiego konta — utwórz je przyciskiem obok."; return; }
+    if(acc[key].pass!==hashPass(inp.pass)){ loginMsg.textContent="Błędne hasło dla konta "+acc[key].name+"."; return; }
+    finishLogin(acc[key].name,false);
+  });
+  document.getElementById("guestBtn").addEventListener("click",function(){
+    ensureAudio(); finishLogin("Gość",false);
+  });
+  ["loginName","loginPass"].forEach(function(id){
+    document.getElementById(id).addEventListener("keydown",function(e){
+      if(e.key==="Enter") document.getElementById("loginBtn").click();
+    });
+  });
+
+  /* ---------- ekran ładowania z poradami lore ---------- */
+  var TIPS=[
+    {t:"NEON, bóg Meta Universum",x:"NEON ma własny rdzeń, osobny od kodu gry, i Dom NEON-a koło Bielska-Białej. Analizuje Twoje czyny i dostraja fabułę na bieżąco — zadania wspólne są identyczne, ale los każdego gracza jest inny."},
+    {t:"Wilki neonowe",x:"Zmutowane wilki wychodzą nocą i węszą winę. Czysty gracz jest przez nie omijany, winny — ścigany. Ognisko i schronienie trzymają je z dala."},
+    {t:"Runy i kryształy energii",x:"Kryształy świecą nocą i dają wtedy podwójny plon. Runy wzmacniają magię Marcusa — zaklęcie Neonowa Nova czyści okolicę z zagrożeń."},
+    {t:"Czysty albo winny",x:"Możesz być niewinny i czysty albo winny i nieczysty. Ocalali, kupcy i wilki reagują na Twój wskaźnik losu, a NEON zapisuje każdy wybór."},
+    {t:"Czwarty wymiar: prawdziwy czas",x:"Słońce, noc i wydarzenia działają według Twojego zegara. Świt podwaja jagody, złota godzina o zmierzchu podnosi ceny, noc budzi wilki i kryształy."},
+    {t:"Większa Polska",x:"Od portu w Gdańsku przez rzekę Wisłę i Puszczę Białowieską po Las Beskidzki — punkty zainteresowania znajdziesz na okrągłej minimapie z kompasem."}
+  ];
+  var tipIdx=0;
+  function showTip(){
+    document.getElementById("loadTipTitle").textContent=TIPS[tipIdx].t;
+    document.getElementById("loadTipText").textContent=TIPS[tipIdx].x;
+  }
+  document.getElementById("tipPrev").addEventListener("click",function(){
+    tipIdx=(tipIdx+TIPS.length-1)%TIPS.length; showTip();
+  });
+  document.getElementById("tipNext").addEventListener("click",function(){
+    tipIdx=(tipIdx+1)%TIPS.length; showTip();
+  });
+  var LOAD_STAGES=["Ładowanie roślinności…","Budowanie ruin i lokacji…","Budzenie NEON-a…","Synchronizacja czasu rzeczywistego…","Gotowe"];
+  window.showLoading=function(done){
+    var screen=document.getElementById("loadingScreen");
+    screen.classList.add("open");
+    document.body.classList.add("ui-paused");
+    tipIdx=Math.floor(Math.random()*TIPS.length); showTip();
+    var pct=0;
+    var ring=document.getElementById("loadRingFill"), pctEl=document.getElementById("loadPct"),
+        stageEl=document.getElementById("loadStage");
+    var iv=setInterval(function(){
+      pct=Math.min(100,pct+3+Math.random()*8);
+      pctEl.textContent=Math.floor(pct)+"%";
+      ring.style.strokeDashoffset=String(289*(1-pct/100));
+      stageEl.textContent=LOAD_STAGES[Math.min(LOAD_STAGES.length-1,Math.floor(pct/26))];
+      if(pct>=100){
+        clearInterval(iv);
+        setTimeout(function(){
+          screen.classList.remove("open");
+          document.body.classList.remove("ui-paused");
+          done();
+        },260);
+      }
+    },120);
+  };
+
+  /* ---------- pełny ekran ---------- */
+  function goFullscreen(){
+    try{
+      if(document.fullscreenElement){
+        if(document.exitFullscreen) document.exitFullscreen();
+        return;
+      }
+      var el=document.documentElement;
+      var req=el.requestFullscreen||el.webkitRequestFullscreen;
+      if(req){
+        var r=req.call(el,{navigationUI:"hide"});
+        if(r&&r.catch) r.catch(function(){
+          try{ var r2=req.call(el); if(r2&&r2.catch) r2.catch(function(){}); }catch(e){}
+        });
+      }
+    }catch(e){
+      try{ var el2=document.documentElement; if(el2.webkitRequestFullscreen) el2.webkitRequestFullscreen(); }catch(e2){}
+    }
+  }
+  window.__goFullscreen=goFullscreen;
+  document.getElementById("fullscreenBtn").addEventListener("click",function(){ ensureAudio(); goFullscreen(); playSound("camera"); });
+  document.getElementById("fullscreenHudBtn").addEventListener("click",function(){ ensureAudio(); goFullscreen(); playSound("camera"); });
+  /* automatyczna próba pełnego ekranu po kliknięciu Graj (gest gracza) */
+  document.getElementById("playBtn").addEventListener("click",function(){
+    if(!document.fullscreenElement) goFullscreen();
+  },true);
+  document.addEventListener("fullscreenchange",function(){
+    var on=!!document.fullscreenElement;
+    ["fullscreenBtn","fullscreenHudBtn"].forEach(function(id){
+      var b=document.getElementById(id);
+      if(b) b.textContent=on?"⛶ Wyjdź z pełnego ekranu":"⛶ Pełny ekran";
+    });
+    if(typeof fitScreen==="function"){ fitScreen(); setTimeout(fitScreen,250); }
+  });
+
+  /* ---------- menu: zapis ---------- */
+  document.getElementById("saveBtn").addEventListener("click",function(){ ensureAudio(); saveGame(true); playSound("coin"); });
+  document.getElementById("loadBtn").addEventListener("click",function(){ ensureAudio(); loadGame(true); playSound("camera"); });
+  var newSaveArm=false;
+  document.getElementById("newSaveBtn").addEventListener("click",function(){
+    ensureAudio();
+    if(!newSaveArm){
+      newSaveArm=true;
+      say("<b>Nowy zapis?</b> Dotknij przycisku jeszcze raz, aby usunąć zapis konta "+(window.__playerName||"gościa")+" i zacząć od zera.",6000);
+      setTimeout(function(){ newSaveArm=false; },5000);
+      return;
+    }
+    newSaveArm=false;
+    try{ if(window.__playerName) localStorage.removeItem(LS_SAVE+window.__playerName.toLowerCase()); }catch(e){}
+    window.__saveLoaded=false; window.__savedPos=null;
+    say("<b>Zapis usunięty.</b> Następna gra zacznie się od zera, a postęp zapisze się automatycznie.",5600);
+    playSound("error");
+  });
+
+  /* ---------- ustawienia: UI ---------- */
+  var settings=document.getElementById("settingsScreen");
+  var setMsg=document.getElementById("setMsg");
+  function openSettings(){
+    ensureAudio();
+    settings.classList.add("open");
+    document.body.classList.add("ui-paused");
+    syncSettingsUI();
+  }
+  function closeSettings(){
+    settings.classList.remove("open");
+    if(!title.classList.contains("open")) document.body.classList.remove("ui-paused");
+    if(window.__playerName) lsSet(LS_SETTINGS+window.__playerName.toLowerCase(),SETTINGS);
+  }
+  document.getElementById("settingsBtn").addEventListener("click",openSettings);
+  document.getElementById("settingsHudBtn").addEventListener("click",openSettings);
+  document.getElementById("settingsClose").addEventListener("click",closeSettings);
+
+  var currentCat="podstawowe", currentTab="ogolne";
+  function showSection(){
+    var key=currentTab==="ogolne"?currentCat:currentTab;
+    document.querySelectorAll(".setSection").forEach(function(sec){
+      sec.classList.toggle("open",sec.getAttribute("data-cat")===key);
+    });
+    document.querySelectorAll(".setCat").forEach(function(b){
+      b.classList.toggle("active",b.getAttribute("data-cat")===currentCat&&currentTab==="ogolne");
+    });
+    document.querySelectorAll(".setTab").forEach(function(b){
+      b.classList.toggle("active",b.getAttribute("data-tab")===currentTab);
+    });
+  }
+  document.querySelectorAll(".setCat").forEach(function(b){
+    b.addEventListener("click",function(){ currentCat=b.getAttribute("data-cat"); currentTab="ogolne"; showSection(); });
+  });
+  document.querySelectorAll(".setTab").forEach(function(b){
+    b.addEventListener("click",function(){ currentTab=b.getAttribute("data-tab"); showSection(); });
+  });
+  showSection();
+
+  function segBind(id,get,set){
+    var el=document.getElementById(id); if(!el) return;
+    el.querySelectorAll("button").forEach(function(btn){
+      btn.addEventListener("click",function(){
+        set(btn.getAttribute("data-val"));
+        applySettings(); playSound("camera");
+      });
+    });
+    el._sync=function(){
+      var v=String(get());
+      el.querySelectorAll("button").forEach(function(btn){
+        btn.classList.toggle("active",btn.getAttribute("data-val")===v);
+      });
+    };
+  }
+  function sliderBind(id,get,set){
+    var el=document.getElementById(id); if(!el) return;
+    el.addEventListener("input",function(){ set(Number(el.value)); applySettings(); });
+    el._sync=function(){
+      el.value=get();
+      var val=document.getElementById(id+"Val"); if(val) val.textContent=get();
+    };
+  }
+  var onOff=function(v){ return v?"on":"off"; }, yesNo=function(v){ return v?"yes":"no"; };
+  segBind("setCamFollow",function(){return onOff(SETTINGS.camFollow);},function(v){SETTINGS.camFollow=v==="on";});
+  segBind("setCamFollow2",function(){return onOff(SETTINGS.camFollow);},function(v){SETTINGS.camFollow=v==="on";});
+  segBind("setQuickMelee",function(){return onOff(SETTINGS.quickMelee);},function(v){SETTINGS.quickMelee=v==="on";});
+  segBind("setQuickMelee2",function(){return onOff(SETTINGS.quickMelee);},function(v){SETTINGS.quickMelee=v==="on";});
+  segBind("setFlashlight",function(){return yesNo(SETTINGS.flashlight);},function(v){SETTINGS.flashlight=v==="yes";});
+  segBind("setFlashlight2",function(){return yesNo(SETTINGS.flashlight);},function(v){SETTINGS.flashlight=v==="yes";});
+  segBind("setFpsLimit",function(){return onOff(SETTINGS.fpsLimit);},function(v){SETTINGS.fpsLimit=v==="on";});
+  segBind("setFpsLimit2",function(){return onOff(SETTINGS.fpsLimit);},function(v){SETTINGS.fpsLimit=v==="on";});
+  segBind("setQuality",function(){return SETTINGS.quality;},function(v){SETTINGS.quality=Number(v);});
+  segBind("setShowHotbar",function(){return yesNo(SETTINGS.showHotbar);},function(v){SETTINGS.showHotbar=v==="yes";});
+  segBind("setShowChat",function(){return yesNo(SETTINGS.showChat);},function(v){SETTINGS.showChat=v==="yes";});
+  segBind("setAccent",function(){return SETTINGS.accent;},function(v){SETTINGS.accent=v;});
+  segBind("setLang",function(){return SETTINGS.lang;},function(v){SETTINGS.lang=v;});
+  segBind("setLang2",function(){return SETTINGS.lang;},function(v){SETTINGS.lang=v;});
+  sliderBind("setSprintSens",function(){return SETTINGS.sprintSens;},function(v){SETTINGS.sprintSens=v;});
+  sliderBind("setSprintSens2",function(){return SETTINGS.sprintSens;},function(v){SETTINGS.sprintSens=v;});
+  sliderBind("setLookSens",function(){return SETTINGS.lookSens;},function(v){SETTINGS.lookSens=v;});
+  sliderBind("setVolume",function(){return SETTINGS.volume;},function(v){SETTINGS.volume=v;});
+  function syncSettingsUI(){
+    document.querySelectorAll(".seg").forEach(function(el){ if(el._sync) el._sync(); });
+    document.querySelectorAll(".setScroll input[type=range]").forEach(function(el){ if(el._sync) el._sync(); });
+  }
+  window.__syncSettingsUI=syncSettingsUI;
+  applySettings();
+
+  /* ---------- ustawienia: dolne przyciski i chmura (eksport/import) ---------- */
+  function exportSave(){
+    if(!window.__playerName){ setMsg.textContent="Najpierw zaloguj się na konto."; return; }
+    saveGame(false);
+    var data=collectSave(); data.settings=SETTINGS;
+    var blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement("a");
+    a.href=url; a.download="last-neon-zapis-"+window.__playerName.toLowerCase()+".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); },4000);
+    setMsg.textContent="Zapis wyeksportowany jako plik — to beta „chmury” Amazing Legacy. Wczytaj go na innym urządzeniu przyciskiem obok.";
+  }
+  document.getElementById("cloudBtn").addEventListener("click",exportSave);
+  document.getElementById("linkAccountBtn").addEventListener("click",function(){
+    setMsg.textContent="Połączenie konta w becie działa przez plik zapisu: eksportuj go tutaj i zaimportuj na drugim urządzeniu.";
+    exportSave();
+  });
+  var cloudFile=document.getElementById("cloudFile");
+  document.getElementById("cloudImportBtn").addEventListener("click",function(){ cloudFile.click(); });
+  cloudFile.addEventListener("change",function(){
+    var file=cloudFile.files&&cloudFile.files[0];
+    if(!file) return;
+    var reader=new FileReader();
+    reader.onload=function(){
+      try{
+        var data=JSON.parse(reader.result);
+        if(applySave(data)){
+          if(data.settings) Object.keys(data.settings).forEach(function(k){ SETTINGS[k]=data.settings[k]; });
+          applySettings(); saveGame(false);
+          setMsg.textContent="Zapis wczytany z pliku: poziom "+S.level+", "+Math.floor(S.coins)+" monet.";
+        } else setMsg.textContent="Ten plik nie wygląda na zapis Last Neon.";
+      }catch(e){ setMsg.textContent="Nie udało się odczytać pliku zapisu."; }
+    };
+    reader.readAsText(file);
+    cloudFile.value="";
+  });
+  document.getElementById("unstuckBtn").addEventListener("click",function(){
+    var spawn=REGIONS[S.startRegion]||{x:0,z:9};
+    player.position.set(spawn.x,0,spawn.z);
+    companion.position.set(spawn.x+1.9,0,spawn.z+1.4);
+    impulse.x=0; impulse.z=0;
+    setMsg.textContent="Postać odblokowana — Marcus stoi w rejonie startowym.";
+    playSound("camera");
+  });
+  document.getElementById("selfDestructBtn").addEventListener("click",function(){
+    S.deaths++; S.hp=S.maxHp; S.hunger=Math.max(S.hunger,50); S.energy=100;
+    var spawn=REGIONS[S.startRegion]||{x:0,z:9};
+    player.position.set(spawn.x,0,spawn.z);
+    companion.position.set(spawn.x+1.9,0,spawn.z+1.4);
+    refreshHud(); saveGame(false);
+    setMsg.textContent="Autodestrukcja wykonana. Marcus odradza się w rejonie startowym (śmierci: "+S.deaths+"). NEON zapisał ten czyn.";
+    if(typeof neonDeed==="function") neonDeed("destroy",-2,{quiet:true});
+    playSound("error");
+  });
+  document.getElementById("promoBtn").addEventListener("click",function(){
+    document.getElementById("promoRow").classList.toggle("open");
+  });
+  document.getElementById("promoApply").addEventListener("click",function(){
+    var code=document.getElementById("promoInput").value.trim().toUpperCase();
+    var usedKey="lastNeon.promo."+(window.__playerName||"gosc").toLowerCase();
+    if(code!=="NEONBETA"){ setMsg.textContent="Kod promocyjny nie działa w tej becie."; return; }
+    if(lsGet(usedKey)){ setMsg.textContent="Kod NEONBETA został już wykorzystany na tym koncie."; return; }
+    lsSet(usedKey,true);
+    S.coins+=100; S.crystal+=2; refreshHud("coins"); saveGame(false);
+    setMsg.textContent="Kod NEONBETA przyjęty: +100 monet i +2 kryształy energii. Amazing Legacy dziękuje testerom!";
+    playSound("quest");
+  });
+  document.getElementById("reportBtn").addEventListener("click",function(){
+    var report="Last Neon beta — zgłoszenie błędu\nKonto: "+(window.__playerName||"gość")+
+      "\nPoziom: "+S.level+" · region: "+S.startRegion+" · pozycja: "+
+      Math.round(player.position.x)+","+Math.round(player.position.z)+
+      "\nFPS limit: "+(SETTINGS.fpsLimit?"30":"wyłączony")+" · jakość: "+SETTINGS.quality;
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(report).then(function(){
+        setMsg.textContent="Raport błędu skopiowany — wklej go twórcy Amazing Legacy.";
+      },function(){ setMsg.textContent=report; });
+    } else setMsg.textContent=report;
+  });
+  document.getElementById("accountBtn").addEventListener("click",function(){
+    setMsg.textContent="Konto gracza: "+(window.__playerName||"gość")+
+      (isMarcus(window.__playerName)?" · ADMINISTRATOR (Echo, test bety)":"")+
+      " · poziom "+S.level+" · zapis lokalny w tej przeglądarce. Wylogowanie: odśwież grę.";
+  });
+})();
+</script>
+
 </body>
 </html>
