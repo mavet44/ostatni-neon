@@ -1,6 +1,7 @@
 #include "WeatherSubsystem.h"
 #include "NeonWorldSubsystem.h"
 #include "QBRAIN/QBRAINSubsystem.h"
+#include "QPY/SpatialProgramSubsystem.h"
 #include "LastNeonCharacter.h"
 #include "SurvivalComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -15,6 +16,10 @@ void UWeatherSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	if (UQBRAINSubsystem* QBRAIN = GetQBRAIN())
 	{
 		QBRAIN->OnForecastUpdated.AddDynamic(this, &UWeatherSubsystem::HandleQBRAINForecastUpdated);
+	}
+	if (USpatialProgramSubsystem* QPY = GetQPY())
+	{
+		QPY->OnEvaluationUpdated.AddDynamic(this, &UWeatherSubsystem::HandleQPYEvaluationUpdated);
 	}
 
 	LastWeatherDate = FDateTime::Now().GetDate();
@@ -32,6 +37,14 @@ void UWeatherSubsystem::Deinitialize()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(WeatherTimer);
+	}
+	if (UQBRAINSubsystem* QBRAIN = GetQBRAIN())
+	{
+		QBRAIN->OnForecastUpdated.RemoveDynamic(this, &UWeatherSubsystem::HandleQBRAINForecastUpdated);
+	}
+	if (USpatialProgramSubsystem* QPY = GetQPY())
+	{
+		QPY->OnEvaluationUpdated.RemoveDynamic(this, &UWeatherSubsystem::HandleQPYEvaluationUpdated);
 	}
 	Super::Deinitialize();
 }
@@ -63,10 +76,28 @@ UQBRAINSubsystem* UWeatherSubsystem::GetQBRAIN() const
 	return nullptr;
 }
 
+USpatialProgramSubsystem* UWeatherSubsystem::GetQPY() const
+{
+	if (UWorld* World = GetWorld())
+	{
+		return World->GetSubsystem<USpatialProgramSubsystem>();
+	}
+	return nullptr;
+}
+
 void UWeatherSubsystem::HandleQBRAINForecastUpdated(FQBRAINForecast Forecast)
 {
 	// Nowa prognoza Q-BRAIN może zmienić wagi pogody bieżącego dnia.
 	RefreshDailyWeather();
+}
+
+void UWeatherSubsystem::HandleQPYEvaluationUpdated(FQPYEvaluation Evaluation)
+{
+	// Nowa ewaluacja QPY może zmienić pola pogody regionu gracza.
+	if (Evaluation.Region == PlayerRegion)
+	{
+		RefreshDailyWeather();
+	}
 }
 
 ELastNeonWeather UWeatherSubsystem::ComputeDailyWeather() const
@@ -82,48 +113,70 @@ ELastNeonWeather UWeatherSubsystem::ComputeDailyWeather() const
 	const FDateTime Now = FDateTime::Now();
 	FRandomStream Stream(Now.GetYear() * 372 + Now.GetMonth() * 31 + Now.GetDay() + 104729);
 
-	// Q-BRAIN 4D: prognoza w zmiennej czasu t dostarcza wag pogody.
+	// Q-BRAIN 4D dostarcza prawdopodobieństw w zmiennej czasu t;
+	// QPY SPATIAL mnoży je przez pola pogodowe regionu gracza.
 	// Wybór pozostaje deterministyczny dla daty, a wydarzenie NEON-a
 	// nadal ma pierwszeństwo (obsłużone powyżej).
+	float ClearProbability = 0.5f;
+	float RainProbability = 0.3f;
+	float SnowProbability = 0.05f;
+	float NeonStormProbability = 0.15f;
+
+	bool bHasQBRAINForecast = false;
 	if (UQBRAINSubsystem* QBRAIN = GetQBRAIN())
 	{
 		const FQBRAINWeatherForecast Forecast = QBRAIN->GetWeatherForecast();
 		if (Forecast.bAvailable)
 		{
-			const float Roll01 = Stream.FRand();
-			float Cumulative = Forecast.ClearProbability;
-			if (Roll01 < Cumulative) return ELastNeonWeather::Clear;
-			Cumulative += Forecast.RainProbability;
-			if (Roll01 < Cumulative) return ELastNeonWeather::Rain;
-			Cumulative += Forecast.SnowProbability;
-			if (Roll01 < Cumulative) return ELastNeonWeather::Snow;
-			return ELastNeonWeather::NeonStorm;
+			ClearProbability = Forecast.ClearProbability;
+			RainProbability = Forecast.RainProbability;
+			SnowProbability = Forecast.SnowProbability;
+			NeonStormProbability = Forecast.NeonStormProbability;
+			bHasQBRAINForecast = true;
+		}
+	}
+	if (!bHasQBRAINForecast)
+	{
+		const int32 Month = Now.GetMonth();
+		const bool bWinter = Month == 12 || Month == 1 || Month == 2;
+		const bool bSummer = Month >= 6 && Month <= 8;
+		if (bWinter)
+		{
+			ClearProbability = 0.40f;
+			RainProbability = 0.15f;
+			SnowProbability = 0.40f;
+			NeonStormProbability = 0.05f;
+		}
+		else if (bSummer)
+		{
+			ClearProbability = 0.55f;
+			RainProbability = 0.30f;
+			SnowProbability = 0.0f;
+			NeonStormProbability = 0.15f;
 		}
 	}
 
-	const int32 Roll = Stream.RandRange(0, 99);
-	const int32 Month = Now.GetMonth();
-
-	const bool bWinter = Month == 12 || Month == 1 || Month == 2;
-	const bool bSummer = Month >= 6 && Month <= 8;
-
-	if (bWinter)
+	if (USpatialProgramSubsystem* QPY = GetQPY())
 	{
-		if (Roll < 40) return ELastNeonWeather::Snow;
-		if (Roll < 55) return ELastNeonWeather::Rain;
-		if (Roll < 60) return ELastNeonWeather::NeonStorm;
+		const TMap<FName, float> Weights = QPY->GetWeatherWeights(PlayerRegion);
+		ClearProbability *= Weights.FindRef(TEXT("Clear"), 1.0f);
+		RainProbability *= Weights.FindRef(TEXT("Rain"), 1.0f);
+		SnowProbability *= Weights.FindRef(TEXT("Snow"), 1.0f);
+		NeonStormProbability *= Weights.FindRef(TEXT("NeonStorm"), 1.0f);
+	}
+
+	const float Total = ClearProbability + RainProbability + SnowProbability + NeonStormProbability;
+	if (Total <= 0.0f)
+	{
 		return ELastNeonWeather::Clear;
 	}
-	if (bSummer)
-	{
-		if (Roll < 55) return ELastNeonWeather::Clear;
-		if (Roll < 85) return ELastNeonWeather::Rain;
-		return ELastNeonWeather::NeonStorm;
-	}
-	// Wiosna i jesień.
-	if (Roll < 50) return ELastNeonWeather::Clear;
-	if (Roll < 80) return ELastNeonWeather::Rain;
-	if (Roll < 85) return ELastNeonWeather::Snow;
+	const float Roll01 = Stream.FRand() * Total;
+	float Cumulative = ClearProbability;
+	if (Roll01 < Cumulative) return ELastNeonWeather::Clear;
+	Cumulative += RainProbability;
+	if (Roll01 < Cumulative) return ELastNeonWeather::Rain;
+	Cumulative += SnowProbability;
+	if (Roll01 < Cumulative) return ELastNeonWeather::Snow;
 	return ELastNeonWeather::NeonStorm;
 }
 

@@ -4,11 +4,13 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "LastNeonTypes.h"
 #include "QBRAIN/QBRAINTypes.h"
+#include "QPY/QPYTypes.h"
 #include "WeatherSubsystem.generated.h"
 
 class UNiagaraSystem;
 class ALastNeonCharacter;
 class UQBRAINSubsystem;
+class USpatialProgramSubsystem;
 
 /** Pogoda Meta Universum. Zmieniana raz na dzień gry (deterministycznie z daty). */
 UENUM(BlueprintType)
@@ -118,9 +120,13 @@ private:
 	bool IsNeonStormForcedByEvent() const;
 
 	UQBRAINSubsystem* GetQBRAIN() const;
+	USpatialProgramSubsystem* GetQPY() const;
 
 	UFUNCTION()
 	void HandleQBRAINForecastUpdated(FQBRAINForecast Forecast);
+
+	UFUNCTION()
+	void HandleQPYEvaluationUpdated(FQPYEvaluation Evaluation);
 
 	void WeatherTick();
 	void SpawnWeatherFX(ALastNeonCharacter* Player);

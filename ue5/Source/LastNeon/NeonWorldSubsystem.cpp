@@ -3,6 +3,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "QuestComponent.h"
 #include "QBRAIN/QBRAINSubsystem.h"
+#include "QPY/SpatialProgramSubsystem.h"
 #include "Responsibility/ResponsibilitySubsystem.h"
 #include "PlayerAccountSubsystem.h"
 #include "FateComponent.h"
@@ -914,6 +915,16 @@ void UNeonWorldSubsystem::OnPlayerDeed(AActor* Player, ELastNeonDeed Deed, float
 		QBRAIN->SimulateDeed(PlayerName, Deed, DeedRegion, MoralityBefore, 5);
 	}
 
+	// QPY SPATIAL: czyn przechodzi przez geometrię losu przy Domu NEON-a
+	// w czasie Q-BRAIN; aktywna ścieżka losu oferuje zadanie graczowi.
+	if (Player && GetWorld())
+	{
+		if (USpatialProgramSubsystem* QPY = GetWorld()->GetSubsystem<USpatialProgramSubsystem>())
+		{
+			QPY->EvaluatePlayerDeed(Player, Deed, MoralityScore);
+		}
+	}
+
 	SendDeedToCore(Player, Deed, MoralityScore);
 
 	// Księga odpowiedzialności: przydział zadania losu jest decyzją
@@ -1001,6 +1012,378 @@ FNeonRegionState UNeonWorldSubsystem::GetRegionState(ELastNeonRegion Region) con
 		}
 	}
 	return FNeonRegionState();
+}
+
+FString UNeonWorldSubsystem::BuildNeonReportWithSelfCriticism(const FString& BaseReport) const
+{
+	const FString Sentence = LastSelfCriticismSentence.IsEmpty()
+		? TEXT("Samokrytyka: NEON oznaczy niepewność, zamiast ukrywać ją za pewnością.")
+		: LastSelfCriticismSentence;
+	if (BaseReport.Contains(Sentence))
+	{
+		return BaseReport;
+	}
+	return BaseReport + TEXT(" ") + Sentence;
+}
+
+void UNeonWorldSubsystem::SendSCIRequest(const FString& Path, const FString& Verb, const FString& Body,
+	void (UNeonWorldSubsystem::*Callback)(FHttpRequestPtr, FHttpResponsePtr, bool))
+{
+	if (NeonCoreEndpoint.IsEmpty())
+	{
+		return;
+	}
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(NeonCoreEndpoint + Path);
+	Request->SetVerb(Verb);
+	if (!Body.IsEmpty())
+	{
+		Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+		Request->SetContentAsString(Body);
+	}
+	Request->OnProcessRequestComplete().BindUObject(this, Callback);
+	Request->ProcessRequest();
+}
+
+void UNeonWorldSubsystem::RequestSCIClaimsFromCore()
+{
+	SendSCIRequest(TEXT("/sci/claims?limit=80"), TEXT("GET"), FString(), &UNeonWorldSubsystem::OnSCIClaimsResponse);
+}
+
+void UNeonWorldSubsystem::RequestSCIErrorsFromCore()
+{
+	SendSCIRequest(TEXT("/sci/errors?limit=80"), TEXT("GET"), FString(), &UNeonWorldSubsystem::OnSCIErrorsResponse);
+}
+
+void UNeonWorldSubsystem::SubmitSCIClaim(const FString& ClaimText, bool bRunCycle)
+{
+	if (ClaimText.TrimStartAndEnd().IsEmpty())
+	{
+		return;
+	}
+	if (NeonCoreEndpoint.IsEmpty())
+	{
+		FNeonSCIClaim Claim;
+		Claim.Id = FString::Printf(TEXT("local_sci_%d"), SCIClaims.Num() + 1);
+		Claim.Text = ClaimText;
+		Claim.Kind = TEXT("generic");
+		Claim.Status = ESCIClaimStatus::Criticized;
+		Claim.StatusPl = GetSCIStatusDisplayName(Claim.Status);
+		Claim.Verdict = ESCIVerdict::Inconclusive;
+		Claim.Confidence = 0.3f;
+		Claim.Critiques.Add(TEXT("Offline: brak rdzenia NEON-a, więc twierdzenie nie może zostać zweryfikowane dowodami serwera."));
+		Claim.VerificationSummary = TEXT("Nierozstrzygnięte offline; wymaga rdzenia NEON-a i dowodów świata.");
+		Claim.SelfCriticismSentence = TEXT("Samokrytyka: bez rdzenia NEON-a nie zamienię hipotezy w decyzję.");
+		Claim.bDecisionAllowed = false;
+		Claim.bAllowedAsHypothesis = true;
+		UpsertSCIClaim(Claim);
+		LastSelfCriticismSentence = Claim.SelfCriticismSentence;
+		OnSCIUpdated.Broadcast();
+		return;
+	}
+	TSharedPtr<FJsonObject> Payload = MakeShareable(new FJsonObject());
+	Payload->SetStringField(TEXT("text"), ClaimText);
+	Payload->SetStringField(TEXT("source"), TEXT("Marcus admin"));
+	Payload->SetBoolField(TEXT("run_cycle"), bRunCycle);
+	FString Body;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Body);
+	FJsonSerializer::Serialize(Payload.ToSharedRef(), Writer);
+	SendSCIRequest(bRunCycle ? TEXT("/sci/cycle") : TEXT("/sci/claim"), TEXT("POST"), Body, &UNeonWorldSubsystem::OnSCICycleResponse);
+}
+
+void UNeonWorldSubsystem::RunSCICycleForClaim(const FString& ClaimId)
+{
+	if (ClaimId.IsEmpty() || NeonCoreEndpoint.IsEmpty())
+	{
+		return;
+	}
+	TSharedPtr<FJsonObject> Payload = MakeShareable(new FJsonObject());
+	Payload->SetStringField(TEXT("claim_id"), ClaimId);
+	FString Body;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Body);
+	FJsonSerializer::Serialize(Payload.ToSharedRef(), Writer);
+	SendSCIRequest(TEXT("/sci/cycle"), TEXT("POST"), Body, &UNeonWorldSubsystem::OnSCICycleResponse);
+}
+
+FNeonSCIClaim UNeonWorldSubsystem::ParseSCIClaimJson(const TSharedPtr<FJsonObject>& Object) const
+{
+	FNeonSCIClaim Claim;
+	if (!Object.IsValid())
+	{
+		return Claim;
+	}
+	Object->TryGetStringField(TEXT("id"), Claim.Id);
+	Object->TryGetStringField(TEXT("text"), Claim.Text);
+	Object->TryGetStringField(TEXT("kind"), Claim.Kind);
+	FString StatusName;
+	Object->TryGetStringField(TEXT("status"), StatusName);
+	Claim.Status = SCIStatusFromName(StatusName);
+	Claim.StatusPl = GetSCIStatusDisplayName(Claim.Status);
+	double Confidence = 0.5;
+	if (Object->TryGetNumberField(TEXT("confidence"), Confidence))
+	{
+		Claim.Confidence = FMath::Clamp(static_cast<float>(Confidence), 0.0f, 1.0f);
+	}
+	auto ReadEvidence = [&Object](const TCHAR* Field, TArray<FString>& Out)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Array = nullptr;
+		if (!Object->TryGetArrayField(Field, Array))
+		{
+			return;
+		}
+		for (const TSharedPtr<FJsonValue>& Value : *Array)
+		{
+			const TSharedPtr<FJsonObject>* EvidenceObj = nullptr;
+			FString Description;
+			if (Value->TryGetObject(EvidenceObj) && EvidenceObj && (*EvidenceObj).IsValid()
+				&& (*EvidenceObj)->TryGetStringField(TEXT("description"), Description))
+			{
+				Out.Add(Description);
+			}
+			else if (Value->TryGetString(Description))
+			{
+				Out.Add(Description);
+			}
+		}
+	};
+	ReadEvidence(TEXT("evidence_for"), Claim.EvidenceFor);
+	ReadEvidence(TEXT("evidence_against"), Claim.EvidenceAgainst);
+	const TArray<TSharedPtr<FJsonValue>>* CritiquesArray = nullptr;
+	if (Object->TryGetArrayField(TEXT("critiques"), CritiquesArray))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *CritiquesArray)
+		{
+			const TSharedPtr<FJsonObject>* CritiqueObj = nullptr;
+			FString CritiqueText;
+			if (Value->TryGetObject(CritiqueObj) && CritiqueObj && (*CritiqueObj).IsValid()
+				&& (*CritiqueObj)->TryGetStringField(TEXT("text"), CritiqueText))
+			{
+				Claim.Critiques.Add(CritiqueText);
+			}
+			else if (Value->TryGetString(CritiqueText))
+			{
+				Claim.Critiques.Add(CritiqueText);
+			}
+		}
+	}
+	const TSharedPtr<FJsonObject>* VerificationObj = nullptr;
+	if (Object->TryGetObjectField(TEXT("verification"), VerificationObj) && VerificationObj && (*VerificationObj).IsValid())
+	{
+		FString VerdictName;
+		(*VerificationObj)->TryGetStringField(TEXT("verdict"), VerdictName);
+		Claim.Verdict = SCIVerdictFromName(VerdictName);
+		(*VerificationObj)->TryGetStringField(TEXT("summary"), Claim.VerificationSummary);
+	}
+	Object->TryGetStringField(TEXT("corrected_claim_id"), Claim.CorrectedClaimId);
+	Object->TryGetStringField(TEXT("self_criticism_sentence"), Claim.SelfCriticismSentence);
+	const TSharedPtr<FJsonObject>* DecisionObj = nullptr;
+	if (Object->TryGetObjectField(TEXT("decision_use"), DecisionObj) && DecisionObj && (*DecisionObj).IsValid())
+	{
+		(*DecisionObj)->TryGetBoolField(TEXT("allowed"), Claim.bDecisionAllowed);
+		(*DecisionObj)->TryGetBoolField(TEXT("allowed_as_hypothesis"), Claim.bAllowedAsHypothesis);
+	}
+	return Claim;
+}
+
+FNeonSCIError UNeonWorldSubsystem::ParseSCIErrorJson(const TSharedPtr<FJsonObject>& Object) const
+{
+	FNeonSCIError Error;
+	if (!Object.IsValid())
+	{
+		return Error;
+	}
+	Object->TryGetStringField(TEXT("id"), Error.Id);
+	Object->TryGetStringField(TEXT("claim_id"), Error.ClaimId);
+	Object->TryGetStringField(TEXT("original_claim"), Error.OriginalClaim);
+	Object->TryGetStringField(TEXT("correction"), Error.Correction);
+	Object->TryGetStringField(TEXT("corrected_claim_id"), Error.CorrectedClaimId);
+	Object->TryGetStringField(TEXT("lesson"), Error.Lesson);
+	Object->TryGetStringField(TEXT("severity"), Error.Severity);
+	double Generation = 0.0;
+	if (Object->TryGetNumberField(TEXT("generation"), Generation))
+	{
+		Error.Generation = static_cast<int32>(Generation);
+	}
+	return Error;
+}
+
+void UNeonWorldSubsystem::UpsertSCIClaim(const FNeonSCIClaim& Claim)
+{
+	if (Claim.Id.IsEmpty())
+	{
+		return;
+	}
+	for (FNeonSCIClaim& Existing : SCIClaims)
+	{
+		if (Existing.Id == Claim.Id)
+		{
+			Existing = Claim;
+			return;
+		}
+	}
+	SCIClaims.Add(Claim);
+	while (SCIClaims.Num() > 120)
+	{
+		SCIClaims.RemoveAt(0);
+	}
+}
+
+void UNeonWorldSubsystem::OnSCIClaimsResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful)
+{
+	if (!bWasSuccessful || !Response.IsValid() || Response->GetResponseCode() != 200)
+	{
+		return;
+	}
+	TSharedPtr<FJsonObject> Json;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+	if (!FJsonSerializer::Deserialize(Reader, Json) || !Json.IsValid())
+	{
+		return;
+	}
+	const TArray<TSharedPtr<FJsonValue>>* ClaimsArray = nullptr;
+	if (Json->TryGetArrayField(TEXT("claims"), ClaimsArray))
+	{
+		SCIClaims.Reset();
+		for (const TSharedPtr<FJsonValue>& Value : *ClaimsArray)
+		{
+			const TSharedPtr<FJsonObject>* Obj = nullptr;
+			if (Value->TryGetObject(Obj) && Obj && (*Obj).IsValid())
+			{
+				SCIClaims.Add(ParseSCIClaimJson(*Obj));
+			}
+		}
+	}
+	FString Sentence;
+	if (Json->TryGetStringField(TEXT("last_self_criticism"), Sentence) && !Sentence.IsEmpty())
+	{
+		LastSelfCriticismSentence = Sentence;
+	}
+	OnSCIUpdated.Broadcast();
+}
+
+void UNeonWorldSubsystem::OnSCIErrorsResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful)
+{
+	if (!bWasSuccessful || !Response.IsValid() || Response->GetResponseCode() != 200)
+	{
+		return;
+	}
+	TSharedPtr<FJsonObject> Json;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+	if (!FJsonSerializer::Deserialize(Reader, Json) || !Json.IsValid())
+	{
+		return;
+	}
+	const TArray<TSharedPtr<FJsonValue>>* ErrorsArray = nullptr;
+	if (Json->TryGetArrayField(TEXT("errors"), ErrorsArray))
+	{
+		SCIErrors.Reset();
+		for (const TSharedPtr<FJsonValue>& Value : *ErrorsArray)
+		{
+			const TSharedPtr<FJsonObject>* Obj = nullptr;
+			if (Value->TryGetObject(Obj) && Obj && (*Obj).IsValid())
+			{
+				SCIErrors.Add(ParseSCIErrorJson(*Obj));
+			}
+		}
+	}
+	OnSCIUpdated.Broadcast();
+}
+
+void UNeonWorldSubsystem::OnSCICycleResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful)
+{
+	if (!bWasSuccessful || !Response.IsValid() || Response->GetResponseCode() != 200)
+	{
+		return;
+	}
+	TSharedPtr<FJsonObject> Json;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+	if (!FJsonSerializer::Deserialize(Reader, Json) || !Json.IsValid())
+	{
+		return;
+	}
+	const TSharedPtr<FJsonObject>* ClaimObj = nullptr;
+	if (Json->TryGetObjectField(TEXT("claim"), ClaimObj) && ClaimObj && (*ClaimObj).IsValid())
+	{
+		UpsertSCIClaim(ParseSCIClaimJson(*ClaimObj));
+	}
+	const TSharedPtr<FJsonObject>* CorrectedObj = nullptr;
+	if (Json->TryGetObjectField(TEXT("corrected_claim"), CorrectedObj) && CorrectedObj && (*CorrectedObj).IsValid())
+	{
+		UpsertSCIClaim(ParseSCIClaimJson(*CorrectedObj));
+	}
+	FString Sentence;
+	if (Json->TryGetStringField(TEXT("self_criticism_sentence"), Sentence) && !Sentence.IsEmpty())
+	{
+		LastSelfCriticismSentence = Sentence;
+		OnNeonMessage.Broadcast(TEXT("NEON — SCI"), BuildNeonReportWithSelfCriticism(TEXT("Cykl SCI zakończony.")));
+	}
+	OnSCIUpdated.Broadcast();
+	RequestSCIClaimsFromCore();
+	RequestSCIErrorsFromCore();
+}
+
+void UNeonWorldSubsystem::RunLocalSCIEvolutionCritique(int32 BestVariant, const TArray<float>& VariantScores)
+{
+	static const TArray<FString> VariantNames = { TEXT("łagodny"), TEXT("zrównoważony"), TEXT("odważny") };
+	const FString ChosenId = FString::Printf(TEXT("local_sci_evolution_%d_%d"), WorldGeneration + 1, BestVariant);
+	float BestScore = VariantScores.IsValidIndex(BestVariant) ? VariantScores[BestVariant] : 0.0f;
+	float RunnerUpScore = -FLT_MAX;
+	for (int32 Index = 0; Index < VariantScores.Num(); ++Index)
+	{
+		if (Index != BestVariant)
+		{
+			RunnerUpScore = FMath::Max(RunnerUpScore, VariantScores[Index]);
+		}
+	}
+	const float Margin = RunnerUpScore == -FLT_MAX ? 0.0f : BestScore - RunnerUpScore;
+	const float ChosenConfidence = FMath::Clamp(0.58f + Margin * 0.04f, 0.5f, 0.8f);
+
+	for (int32 Variant = 0; Variant < 3; ++Variant)
+	{
+		FNeonSCIClaim Claim;
+		Claim.Id = FString::Printf(TEXT("local_sci_evolution_%d_%d"), WorldGeneration + 1, Variant);
+		Claim.Text = FString::Printf(TEXT("Wariant %s jest najlepszym wyborem ewolucji pokolenia %d."), *VariantNames[Variant], WorldGeneration + 1);
+		Claim.Kind = TEXT("evolution_variant");
+		Claim.Critiques.Add(TEXT("Offline: lokalna projekcja nie widzi pełnej trajektorii Q-BRAIN ani danych rdzenia."));
+		Claim.EvidenceFor.Add(FString::Printf(TEXT("Lokalny wynik wariantu: %.2f."), VariantScores.IsValidIndex(Variant) ? VariantScores[Variant] : 0.0f));
+		if (Variant == BestVariant)
+		{
+			Claim.Status = ESCIClaimStatus::Verified;
+			Claim.Verdict = ESCIVerdict::PartiallySupported;
+			Claim.Confidence = ChosenConfidence;
+			Claim.VerificationSummary = TEXT("Wariant wybrany po lokalnej krytyce trzech wariantów; pewność ograniczona trybem offline.");
+			Claim.SelfCriticismSentence = FString::Printf(
+				TEXT("Samokrytyka: wybrałem wariant %s po krytyce trzech wariantów, ale pewność ograniczam do %.2f, bo tryb offline nie widzi pełnej trajektorii Q-BRAIN."),
+				*VariantNames[Variant], Claim.Confidence);
+			Claim.bDecisionAllowed = true;
+			Claim.bAllowedAsHypothesis = false;
+			LastSelfCriticismSentence = Claim.SelfCriticismSentence;
+		}
+		else
+		{
+			Claim.Status = ESCIClaimStatus::Corrected;
+			Claim.Verdict = ESCIVerdict::Refuted;
+			Claim.Confidence = 0.18f;
+			Claim.VerificationSummary = FString::Printf(TEXT("Lokalna krytyka wskazała wariant %s jako lepszy."), *VariantNames[BestVariant]);
+			Claim.CorrectedClaimId = ChosenId;
+			Claim.SelfCriticismSentence = FString::Printf(TEXT("Samokrytyka: twierdzenie o optymalności wariantu %s nie przetrwało lokalnej krytyki."), *VariantNames[Variant]);
+			Claim.bDecisionAllowed = false;
+			Claim.bAllowedAsHypothesis = false;
+			FNeonSCIError Error;
+			Error.Id = FString::Printf(TEXT("local_sci_error_%d_%d"), WorldGeneration + 1, Variant);
+			Error.ClaimId = Claim.Id;
+			Error.OriginalClaim = Claim.Text;
+			Error.Correction = FString::Printf(TEXT("Wariant %s jest najlepszym lokalnym wyborem ewolucji pokolenia %d."), *VariantNames[BestVariant], WorldGeneration + 1);
+			Error.CorrectedClaimId = ChosenId;
+			Error.Lesson = TEXT("Wariant odrzucony przez krytykę nie może sterować decyzją ewolucyjną.");
+			Error.Severity = TEXT("low");
+			Error.Generation = WorldGeneration + 1;
+			SCIErrors.Add(Error);
+		}
+		Claim.StatusPl = GetSCIStatusDisplayName(Claim.Status);
+		UpsertSCIClaim(Claim);
+	}
+	OnSCIUpdated.Broadcast();
 }
 
 void UNeonWorldSubsystem::SendDeedToCore(AActor* Player, ELastNeonDeed Deed, float MoralityScore)

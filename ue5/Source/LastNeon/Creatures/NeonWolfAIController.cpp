@@ -4,6 +4,7 @@
 #include "SurvivalComponent.h"
 #include "NeonWorldSubsystem.h"
 #include "WeatherSubsystem.h"
+#include "QPY/SpatialProgramSubsystem.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "NavigationSystem.h"
@@ -182,8 +183,46 @@ void ANeonWolfAIController::FleeFrom(FVector ThreatLocation)
 	MoveToLocation(FleeTarget, 60.0f);
 }
 
+bool ANeonWolfAIController::TryGetQPYMigrationTarget(FVector& OutTarget) const
+{
+	if (!Wolf.IsValid() || !GetWorld())
+	{
+		return false;
+	}
+	USpatialProgramSubsystem* QPY = GetWorld()->GetSubsystem<USpatialProgramSubsystem>();
+	if (!QPY)
+	{
+		return false;
+	}
+	FVector Waypoint = FVector::ZeroVector;
+	if (!QPY->GetMigrationWaypoint(TEXT("Neonowy wilk"), Wolf->GetActorLocation(), Waypoint))
+	{
+		return false;
+	}
+	// Punkt trasy QPY rzutujemy na navmesh, żeby wilk szedł po terenie.
+	if (UNavigationSystemV1* NavSystem = UNavigationSystemV1::GetCurrent(GetWorld()))
+	{
+		FNavLocation NavLocation;
+		if (NavSystem->ProjectPointToNavigation(Waypoint, NavLocation, FVector(20000.0f, 20000.0f, 50000.0f)))
+		{
+			OutTarget = NavLocation.Location;
+			return true;
+		}
+	}
+	OutTarget = Waypoint;
+	return true;
+}
+
 void ANeonWolfAIController::PickWanderTarget()
 {
+	// QPY SPATIAL: aktywna ścieżka migracji prowadzi stado przez regiony.
+	FVector MigrationTarget = FVector::ZeroVector;
+	if (TryGetQPYMigrationTarget(MigrationTarget))
+	{
+		WanderTarget = MigrationTarget;
+		bHasWanderTarget = true;
+		return;
+	}
 	if (UNavigationSystemV1* NavSystem = UNavigationSystemV1::GetCurrent(GetWorld()))
 	{
 		FNavLocation NavLocation;

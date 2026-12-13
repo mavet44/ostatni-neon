@@ -101,6 +101,7 @@ private:
 
 	void FleeFrom(FVector ThreatLocation);
 	void PickWanderTarget();
+	bool TryGetQPYMigrationTarget(FVector& OutTarget) const;
 	void TryBite(AActor* Player);
 	void ApplyStateSpeed();
 

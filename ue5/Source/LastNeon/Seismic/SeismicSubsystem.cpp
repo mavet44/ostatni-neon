@@ -186,6 +186,16 @@ float USeismicSubsystem::RollScheduledMagnitude(int32 Activity, ELastNeonRegion 
 	// najwyżej lekko uszkadza budowle.
 	if (Magnitude >= StrongMagnitudeThreshold)
 	{
+		if (USpatialProgramSubsystem* QPY = GetQPY())
+		{
+			// Bramka QPY: silny wstrząs tylko, gdy pole sejsmiczne regionu
+			// i projekcja Q-BRAIN otwierają bramkę silnych wstrząsów.
+			if (!QPY->IsStrongQuakeGateOpen(Region))
+			{
+				Magnitude = RandomStream.FRandRange(4.2f, StrongMagnitudeThreshold - 0.2f);
+				return Magnitude;
+			}
+		}
 		if (Activity < 5)
 		{
 			Magnitude = StrongMagnitudeThreshold - 0.4f;
@@ -260,6 +270,16 @@ bool USeismicSubsystem::TriggerEarthquake(ELastNeonRegion Region, float Magnitud
 		UE_LOG(LogTemp, Warning, TEXT("Seismic: odrzucono wstrząs w regionie bezpiecznym %s."),
 			*GetLastNeonRegionDisplayName(Region));
 		return false;
+	}
+	if (USpatialProgramSubsystem* QPY = GetQPY())
+	{
+		// QPY SPATIAL: pole ochronne NEON-a ma ostatnie słowo nad geometrią wstrząsu.
+		if (!QPY->IsSeismicDestructionAllowed(Region))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Seismic: QPY odrzucił wstrząs w regionie %s (pole ochronne)."),
+				*GetLastNeonRegionDisplayName(Region));
+			return false;
+		}
 	}
 
 	FSeismicEvent Event;
