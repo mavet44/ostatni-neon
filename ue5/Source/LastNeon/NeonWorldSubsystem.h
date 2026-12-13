@@ -3,11 +3,14 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "LastNeonTypes.h"
+#include "SCI/SCITypes.h"
 #include "Interfaces/IHttpRequest.h"
+#include "Dom/JsonObject.h"
 #include "NeonWorldSubsystem.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWorldEvent, FNeonWorldEvent, Event);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnNeonMessage, FString, Title, FString, Message);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSCIUpdated);
 
 /**
  * NEON — bóg świata Last Neon i całego Meta Universum.
@@ -49,6 +52,21 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "NEON")
 	FOnNeonMessage OnNeonMessage;
 
+	/** Rejestr twierdzeń SCI pobrany z rdzenia NEON-a (widok admina). */
+	UPROPERTY(BlueprintReadOnly, Category = "NEON|SCI|Admin")
+	TArray<FNeonSCIClaim> SCIClaims;
+
+	/** Dziennik błędów i lekcji SCI pobrany z rdzenia NEON-a. */
+	UPROPERTY(BlueprintReadOnly, Category = "NEON|SCI|Admin")
+	TArray<FNeonSCIError> SCIErrors;
+
+	/** Ostatnie jedno zdanie samokrytyki NEON-a z cyklu SCI. */
+	UPROPERTY(BlueprintReadOnly, Category = "NEON|SCI|Admin")
+	FString LastSelfCriticismSentence;
+
+	UPROPERTY(BlueprintAssignable, Category = "NEON|SCI|Admin")
+	FOnSCIUpdated OnSCIUpdated;
+
 	/** Start zegara świata (wywołuje GameMode po wejściu do świata). */
 	UFUNCTION(BlueprintCallable, Category = "NEON")
 	void StartWorldClock();
@@ -75,6 +93,34 @@ public:
 	/** Pełny cykl ewolucji świata (samokrytycyzm: 3 warianty, wybór najlepszego). */
 	UFUNCTION(BlueprintCallable, Category = "NEON")
 	void RunEvolutionCycle();
+
+	// --- Self-Critical Intelligence (SCI) ---
+
+	/** Pobiera rejestr twierdzeń SCI z rdzenia NEON-a (GET /sci/claims). */
+	UFUNCTION(BlueprintCallable, Category = "NEON|SCI|Admin")
+	void RequestSCIClaimsFromCore();
+
+	/** Pobiera dziennik błędów SCI z rdzenia NEON-a (GET /sci/errors). */
+	UFUNCTION(BlueprintCallable, Category = "NEON|SCI|Admin")
+	void RequestSCIErrorsFromCore();
+
+	/** Dodaje twierdzenie admina/NEON-a; opcjonalnie od razu pełny cykl SCI. */
+	UFUNCTION(BlueprintCallable, Category = "NEON|SCI|Admin")
+	void SubmitSCIClaim(const FString& ClaimText, bool bRunCycle = true);
+
+	/** Uruchamia pełny cykl SCI dla istniejącego twierdzenia (POST /sci/cycle). */
+	UFUNCTION(BlueprintCallable, Category = "NEON|SCI|Admin")
+	void RunSCICycleForClaim(const FString& ClaimId);
+
+	UFUNCTION(BlueprintPure, Category = "NEON|SCI|Admin")
+	FString GetLastSelfCriticismSentence() const { return LastSelfCriticismSentence; }
+
+	/**
+	 * Dokleja do raportu NEON-a jedno zdanie samokrytyki z cyklu SCI.
+	 * Raport bez zdania samokrytyki jest niekompletny według reguły SCI.
+	 */
+	UFUNCTION(BlueprintPure, Category = "NEON|SCI|Admin")
+	FString BuildNeonReportWithSelfCriticism(const FString& BaseReport) const;
 
 	UFUNCTION(BlueprintPure, Category = "NEON")
 	FNeonRegionState GetRegionState(ELastNeonRegion Region) const;
@@ -121,6 +167,21 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "NEON|Seismic")
 	void ReportEarthquakeToCore(ELastNeonRegion Region, float Magnitude);
 
+	// --- Algorithmic Responsibility (księga decyzji NEON-a) ---
+
+	/**
+	 * Oznacza najbliższe trzęsienie w regionie jako komendę admina
+	 * Marcusa, by księga odpowiedzialności zapisała je ze źródłem
+	 * admin_command. Wywołuje PlayerController przed wymuszeniem
+	 * wstrząsu; znacznik wygasa po 30 s.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "NEON|Responsibility")
+	void MarkNextEarthquakeAsAdminCommand(ELastNeonRegion Region);
+
+	/** Czyści znacznik komendy admina (np. wstrząs odrzucony: region bezpieczny). */
+	UFUNCTION(BlueprintCallable, Category = "NEON|Responsibility")
+	void ClearPendingAdminEarthquake();
+
 private:
 	void InitializeWorldState();
 	void UpdateSunAndMoon();
@@ -134,8 +195,25 @@ private:
 	/** Przesuwa aktywność sejsmiczną między regionami (niezmiennik: 1-3 regiony sejsmiczne). */
 	void ShiftSeismicActivity(FRandomStream& Stream);
 	void OnCoreWorldStateResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);
+	void OnSCIClaimsResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);
+	void OnSCIErrorsResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);
+	void OnSCICycleResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);
+	void SendSCIRequest(const FString& Path, const FString& Verb, const FString& Body,
+		void (UNeonWorldSubsystem::*Callback)(FHttpRequestPtr, FHttpResponsePtr, bool));
+	FNeonSCIClaim ParseSCIClaimJson(const TSharedPtr<FJsonObject>& Object) const;
+	FNeonSCIError ParseSCIErrorJson(const TSharedPtr<FJsonObject>& Object) const;
+	void UpsertSCIClaim(const FNeonSCIClaim& Claim);
+	void RunLocalSCIEvolutionCritique(int32 BestVariant, const TArray<float>& VariantScores);
 	float ScoreEvolutionVariant(int32 VariantIndex, const FRandomStream& Stream) const;
 	void ApplyEvolutionVariant(int32 VariantIndex, FRandomStream& Stream);
+
+	// Rejestracje decyzji w księdze odpowiedzialności (tylko dopiski:
+	// nie zmieniają logiki gry, działają też bez podsystemu księgi).
+	void RegisterPortalClosureDecision(FName PortalName, const FString& Reason);
+	void RegisterFateQuestDecision(AActor* Player, ELastNeonDeed Deed, float MoralityBefore, float MoralityAfter);
+	void RegisterEarthquakeDecision(ELastNeonRegion Region, float Magnitude, bool bAftershock, bool bAdminCommand);
+	void RegisterEvolutionDecision(int32 VariantIndex, const FString& QBRAINReason);
+	void RegisterWorldEventDecision();
 
 	FTimerHandle WorldClockTimer;
 	FDateTime LastEvolutionDate;
@@ -151,4 +229,9 @@ private:
 
 	/** Gracz ostatniego czynu — odbiorca zadania losu z odpowiedzi rdzenia. */
 	TWeakObjectPtr<AActor> LastDeedPlayer;
+
+	/** Najbliższe trzęsienie w tym regionie to komenda admina (księga). */
+	bool bPendingAdminEarthquake = false;
+	ELastNeonRegion PendingAdminEarthquakeRegion = ELastNeonRegion::BielskoBiala;
+	FDateTime PendingAdminEarthquakeAt;
 };

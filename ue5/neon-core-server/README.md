@@ -379,6 +379,60 @@ programy QPY (`GET /qpy/program`).
 Bieżący plan pokolenia NEON-a: cele, wariant ewolucji, działania
 (zadania losu, ratunkowe, obserwacje regionów) oraz wagi decyzji.
 
+## Algorithmic Responsibility — księga decyzji NEON-a
+
+> Algorithmic Responsibility — system odpowiedzialności
+> algorytmicznej: śledzenie decyzji, przesłanek, skutków i błędów.
+
+Moduł `responsibility.py` prowadzi księgę decyzji NEON-a: każda
+decyzja (ewolucja, wydarzenie świata, zadanie losu, trzęsienie ziemi,
+zamknięcie portalu, korekta algorytmu, plan METASeed) jest zapisywana
+z przesłankami (twierdzenia SCI z dowodami i pewnością, projekcja
+Q-BRAIN 4D), oczekiwanymi skutkami i baseline świata. Po horyzoncie
+oceny księga mierzy rzeczywiste skutki, wykrywa błędy (przesłanka /
+projekcja / wykonanie / zdarzenie losowe) i stosuje korekty (SCI,
+uczenie METASeed, korekta algorytmu; poważny błąd → raport do admina).
+NEON odpowiada za decyzje autonomiczne, Marcus za wymuszone komendą
+(`source=admin_command`). Księga ma hash-łańcuch SHA-256 — manipulacja
+wpisem jest wykrywana w audycie. Szczegóły:
+`../docs/ALGORITHMIC_RESPONSIBILITY.md`.
+
+### `GET /responsibility/decisions?limit=50&status=&type=`
+
+```bash
+curl "http://127.0.0.1:8777/responsibility/decisions?limit=10"
+```
+
+### `GET /responsibility/decision?id=DEC-000001`
+
+Jedna decyzja z pełnym łańcuchem przesłanek, skutkami, błędem i korektą.
+
+### `POST /responsibility/decision`
+
+Rejestracja decyzji z gry/admina (np. komenda admina z UE5):
+
+```bash
+curl -X POST http://127.0.0.1:8777/responsibility/decision \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"admin_command","title":"NeonEarthquake Krakow 6.5","source":"admin_command","actor":"Marcus","expected_effects":[{"metric":"region_danger:Krakow","expected_delta":1,"tolerance":1.5}],"horizon_generations":1}'
+```
+
+### `POST /responsibility/evaluate`
+
+Ewaluacja jednej decyzji (`{"id": "DEC-000001"}`) albo wszystkich
+należnych (`{}`).
+
+### `GET /responsibility/errors`
+
+Błędy decyzji i zastosowane korekty.
+
+### `GET /responsibility/audit`
+
+Raport audytu dla admina: decyzje wg typu/źródła/statusu, błędy wg
+klas, trafność projekcji (średni błąd bezwzględny), integralność
+hash-łańcucha, decyzje oczekujące na ewaluację i poważne błędy.
+Czat admina: zapytaj NEON-a o „audyt".
+
 ## Połączenie z UE5
 
 W grze ustaw endpoint rdzenia na adres serwera:

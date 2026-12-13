@@ -218,6 +218,7 @@ namespace
 void UQBRAINSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	Collection.InitializeDependency<UNeonWorldSubsystem>();
 	RefreshLocalAdminTimeline();
 }
 

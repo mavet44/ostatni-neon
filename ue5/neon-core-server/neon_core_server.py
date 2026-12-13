@@ -2036,6 +2036,18 @@ class NeonCore:
         # gatunkach i graczach; pozostają hipotezami do krytyki/weryfikacji.
         sci.generate_claims(state, contract=qbrain_contract(), limit=80)
 
+        # Po zastosowaniu wariantu świat osiągnął nowe pokolenie: ewaluuj
+        # decyzje, których horyzont oceny właśnie dobiegł końca (skutki
+        # mierzone na stanie nowego pokolenia, przed rejestracją decyzji
+        # bieżącego cyklu).
+        due_now = responsibility.evaluate_due(state)
+        if due_now.get("evaluated"):
+            responsibility_evaluations = {
+                "ok": True,
+                "evaluated": (responsibility_evaluations.get("evaluated", []) + due_now["evaluated"]),
+                "count": len(responsibility_evaluations.get("evaluated", [])) + len(due_now["evaluated"]),
+            }
+
         # Algorithmic Responsibility: decyzje tego cyklu trafiają do księgi.
         # Decyzja ewolucyjna: przesłanki = projekcja Q-BRAIN + samokrytyka SCI;
         # skutki oczekiwane = pierwszy krok projekcji (delty fitness gatunków),
@@ -2131,13 +2143,18 @@ class NeonCore:
                 "data_refs": [f"adjustment:{adjustment['parameter']}"],
             },
             expected_effects=[{
+                # Skutek wykonawczy: korekta została zapisana w rejestrze korekt
+                # (delta liczona do chwili rejestracji decyzji; SCI i inne
+                # korekty cyklu mogą dopisać własne wpisy).
                 "metric": "algorithm_adjustments_count:world",
-                "expected_delta": 1,
-                "tolerance": 2,
+                "expected_delta": len(state.get("algorithm_adjustments", []))
+                - int(responsibility_baseline.get("algorithm_adjustments_count", 0)),
+                "tolerance": 0,
             }],
-            horizon_generations=1,
+            horizon_generations=0,
             baseline=responsibility_baseline,
         )
+        responsibility.evaluate_decision(state, correction_decision["id"])
         responsibility_decisions = [evolution_decision["id"], event_decision["id"], correction_decision["id"]]
         if state["event"].get("seismic"):
             quake_decision = responsibility.register_decision(
@@ -2347,6 +2364,27 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, core.metaseed_memory(limit=_query_int(query, "limit", 40)))
         elif path == "/metaseed/plan":
             self._send_json(200, core.metaseed_plan())
+        elif path == "/responsibility/decisions":
+            status_values = query.get("status") or []
+            type_values = query.get("type") or []
+            self._send_json(200, core.responsibility_decisions(
+                limit=_query_int(query, "limit", 50),
+                status=status_values[0] if status_values else None,
+                decision_type=type_values[0] if type_values else None,
+            ))
+        elif path == "/responsibility/decision":
+            id_values = query.get("id") or []
+            decision_id = id_values[0].strip() if id_values else ""
+            if not decision_id:
+                self._send_error_json(
+                    400, "Brak identyfikatora decyzji (parametr 'id', np. /responsibility/decision?id=DEC-000001).")
+                return
+            result = core.responsibility_decision(decision_id)
+            self._send_json(200 if result.get("ok") else 404, result)
+        elif path == "/responsibility/errors":
+            self._send_json(200, core.responsibility_errors())
+        elif path == "/responsibility/audit":
+            self._send_json(200, core.responsibility_audit())
         elif path == "/admin/messages":
             self._send_json(200, core.admin_messages())
         elif path == "/":
@@ -2382,11 +2420,17 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
                     "POST /metaseed/cycle",
                     "GET /metaseed/memory",
                     "GET /metaseed/plan",
+                    "GET /responsibility/decisions",
+                    "GET /responsibility/decision",
+                    "POST /responsibility/decision",
+                    "POST /responsibility/evaluate",
+                    "GET /responsibility/errors",
+                    "GET /responsibility/audit",
                     "GET /admin/messages",
                     "POST /admin/messages",
                 ],
             })
-        elif path in ("/deed", "/witness", "/evolve", "/earthquake", "/qbrain/project", "/qbrain/simulate-deed", "/qpy/evaluate", "/qpy/node", "/qpy/edge", "/sci/claim", "/sci/critique", "/sci/verify", "/sci/cycle", "/metaseed/cycle"):
+        elif path in ("/deed", "/witness", "/evolve", "/earthquake", "/qbrain/project", "/qbrain/simulate-deed", "/qpy/evaluate", "/qpy/node", "/qpy/edge", "/sci/claim", "/sci/critique", "/sci/verify", "/sci/cycle", "/metaseed/cycle", "/responsibility/decision", "/responsibility/evaluate"):
             self._send_error_json(405, f"Metoda GET niedozwolona dla {path}; użyj POST.")
         else:
             self._send_error_json(404, f"Nieznana ścieżka: {path}")
@@ -2422,14 +2466,34 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
             self._handle_sci_cycle(core)
         elif path == "/metaseed/cycle":
             self._handle_metaseed_cycle(core)
+        elif path == "/responsibility/decision":
+            self._handle_responsibility_decision(core)
+        elif path == "/responsibility/evaluate":
+            self._handle_responsibility_evaluate(core)
         elif path == "/admin/messages":
             self._handle_admin_message(core)
-        elif path in ("/health", "/world-state", "/reputation", "/qbrain/timeline", "/qbrain/forecast", "/qpy/program", "/qpy/conflicts", "/sci/claims", "/sci/errors", "/sci/status", "/metaseed/state", "/metaseed/memory", "/metaseed/plan"):
+        elif path in ("/health", "/world-state", "/reputation", "/qbrain/timeline", "/qbrain/forecast", "/qpy/program", "/qpy/conflicts", "/sci/claims", "/sci/errors", "/sci/status", "/metaseed/state", "/metaseed/memory", "/metaseed/plan", "/responsibility/decisions", "/responsibility/decision", "/responsibility/errors", "/responsibility/audit"):
             self._send_error_json(405, f"Metoda POST niedozwolona dla {path}; użyj GET.")
         else:
             self._send_error_json(404, f"Nieznana ścieżka: {path}")
 
     # -- endpointy -------------------------------------------------------------
+
+    def _handle_responsibility_decision(self, core):
+        payload = self._read_json_body()
+        if payload is None:
+            return
+        result = core.responsibility_register(payload)
+        self._send_json(200 if result.get("ok") else 400, result)
+
+    def _handle_responsibility_evaluate(self, core):
+        payload = self._read_optional_json_body()
+        if payload is None:
+            return
+        raw_id = payload.get("id", payload.get("decision_id"))
+        decision_id = str(raw_id).strip() if raw_id is not None else None
+        result = core.responsibility_evaluate(decision_id or None)
+        self._send_json(200 if result.get("ok") else 404, result)
 
     def _handle_metaseed_cycle(self, core):
         payload = self._read_optional_json_body()
@@ -2576,7 +2640,9 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
         if not isinstance(magnitude, (int, float)) or isinstance(magnitude, bool):
             self._send_error_json(400, "Magnituda musi być liczbą 1-9 (pole 'magnitude').")
             return
-        result = core.register_earthquake(region, magnitude, payload.get("timestamp"))
+        result = core.register_earthquake(
+            region, magnitude, payload.get("timestamp"),
+            source=str(payload.get("source") or "game_report"))
         self._send_json(200 if result.get("ok") else 400, result)
 
     def _handle_evolve(self, core):
@@ -2706,6 +2772,65 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
         result = core.qpy_add_edge(payload)
         self._send_json(200 if result.get("ok") else 400, result)
 
+    def _prepare_sci_payload(self, payload):
+        raw_region = payload.get("region")
+        if raw_region is not None:
+            region = normalize_region(raw_region)
+            if region is None:
+                self._send_error_json(400, "Nieznany region (pole 'region').", {"known_regions": REGION_ORDER})
+                return None
+            payload["region"] = region
+        return payload
+
+    def _handle_sci_claim(self, core):
+        payload = self._read_json_body()
+        if payload is None:
+            return
+        payload = self._prepare_sci_payload(payload)
+        if payload is None:
+            return
+        result = core.sci_add_claim(payload)
+        self._send_json(200 if result.get("ok") else 400, result)
+
+    def _handle_sci_critique(self, core):
+        payload = self._read_optional_json_body()
+        if payload is None:
+            return
+        payload = self._prepare_sci_payload(payload)
+        if payload is None:
+            return
+        if not (payload.get("claim_id") or payload.get("id") or payload.get("text") or payload.get("claim")):
+            self._send_error_json(400, "Brak claim_id albo treści twierdzenia (pole 'claim_id'/'text').")
+            return
+        result = core.sci_critique(payload)
+        self._send_json(200 if result.get("ok") else 400, result)
+
+    def _handle_sci_verify(self, core):
+        payload = self._read_optional_json_body()
+        if payload is None:
+            return
+        payload = self._prepare_sci_payload(payload)
+        if payload is None:
+            return
+        if not (payload.get("claim_id") or payload.get("id") or payload.get("text") or payload.get("claim")):
+            self._send_error_json(400, "Brak claim_id albo treści twierdzenia (pole 'claim_id'/'text').")
+            return
+        result = core.sci_verify(payload)
+        self._send_json(200 if result.get("ok") else 400, result)
+
+    def _handle_sci_cycle(self, core):
+        payload = self._read_optional_json_body()
+        if payload is None:
+            return
+        payload = self._prepare_sci_payload(payload)
+        if payload is None:
+            return
+        if not (payload.get("claim_id") or payload.get("id") or payload.get("text") or payload.get("claim")):
+            self._send_error_json(400, "Brak claim_id albo treści twierdzenia (pole 'claim_id'/'text').")
+            return
+        result = core.sci_cycle(payload)
+        self._send_json(200 if result.get("ok") else 400, result)
+
     def _handle_admin_message(self, core):
         payload = self._read_json_body()
         if payload is None:
@@ -2749,6 +2874,10 @@ def main(argv=None):
     print("           GET /qbrain/timeline, POST /qbrain/project, GET /qbrain/forecast,", flush=True)
     print("           POST /qbrain/simulate-deed, GET /qpy/program, POST /qpy/evaluate,", flush=True)
     print("           POST /qpy/node, POST /qpy/edge, GET /qpy/conflicts,", flush=True)
+    print("           GET /sci/claims, POST /sci/claim, POST /sci/critique, POST /sci/verify,", flush=True)
+    print("           POST /sci/cycle, GET /sci/errors, GET /sci/status,", flush=True)
+    print("           GET /responsibility/decisions, GET /responsibility/audit,", flush=True)
+    print("           POST /responsibility/evaluate, GET /responsibility/errors,", flush=True)
     print("           GET /admin/messages, POST /admin/messages", flush=True)
     print("Zatrzymanie: Ctrl+C", flush=True)
     print("=" * 64, flush=True)

@@ -57,6 +57,7 @@ i Google Play; na czas rozwoju gra testowana jest na PC/Mac i urządzeniach.
   - `NeonWorldSubsystem` — interfejs do rdzenia NEON-a: czas rzeczywisty, ewolucja, wydarzenia, fabuła
   - `QBRAIN/` — Q-BRAIN 4D: model obliczeniowy 3D + czas t (projekcje wariantów, prognozy regionów/sejsmiki/migracji/pogody, symulacje czynów, oś czasu admina); czas jest zmienną obliczeniową, nie dowodem dodatkowego wymiaru przestrzennego
   - `METASeed/` — METASeed: architektura poznawcza NEON-a (percepcja, pamięć, uczenie, rozumowanie, planowanie, model świata, refleksja SCI); klient cyklu poznawczego + panel admina Marcusa
+  - `Responsibility/` — Algorithmic Responsibility: księga decyzji NEON-a (przesłanki SCI/Q-BRAIN, oczekiwane i rzeczywiste skutki, błędy i korekty, hash-łańcuch, audyt); klient księgi + panel admina
   - `PlayerAccountSubsystem` — konta graczy, admin Marcus, zapis postępu
   - `LastNeonSaveGame` — zapis postępu konta (poziom, zasoby, zadania, artefakty)
   - `EchoCompanionActor` — Echo Technomanta (tylko wersja administracyjna)
@@ -81,6 +82,7 @@ i Google Play; na czas rozwoju gra testowana jest na PC/Mac i urządzeniach.
 - `docs/UE5_PLAN.md` — plan przeniesienia z bety webowej i roadmapa
 - `docs/QBRAIN4D.md` — koncepcja Q-BRAIN 4D: przestrzenny model obliczeniowy 3D/4D NEON-a (czas jako zmienna obliczeniowa t)
 - `docs/METASEED.md` — METASeed: architektura cyfrowego mózgu NEON-a (7 warstw, cykl poznawczy, endpointy `/metaseed/*`)
+- `docs/ALGORITHMIC_RESPONSIBILITY.md` — Algorithmic Responsibility: księga decyzji NEON-a (przesłanki, skutki, błędy, korekty, audyt; endpointy `/responsibility/*`)
 - `docs/MULTIPLAYER.md` — architektura multiplayer (dedicated server + rdzeń NEON-a), uruchomienie serwera
 - `Source/LastNeonServer.Target.cs` — target serwera dedykowanego
 

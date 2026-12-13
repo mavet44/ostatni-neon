@@ -13,6 +13,7 @@ class ASurvivorRubbleActor;
 class UNeonWorldSubsystem;
 class UWorldMapSubsystem;
 class UQBRAINSubsystem;
+class USpatialProgramSubsystem;
 
 /**
  * Podsystem sejsmiczny Last Neon — trzęsienia ziemi Meta Universum.
@@ -232,6 +233,7 @@ private:
 	UNeonWorldSubsystem* GetNeon() const;
 	UWorldMapSubsystem* GetWorldMap() const;
 	UQBRAINSubsystem* GetQBRAIN() const;
+	USpatialProgramSubsystem* GetQPY() const;
 
 	TArray<FSeismicEvent> ActiveEvents;
 	int32 NextEventId = 1;

@@ -90,26 +90,26 @@ void AQPYNodeActor::ApplyNodeVisuals()
 	Label->SetText(FText::FromString(Node.Name.IsEmpty() ? Node.Id.ToString() : Node.Name));
 	Label->SetTextRenderColor(Color.ToFColor(true));
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeMesh(TEXT("/Engine/BasicShapes/Cone"));
+	static UStaticMesh* SphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere"));
+	static UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube"));
+	static UStaticMesh* CylinderMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder"));
+	static UStaticMesh* ConeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone"));
 
 	// Bryła rdzenia koduje typ węzła: bramka = stożek, pole ochronne = walec,
 	// ścieżka = kula na trasie, pozostałe = kula polecenia.
 	switch (Node.Type)
 	{
 	case EQPYNodeType::Gate:
-		if (ConeMesh.Succeeded()) CoreMesh->SetStaticMesh(ConeMesh.Object);
+		if (ConeMesh) CoreMesh->SetStaticMesh(ConeMesh);
 		break;
 	case EQPYNodeType::SafetyGuard:
-		if (CylinderMesh.Succeeded()) CoreMesh->SetStaticMesh(CylinderMesh.Object);
+		if (CylinderMesh) CoreMesh->SetStaticMesh(CylinderMesh);
 		break;
 	case EQPYNodeType::Field:
-		if (CubeMesh.Succeeded()) CoreMesh->SetStaticMesh(CubeMesh.Object);
+		if (CubeMesh) CoreMesh->SetStaticMesh(CubeMesh);
 		break;
 	default:
-		if (SphereMesh.Succeeded()) CoreMesh->SetStaticMesh(SphereMesh.Object);
+		if (SphereMesh) CoreMesh->SetStaticMesh(SphereMesh);
 		break;
 	}
 	CoreMesh->SetRelativeScale3D(FVector(1.6f));
@@ -119,21 +119,21 @@ void AQPYNodeActor::ApplyNodeVisuals()
 	switch (Node.FieldShape)
 	{
 	case EQPYFieldShape::Box:
-		if (CubeMesh.Succeeded()) FieldMesh->SetStaticMesh(CubeMesh.Object);
+		if (CubeMesh) FieldMesh->SetStaticMesh(CubeMesh);
 		FieldMesh->SetRelativeScale3D(FVector(RadiusScale));
 		break;
 	case EQPYFieldShape::Cylinder:
-		if (CylinderMesh.Succeeded()) FieldMesh->SetStaticMesh(CylinderMesh.Object);
+		if (CylinderMesh) FieldMesh->SetStaticMesh(CylinderMesh);
 		FieldMesh->SetRelativeScale3D(FVector(RadiusScale, RadiusScale, 8.0f));
 		break;
 	case EQPYFieldShape::PathCorridor:
 		// Korytarz ścieżki rysuje aktor krawędzi/ścieżki; przy węźle zostaje mały marker.
-		if (SphereMesh.Succeeded()) FieldMesh->SetStaticMesh(SphereMesh.Object);
+		if (SphereMesh) FieldMesh->SetStaticMesh(SphereMesh);
 		FieldMesh->SetRelativeScale3D(FVector(4.0f));
 		break;
 	case EQPYFieldShape::Sphere:
 	default:
-		if (SphereMesh.Succeeded()) FieldMesh->SetStaticMesh(SphereMesh.Object);
+		if (SphereMesh) FieldMesh->SetStaticMesh(SphereMesh);
 		FieldMesh->SetRelativeScale3D(FVector(RadiusScale));
 		break;
 	}

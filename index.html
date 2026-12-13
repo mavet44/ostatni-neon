@@ -1023,6 +1023,8 @@
   <div class="dims">
     <span class="dim">Meta Universum — pierwszy świat</span><span class="dim">Postapokalipsa + neon + magia</span>
     <span class="dim hot">4D — czas rzeczywisty</span>
+    <span class="dim">Wielka mapa: obejście dookoła ≈ 5 h pieszo</span>
+    <span class="dim">Trzęsienia ziemi tylko w strefach sejsmicznych</span>
     <span class="dim" id="startClock">--:--</span>
   </div>
   <button id="playBtn" type="button">Graj jako Marcus</button>
@@ -1067,7 +1069,7 @@
       <button class="regionBtn" data-region="gdansk" type="button">Gdańsk<small>Pomorze · wybrzeże</small></button>
       <button class="regionBtn" data-region="lodz" type="button">Łódź<small>centrum · baza</small></button>
     </div>
-    <div class="regionNote">Meta Universum rośnie: mapa Europy, wybór kraju i kolejne światy — w późniejszych etapach. Dom NEON-a stoi koło Bielska-Białej.</div>
+    <div class="regionNote">Świat jest ogromny: niziny, góry na południu, kraina jezior na Mazurach, rzeki Wisła i Odra, Puszcza Białowieska i wybrzeże Bałtyku. Trzęsienia ziemi od początku gry, ale tylko w strefach sejsmicznych (Małopolska, Mazowsze, Pomorze Gdańskie) — Bielsko-Biała i Wrocław są bezpieczne, więc dom stoi tam spokojnie. Przycisk <b>Mapa świata</b> w grze pokazuje cały świat i testowe teleporty. Dom NEON-a stoi koło Bielska-Białej.</div>
     <div class="credit">© Amazing Legacy — twórcy Meta Universum i Last Neon</div>
   </div>
   <div class="keys">Telefon: joystick + przycisk Zbierz &nbsp;·&nbsp; Klawiatura: WASD / strzałki, E — zbierz, Spacja — skok, Shift — bieg<br>Klawisz <b>C</b> lub duży przycisk kamery przełącza widok: FPP → TPP → izometryczny. F — atak, Q — zaklęcie, R — jedz. Klawisze 1–4 wydają polecenia Echo. Przeciągnij ekran, aby się rozglądać.</div>
@@ -6060,7 +6062,7 @@ container.appendChild(renderer.domElement);
 var scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87c5e8);
 scene.fog = new THREE.FogExp2(0xb3ad94, 0.0042);
-var camera = new THREE.PerspectiveCamera(55, (window.__viewW||window.innerWidth)/(window.__viewH||window.innerHeight), 0.1, 650);
+var camera = new THREE.PerspectiveCamera(55, (window.__viewW||window.innerWidth)/(window.__viewH||window.innerHeight), 0.1, 2400);
 
 var hemi = new THREE.HemisphereLight(0xcfe8ff, 0x4a6b4f, 0.85);
 scene.add(hemi);
@@ -6129,7 +6131,8 @@ function grassTexture(){
 }
 
 /* wyspa i woda */
-var ISLAND_R = 72; /* większa mapa Polski */
+var ISLAND_R = 72; /* rdzeń mapy: miasta i baza ocalałych */
+var WORLD_R = 18050; /* cały świat Meta Universum: obejście dookoła pieszo (6,3 j./s) ≈ 5 h */
 function strataTexture(){
   var c=document.createElement("canvas"); c.width=512; c.height=256;
   var g=c.getContext("2d"); var r=mulberry(17);
@@ -7994,7 +7997,7 @@ function updateSky(){
   var ffVisible=nightFactor>0.55;
   fireflies.forEach(function(f){ f.mesh.visible=ffVisible&&f.available; });
   /* kopuła nieba, środowisko PBR, mgła i ekspozycja — baza dla pogody */
-  var fogBase=0.0038+nightFactor*0.0026+duskFactor*0.0012;
+  var fogBase=0.00145+nightFactor*0.0011+duskFactor*0.0006; /* daleki horyzont wielkiej mapy */
   var exposure=1.06+nightFactor*0.16+duskFactor*0.04;
   if(window.__gfx){
     var G=window.__gfx;
@@ -8498,7 +8501,7 @@ function updatePlayer(dt){
   if(keys["a"]||keys["arrowleft"]) input.sub(right);
   var moving=input.lengthSq()>0.001;
   var sprinting=(sprintHeld||keys["shift"]||Math.hypot(joyF,joyR)>1.05-SETTINGS.sprintSens/100*0.45)&&moving&&S.energy>2;
-  var speed=6.3*(1+0.18*(S.boots-1)+0.06*S.skills.speed+((S.classId==="lowca"||S.classId==="hybryda")?0.1:0))*(sprinting?1.55:1);
+  var speed=6.3*(1+0.18*(S.boots-1)+0.06*S.skills.speed+((S.classId==="lowca"||S.classId==="hybryda")?0.1:0))*(sprinting?1.55:1)*(window.__terrainFactor||1);
   if(moving){
     input.normalize();
     player.position.add(input.multiplyScalar(speed*dt));
@@ -8527,9 +8530,9 @@ function updatePlayer(dt){
     }
   });
   var distCenter=Math.hypot(player.position.x,player.position.z);
-  if(distCenter>ISLAND_R-1.6){
-    player.position.x*=(ISLAND_R-1.6)/distCenter;
-    player.position.z*=(ISLAND_R-1.6)/distCenter;
+  if(distCenter>WORLD_R-8){
+    player.position.x*=(WORLD_R-8)/distCenter;
+    player.position.z*=(WORLD_R-8)/distCenter;
   }
   /* skok i grawitacja */
   if(!grounded){
@@ -8781,7 +8784,7 @@ function updateCompanion(dt,t){
     }
   }
   var dc=Math.hypot(pos.x,pos.z);
-  if(dc>ISLAND_R-1.6){ pos.x*=(ISLAND_R-1.6)/dc; pos.z*=(ISLAND_R-1.6)/dc; }
+  if(dc>WORLD_R-8){ pos.x*=(WORLD_R-8)/dc; pos.z*=(WORLD_R-8)/dc; }
   pos.y=moving?Math.abs(Math.sin(ASIK.walkPhase))*0.08:Math.sin(t*2)*0.02;
   if(u.halo){ u.halo.rotation.z+=dt*1.5; u.halo.position.y=2.86+Math.sin(t*2.4)*0.05; }
   if(u.core){ var cp=1+Math.sin(t*4.2)*0.16; u.core.scale.setScalar(cp); }
@@ -8910,7 +8913,7 @@ function updateWorld(dt,t){
   }
   clouds.forEach(function(c,i){
     c.position.x+=dt*(0.55+(i%4)*0.14);
-    if(c.position.x>170) c.position.x=-170;
+    if(c.position.x>player.position.x+170) c.position.x=player.position.x-170;
   });
   var now=performance.now();
   if(!updateWorld._cullAt||now-updateWorld._cullAt>260){
@@ -9072,7 +9075,7 @@ function drawMinimap(){
   g.font="bold 12px Trebuchet MS, sans-serif";
   g.fillText("E",W-13,C+4); g.fillText("S",C,W-8); g.fillText("W",13,C+4);
 }
-setInterval(drawMinimap, 280);
+setInterval(function(){ (window.__drawMinimap||drawMinimap)(); }, 280);
 
 /* ============ META UNIVERSUM: RDZEŃ NEON-a, LOS I FABUŁA ============
    Meta Universum to ogólna nazwa całego świata gry — w przyszłości wiele
@@ -11703,6 +11706,856 @@ requestAnimationFrame(animate);
       " · poziom "+S.level+" · zapis lokalny w tej przeglądarce. Wylogowanie: odśwież grę.";
   });
 })();
+</script>
+
+
+<script>
+/* ============ WIELKA MAPA META UNIVERSUM + TRZĘSIENIA ZIEMI ============
+   Świat o promieniu WORLD_R=18050: obejście dookoła pieszo trwa ok. 5 h.
+   Teren generuje się proceduralnie w chunkach wokół gracza (niziny, góry,
+   jeziora Mazur, rzeki Wisła i Odra, Puszcza Białowieska, wybrzeże).
+   Trzęsienia ziemi od początku gry, ale TYLKO w strefach sejsmicznych:
+   Małopolska, Mazowsze i Pomorze Gdańskie. Bielsko-Biała i Wrocław są
+   bezpieczne — dom gracza nie wymaga ciągłej odbudowy. */
+function __initBigWorld(){
+"use strict";
+var SEISMIC=[
+  {name:"Małopolska (Kraków)", x:5600, z:7200, r:4300},
+  {name:"Mazowsze (Warszawa)", x:7200, z:-3600, r:4700},
+  {name:"Pomorze Gdańskie (Gdańsk)", x:600, z:-12800, r:3900}
+];
+var SAFE=[
+  {name:"Bielsko-Biała i Beskidy", x:0, z:2600, r:5600},
+  {name:"Wrocław i Dolny Śląsk", x:-6800, z:1800, r:4800}
+];
+var FAR_POIS=[
+  {name:"Tatry", x:1200, z:13200, color:"#ffffff", icon:"T"},
+  {name:"Jeziora Mazur", x:8200, z:-8200, color:"#37b6ff", icon:"J"},
+  {name:"Puszcza Białowieska", x:12800, z:0, color:"#5dff8a", icon:"P"},
+  {name:"Wybrzeże Bałtyku", x:600, z:-15200, color:"#aee9ff", icon:"B"},
+  {name:"Rzeka Wisła", x:0, z:-6000, color:"#37b6ff", icon:"W"},
+  {name:"Rzeka Odra", x:0, z:2000, color:"#37b6ff", icon:"O"},
+  {name:"Strefa sejsmiczna: Kraków", x:5600, z:7200, color:"#ff5a4d", icon:"!"},
+  {name:"Bezpieczne Bielsko-Biała", x:9, z:45, color:"#7fe0b2", icon:"⌂"}
+];
+function wislaX(z){ return 2600+Math.sin(z*0.00035)*1800+Math.sin(z*0.0011)*350; }
+function odraX(z){ return -6500+Math.sin(z*0.0003+2.0)*1500+Math.sin(z*0.0009)*300; }
+FAR_POIS[4].x=wislaX(-6000); FAR_POIS[5].x=odraX(2000);
+function hash2(a,b){ var h=Math.sin(a*127.1+b*311.7)*43758.5453; return h-Math.floor(h); }
+function inZone(list,x,z){
+  for(var i=0;i<list.length;i++){
+    var s=list[i];
+    if(Math.hypot(x-s.x,z-s.z)<s.r) return s;
+  }
+  return null;
+}
+function seismicAt(x,z){
+  if(inZone(SAFE,x,z)) return null; /* strefa bezpieczna zawsze wygrywa */
+  return inZone(SEISMIC,x,z);
+}
+function lakeCell(cx,cz){
+  /* deterministyczne jezioro w komórce siatki (głównie Mazury) */
+  var wx=cx*1150+575, wz=cz*1150+575;
+  var mazury=(wx>3200&&wz<-3200);
+  var h=hash2(cx*3+11,cz*7+5);
+  if(mazury ? h<0.16 : h<0.965) return null;
+  if(Math.hypot(wx,wz)>WORLD_R-700) return null;
+  return {x:wx+(hash2(cx,cz*2)-0.5)*520, z:wz+(hash2(cx*2,cz)-0.5)*520,
+          r:130+hash2(cx+9,cz+3)*190};
+}
+function lakeAt(x,z){
+  var cx=Math.floor(x/1150), cz=Math.floor(z/1150);
+  for(var i=-1;i<=1;i++) for(var j=-1;j<=1;j++){
+    var L=lakeCell(cx+i,cz+j);
+    if(L&&Math.hypot(x-L.x,z-L.z)<L.r) return L;
+  }
+  return null;
+}
+function riverAt(x,z){
+  if(Math.abs(x-wislaX(z))<16) return "Wisła";
+  if(Math.abs(x-odraX(z))<15) return "Odra";
+  return null;
+}
+function onBridge(z){ var m=((z%2400)+2400)%2400; return m<26; }
+function biomeAt(x,z){
+  var river=riverAt(x,z);
+  if(river) return {id:"river", name:"Rzeka "+river};
+  if(lakeAt(x,z)) return {id:"lake", name:(x>3200&&z<-3200)?"Jezioro mazurskie":"Jezioro"};
+  if(z<-14500) return {id:"coast", name:"Wybrzeże Bałtyku"};
+  if(x>8500&&z>-4200&&z<4200) return {id:"puszcza", name:"Puszcza Białowieska"};
+  if(x>3200&&z<-3200) return {id:"mazury", name:"Mazury — kraina jezior"};
+  if(z>8200) return {id:"tatry", name:"Góry wysokie — Tatry i Beskidy"};
+  if(z>3400) return {id:"gory", name:"Pogórze i góry południa"};
+  if(x<-8200) return {id:"zachod", name:"Niziny zachodnie nad Odrą"};
+  return {id:"niziny", name:"Niziny centralne"};
+}
+
+/* ---------- grunt wielkiego świata (shader, podąża za graczem) ---------- */
+var groundUniforms={
+  uFogColor:{value:new THREE.Color(0xb3ad94)},
+  uCamPos:{value:new THREE.Vector3()},
+  uLight:{value:1},
+  uNight:{value:0}
+};
+var bigGround=new THREE.Mesh(
+  new THREE.PlaneGeometry(1500,1500),
+  new THREE.ShaderMaterial({
+    uniforms:groundUniforms,
+    vertexShader:[
+      "varying vec2 vW;",
+      "void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vW=wp.xz;",
+      " gl_Position=projectionMatrix*viewMatrix*wp; }"
+    ].join("\n"),
+    fragmentShader:[
+      "varying vec2 vW;",
+      "uniform vec3 uFogColor; uniform vec3 uCamPos;",
+      "uniform float uLight; uniform float uNight;",
+      "float hash(vec2 p){ p=fract(p*vec2(123.34,456.21));",
+      " p+=dot(p,p+45.32); return fract(p.x*p.y); }",
+      "float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);",
+      " return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),",
+      "            mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }",
+      "void main(){",
+      " float x=vW.x, z=vW.y;",
+      " float d=length(vW);",
+      " float n=noise(vW*0.02);",
+      " vec3 col=vec3(0.34,0.46,0.24);", /* niziny */
+      " vec2 cell=floor(vW/420.0); float fh=hash(cell);",
+      " if(z<3400.0&&x<8500.0){", /* pola uprawne nizin */
+      "   vec3 field=fh<0.4?vec3(0.42,0.52,0.25):fh<0.65?vec3(0.62,0.56,0.30):fh<0.85?vec3(0.30,0.44,0.22):vec3(0.50,0.44,0.28);",
+      "   col=mix(col,field,0.75); }",
+      " if(x>3200.0&&z<-3200.0) col=vec3(0.30,0.47,0.27);", /* Mazury */
+      " if(x>8500.0&&z>-4200.0&&z<4200.0) col=vec3(0.16,0.32,0.18);", /* puszcza */
+      " if(z>3400.0) col=mix(col,vec3(0.40,0.44,0.30),smoothstep(3400.0,7000.0,z));",
+      " if(z>8200.0) col=mix(col,vec3(0.48,0.47,0.44),smoothstep(8200.0,11500.0,z)*(0.55+0.45*n));",
+      " if(z>12500.0) col=mix(col,vec3(0.88,0.90,0.92),smoothstep(12500.0,15500.0,z)*step(0.45,n));",
+      " if(z<-14500.0) col=mix(col,vec3(0.76,0.69,0.52),smoothstep(-14500.0,-15800.0,z));", /* plaża */
+      " col*=0.82+0.36*n;",
+      " float wis=abs(x-(2600.0+sin(z*0.00035)*1800.0+sin(z*0.0011)*350.0));",
+      " float odr=abs(x-(-6500.0+sin(z*0.0003+2.0)*1500.0+sin(z*0.0009)*300.0));",
+      " float river=min(wis,odr);",
+      " if(river<30.0) col=mix(vec3(0.72,0.65,0.48),col,smoothstep(17.0,30.0,river));",
+      " if(river<16.0) col=mix(vec3(0.10,0.34,0.48),vec3(0.16,0.46,0.60),n);",
+      " float bridge=step(mod(z,2400.0),26.0);",
+      " if(river<19.0&&bridge>0.5) col=vec3(0.45,0.33,0.20);", /* mosty */
+      " float hw=min(abs(x-1200.0),abs(z+800.0));", /* autostrady N-S i E-W */
+      " if(hw<8.0){ col=vec3(0.23,0.24,0.26);",
+      "   float dash=step(mod(x+z,18.0),9.0);",
+      "   if(hw<0.7&&dash>0.5) col=vec3(0.85,0.78,0.55); }",
+      " if(d>17650.0) col=mix(col,vec3(0.76,0.69,0.52),smoothstep(17650.0,17950.0,d));",
+      " if(d>18050.0) col=vec3(0.10,0.34,0.48);", /* morze za granicą świata */
+      " col*=uLight;",
+      " col=mix(col,col*vec3(0.55,0.65,1.05),uNight*0.55);",
+      " float dist=distance(uCamPos.xz,vW);",
+      " col=mix(col,uFogColor,smoothstep(480.0,900.0,dist));",
+      " gl_FragColor=vec4(col,1.0);",
+      " #include <tonemapping_fragment>",
+      " #include <colorspace_fragment>",
+      "}"
+    ].join("\n")
+  })
+);
+bigGround.rotation.x=-Math.PI/2;
+bigGround.position.y=-0.05;
+bigGround.frustumCulled=false;
+scene.add(bigGround);
+
+/* ---------- proceduralne chunki terenu ---------- */
+var CH=160, CR=2;
+var GEO={
+  trunk:new THREE.CylinderGeometry(0.22,0.34,2.2,6),
+  pine:new THREE.ConeGeometry(1.7,5.2,7),
+  round:new THREE.IcosahedronGeometry(1.9,0),
+  rock:new THREE.DodecahedronGeometry(1,0),
+  tuft:new THREE.ConeGeometry(0.32,1.0,5),
+  hill:new THREE.SphereGeometry(1,12,8),
+  peak:new THREE.ConeGeometry(1,1,7),
+  crystal:new THREE.OctahedronGeometry(0.8,0),
+  pillar:new THREE.BoxGeometry(1.4,1,1.4)
+};
+var MAT={
+  trunk:mat(0x5d4630,1), pine:mat(0x2e5d3a,1), round:mat(FOLIAGE,1),
+  puszcza:mat(0x1f4d2a,1), rock:mat(0x7d8288,1), tuft:mat(0x5d7d3a,1),
+  hill:mat(0x5d7038,1), peak:mat(0x646a66,1), snow:mat(0xe8eef2,0.9),
+  ruin:mat(0x8d8578,1),
+  crystal:new THREE.MeshStandardMaterial({color:0x37e6ff,emissive:0x12b8e6,
+    emissiveIntensity:1.4,roughness:0.35}),
+  lake:new THREE.MeshStandardMaterial({color:0x2e7da8,roughness:0.12,
+    metalness:0.75,transparent:true,opacity:0.94,emissive:0x0d3a52,emissiveIntensity:0.4})
+};
+var chunks={}, chunkColliders=[];
+function instanced(geo,material,list,shadow){
+  if(!list.length) return null;
+  var m=new THREE.InstancedMesh(geo,material,list.length);
+  var dummy=new THREE.Object3D();
+  list.forEach(function(it,i){
+    dummy.position.set(it.x,it.y,it.z);
+    dummy.rotation.set(it.rx||0,it.ry||0,it.rz||0);
+    dummy.scale.set(it.sx,it.sy,it.sz);
+    dummy.updateMatrix();
+    m.setMatrixAt(i,dummy.matrix);
+  });
+  m.castShadow=!!shadow; m.receiveShadow=true;
+  return m;
+}
+function buildChunk(cx,cz){
+  var key=cx+","+cz;
+  var centerX=cx*CH+CH/2, centerZ=cz*CH+CH/2;
+  if(Math.hypot(centerX,centerZ)>WORLD_R+CH) return null;
+  var biome=biomeAt(centerX,centerZ).id;
+  var r=mulberry((cx*73856093)^(cz*19349663)^0x9e3779b9);
+  var g=new THREE.Group();
+  var coll=[];
+  var cfg={
+    niziny:{trees:15,tufts:55,rocks:8,hills:1,peaks:0,pine:0.25},
+    zachod:{trees:22,tufts:45,rocks:8,hills:1,peaks:0,pine:0.4},
+    mazury:{trees:42,tufts:40,rocks:10,hills:1,peaks:0,pine:0.55},
+    puszcza:{trees:85,tufts:30,rocks:12,hills:0,peaks:0,pine:0.5,big:1.7},
+    gory:{trees:34,tufts:25,rocks:38,hills:3,peaks:1,pine:0.8},
+    tatry:{trees:16,tufts:8,rocks:55,hills:2,peaks:4,pine:0.9},
+    coast:{trees:7,tufts:35,rocks:16,hills:0,peaks:0,pine:0.7},
+    river:{trees:20,tufts:40,rocks:14,hills:0,peaks:0,pine:0.4},
+    lake:{trees:30,tufts:30,rocks:10,hills:0,peaks:0,pine:0.5}
+  }[biome];
+  var trunks=[],pines=[],rounds=[],rocks=[],tufts=[],hills=[],peaks=[],snows=[],crystals=[],pillars=[];
+  function spot(){
+    var x=cx*CH+r()*CH, z=cz*CH+r()*CH;
+    if(Math.hypot(x,z)<92) return null;          /* rdzeń miast bez zmian */
+    if(Math.hypot(x,z)>WORLD_R-40) return null;
+    if(riverAt(x,z)&&!onBridge(z)) return null;  /* nie sadź w rzece */
+    if(lakeAt(x,z)) return null;
+    return {x:x,z:z};
+  }
+  var i,p,s;
+  for(i=0;i<cfg.trees;i++){
+    p=spot(); if(!p) continue;
+    s=(0.85+r()*0.9)*(cfg.big||1);
+    trunks.push({x:p.x,y:1.1*s,z:p.z,sx:s,sy:s,sz:s,ry:r()*3});
+    if(r()<cfg.pine) pines.push({x:p.x,y:(2.2+2.4)*s,z:p.z,sx:s,sy:s,sz:s,ry:r()*3});
+    else rounds.push({x:p.x,y:3.6*s,z:p.z,sx:s,sy:s*1.15,sz:s,ry:r()*3});
+    coll.push({x:p.x,z:p.z,r:0.55*s});
+  }
+  for(i=0;i<cfg.rocks;i++){
+    p=spot(); if(!p) continue;
+    s=0.5+r()*1.8;
+    rocks.push({x:p.x,y:s*0.45,z:p.z,sx:s,sy:s*0.8,sz:s,rx:r()*3,ry:r()*3});
+    if(s>1.1) coll.push({x:p.x,z:p.z,r:s*0.85});
+  }
+  for(i=0;i<cfg.tufts;i++){
+    p=spot(); if(!p) continue;
+    s=0.7+r()*1.3;
+    tufts.push({x:p.x,y:0.45*s,z:p.z,sx:s,sy:s,sz:s,ry:r()*3});
+  }
+  for(i=0;i<cfg.hills;i++){
+    p=spot(); if(!p) continue;
+    var hr=15+r()*20, hh=2.5+r()*4.5;
+    hills.push({x:p.x,y:-hh*0.35,z:p.z,sx:hr,sy:hh,sz:hr*(0.7+r()*0.5),ry:r()*3});
+    coll.push({x:p.x,z:p.z,r:hr*0.62});
+  }
+  for(i=0;i<cfg.peaks;i++){
+    p=spot(); if(!p) continue;
+    var pr=26+r()*38, ph=(biome==="tatry"?46:24)+r()*38;
+    peaks.push({x:p.x,y:ph/2-2,z:p.z,sx:pr,sy:ph,sz:pr,ry:r()*3});
+    if(ph>40) snows.push({x:p.x,y:ph-2-ph*0.16,z:p.z,sx:pr*0.34,sy:ph*0.34,sz:pr*0.34,ry:r()*3});
+    coll.push({x:p.x,z:p.z,r:pr*0.7});
+  }
+  if(r()<0.30){ /* neonowe kryształy */
+    for(i=0;i<3;i++){ p=spot(); if(p){ s=0.7+r()*1.3;
+      crystals.push({x:p.x,y:0.8*s,z:p.z,sx:s,sy:s*1.9,sz:s,ry:r()*3}); } }
+  }
+  if(r()<0.16){ /* ruiny dawnej cywilizacji */
+    var bx=cx*CH+30+r()*100, bz=cz*CH+30+r()*100;
+    if(Math.hypot(bx,bz)>110){
+      for(i=0;i<6;i++){
+        var px=bx+(r()-0.5)*16, pz=bz+(r()-0.5)*16, ph2=2+r()*6;
+        pillars.push({x:px,y:ph2/2,z:pz,sx:1,sy:ph2,sz:1,ry:r()*0.6,rz:(r()-0.5)*0.14});
+        coll.push({x:px,z:pz,r:1.1});
+      }
+    }
+  }
+  /* jezioro, którego środek wpada w ten chunk */
+  var lcx=Math.floor(centerX/1150), lcz=Math.floor(centerZ/1150);
+  for(var a=-1;a<=1;a++) for(var b=-1;b<=1;b++){
+    var L=lakeCell(lcx+a,lcz+b);
+    if(L&&Math.floor(L.x/CH)===cx&&Math.floor(L.z/CH)===cz){
+      var disc=new THREE.Mesh(new THREE.CircleGeometry(L.r,36),MAT.lake);
+      disc.rotation.x=-Math.PI/2;
+      disc.position.set(L.x,0.03,L.z);
+      disc.receiveShadow=true;
+      g.add(disc);
+      var sandRing=new THREE.Mesh(new THREE.RingGeometry(L.r*0.97,L.r*1.06,36),
+        mat(0xb3a284,1));
+      sandRing.rotation.x=-Math.PI/2;
+      sandRing.position.set(L.x,0.02,L.z);
+      g.add(sandRing);
+    }
+  }
+  [[GEO.trunk,MAT.trunk,trunks,1],[GEO.pine,biome==="puszcza"?MAT.puszcza:MAT.pine,pines,1],
+   [GEO.round,biome==="puszcza"?MAT.puszcza:MAT.round,rounds,1],
+   [GEO.rock,MAT.rock,rocks,1],[GEO.tuft,MAT.tuft,tufts,0],
+   [GEO.hill,MAT.hill,hills,0],[GEO.peak,MAT.peak,peaks,1],
+   [GEO.peak,MAT.snow,snows,0],[GEO.crystal,MAT.crystal,crystals,0],
+   [GEO.pillar,MAT.ruin,pillars,1]
+  ].forEach(function(part){
+    var m=instanced(part[0],part[1],part[2],part[3]);
+    if(m) g.add(m);
+  });
+  scene.add(g);
+  var chunk={group:g,colliders:coll};
+  chunks[key]=chunk;
+  return chunk;
+}
+var chunkQueue=[];
+function refreshChunks(){
+  var pcx=Math.floor(player.position.x/CH), pcz=Math.floor(player.position.z/CH);
+  var wanted={};
+  chunkQueue=[];
+  for(var i=-CR;i<=CR;i++) for(var j=-CR;j<=CR;j++){
+    var key=(pcx+i)+","+(pcz+j);
+    wanted[key]=1;
+    if(!chunks[key]) chunkQueue.push([pcx+i,pcz+j]);
+  }
+  /* najbliższe chunki najpierw */
+  chunkQueue.sort(function(a,b){
+    return (Math.abs(a[0]-pcx)+Math.abs(a[1]-pcz))-
+           (Math.abs(b[0]-pcx)+Math.abs(b[1]-pcz));
+  });
+  Object.keys(chunks).forEach(function(key){
+    if(!wanted[key]){
+      var c=chunks[key];
+      scene.remove(c.group);
+      c.group.traverse(function(o){ if(o.isInstancedMesh) o.dispose(); });
+      delete chunks[key];
+    }
+  });
+  chunkColliders=[];
+  Object.keys(chunks).forEach(function(key){
+    chunkColliders=chunkColliders.concat(chunks[key].colliders);
+  });
+}
+var lastChunkKey="";
+function chunkTick(){
+  var key=Math.floor(player.position.x/CH)+","+Math.floor(player.position.z/CH);
+  if(key!==lastChunkKey){ lastChunkKey=key; refreshChunks(); }
+  /* buduj chunki partiami, żeby nie blokować klatek ani ładowania */
+  var built=0;
+  while(chunkQueue.length&&built<3){
+    var c=chunkQueue.shift();
+    if(!chunks[c[0]+","+c[1]]){ buildChunk(c[0],c[1]); built++; }
+  }
+  if(built){
+    chunkColliders=[];
+    Object.keys(chunks).forEach(function(k){
+      chunkColliders=chunkColliders.concat(chunks[k].colliders);
+    });
+  }
+  /* kolizje z proceduralnym terenem */
+  var px=player.position.x, pz=player.position.z;
+  for(var i=0;i<chunkColliders.length;i++){
+    var c=chunkColliders[i];
+    var dx=px-c.x, dz=pz-c.z;
+    if(Math.abs(dx)>c.r+1||Math.abs(dz)>c.r+1) continue;
+    var d=Math.hypot(dx,dz), min=c.r+0.55;
+    if(d>0.001&&d<min){
+      player.position.x=c.x+dx/d*min;
+      player.position.z=c.z+dz/d*min;
+      px=player.position.x; pz=player.position.z;
+    }
+  }
+}
+
+/* ---------- HUD: przycisk mapy + pasek terenu ---------- */
+var style=document.createElement("style");
+style.textContent=[
+  "#bigMapBtn{position:fixed;right:8px;top:196px;z-index:18;display:none;",
+  " padding:9px 12px;border-radius:11px;border:1px solid rgba(55,230,255,.65);",
+  " background:rgba(8,24,32,.82);color:#aee9ff;font-weight:900;font-size:13px;",
+  " font-family:inherit;backdrop-filter:blur(6px)}",
+  "body.playing #bigMapBtn{display:block}",
+  "#biomeChip{position:fixed;right:8px;top:238px;z-index:17;display:none;",
+  " max-width:168px;padding:6px 10px;border-radius:10px;text-align:center;",
+  " background:rgba(8,24,32,.72);border:1px solid rgba(255,255,255,.18);",
+  " color:#f4f1e6;font-size:11.5px;font-weight:800;line-height:1.35;",
+  " backdrop-filter:blur(6px)}",
+  "body.playing #biomeChip{display:block}",
+  "#biomeChip .safe{color:#7fe0b2}#biomeChip .seismic{color:#ff9a8a}",
+  "@media (orientation:landscape){#bigMapBtn{top:162px}#biomeChip{top:204px}}",
+  "#bigMapWrap{position:fixed;inset:0;z-index:40;display:none;",
+  " align-items:center;justify-content:center;background:rgba(4,14,20,.72)}",
+  "#bigMapWrap.open{display:flex}",
+  "#bigMapCard{width:min(680px,96vw);max-height:94dvh;overflow-y:auto;",
+  " background:#0e2836;border:1px solid rgba(255,255,255,.22);border-radius:18px;",
+  " padding:14px 16px calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));",
+  " color:#f4f1e6;font-family:inherit}",
+  "#bigMapCard h2{margin:0;font-size:20px}",
+  "#bigMapCard p{font-size:13px;line-height:1.45;opacity:.92;margin:7px 0}",
+  "#bigMapCanvas{display:block;width:100%;height:auto;border-radius:12px;",
+  " background:#123a52}",
+  ".mapBtns{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}",
+  ".mapBtns button{flex:1 1 30%;padding:10px 6px;border-radius:11px;",
+  " border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.07);",
+  " color:#f4f1e6;font-weight:800;font-size:13px;font-family:inherit;min-height:44px}",
+  ".mapBtns button:active{background:rgba(55,230,255,.35)}",
+  "#quakeTestBtn{border-color:rgba(255,90,77,.7)!important;color:#ffb0a3!important}",
+  "#bigMapClose{width:100%;margin-top:10px;padding:12px;border:none;",
+  " border-radius:12px;background:linear-gradient(180deg,#ffc95e,#e89b2e);",
+  " color:#3a2403;font-weight:900;font-size:15px;font-family:inherit}"
+].join("\n");
+document.head.appendChild(style);
+
+var mapBtn=document.createElement("button");
+mapBtn.id="bigMapBtn"; mapBtn.type="button";
+mapBtn.textContent="Mapa świata";
+document.body.appendChild(mapBtn);
+var chip=document.createElement("div");
+chip.id="biomeChip";
+document.body.appendChild(chip);
+
+var wrap=document.createElement("div");
+wrap.id="bigMapWrap";
+wrap.innerHTML=
+  '<div id="bigMapCard">'+
+  '<h2>Meta Universum — wielka mapa Polski</h2>'+
+  '<p>Świat ma promień 18 050 jednostek: <b>obejście go dookoła pieszo zajmuje ok. 5 godzin</b>. '+
+  'Na południu góry, na Mazurach jeziora, Wisła i Odra płyną przez niziny, na wschodzie Puszcza '+
+  'Białowieska, na północy wybrzeże Bałtyku.</p>'+
+  '<canvas id="bigMapCanvas" width="720" height="720" aria-label="Mapa całego świata"></canvas>'+
+  '<p><span style="color:#ff9a8a"><b>Czerwone strefy</b></span> — trzęsienia ziemi od początku gry '+
+  '(Małopolska, Mazowsze, Pomorze Gdańskie). '+
+  '<span style="color:#7fe0b2"><b>Zielone strefy</b></span> — bezpieczne: Bielsko-Biała i Wrocław. '+
+  'Dom zbudowany w bezpiecznej strefie stoi spokojnie i nie trzeba go odbudowywać. '+
+  'Nawet w strefie sejsmicznej wstrząs nigdy nie zawala domu za jednym razem.</p>'+
+  '<p><b>Test w chmurze:</b> teleportuj się i zobacz, jak wygląda każdy teren:</p>'+
+  '<div class="mapBtns" id="teleportBtns"></div>'+
+  '<div class="mapBtns"><button id="quakeTestBtn" type="button">Wywołaj trzęsienie ziemi (test NEON-a)</button></div>'+
+  '<button id="bigMapClose" type="button">Zamknij mapę i graj dalej</button>'+
+  '</div>';
+document.body.appendChild(wrap);
+
+function teleport(x,z,label){
+  player.position.set(x,0,z);
+  if(typeof companion!=="undefined") companion.position.set(x+1.9,0,z+1.4);
+  lastChunkKey=""; chunkTick();
+  wrap.classList.remove("open");
+  var b=biomeAt(x,z), sz=seismicAt(x,z);
+  say("<b>Teleport testowy:</b> "+label+" — "+b.name+". "+
+    (sz?"Uwaga: to <b>strefa sejsmiczna "+sz.name+"</b>, ziemia może tu zadrżeć."
+       :"To teren <b>bezpieczny</b> — trzęsienia ziemi tu nie występują."),6500);
+  if(typeof playSound==="function") playSound("camera");
+}
+var teleports=[
+  ["Góry — Tatry",1200,13200],["Jeziora Mazur",8200,-8200],
+  ["Puszcza Białowieska",12800,0],["Rzeka Wisła",wislaX(-6000),-6000],
+  ["Wybrzeże Bałtyku",600,-15200],["Strefa trzęsień: Kraków",5600,7200],
+  ["Bezpieczne Bielsko-Biała",9,45],["Niziny centralne",-2600,-2600]
+];
+var tpBox=wrap.querySelector("#teleportBtns");
+teleports.forEach(function(t){
+  var b=document.createElement("button");
+  b.type="button"; b.textContent=t[0];
+  b.addEventListener("click",function(){ teleport(t[1],t[2],t[0]); });
+  tpBox.appendChild(b);
+});
+wrap.querySelector("#bigMapClose").addEventListener("click",function(){
+  wrap.classList.remove("open");
+});
+wrap.addEventListener("click",function(e){ if(e.target===wrap) wrap.classList.remove("open"); });
+mapBtn.addEventListener("click",function(){
+  drawBigMap();
+  wrap.classList.add("open");
+});
+document.addEventListener("keydown",function(e){
+  if((e.key==="m"||e.key==="M")&&S.started){
+    if(wrap.classList.contains("open")) wrap.classList.remove("open");
+    else { drawBigMap(); wrap.classList.add("open"); }
+  }
+});
+
+function drawBigMap(){
+  var canvas=document.getElementById("bigMapCanvas");
+  var g=canvas.getContext("2d");
+  var W=canvas.width,C=W/2,scale=(C-14)/WORLD_R;
+  function X(x){ return C+x*scale; } function Y(z){ return C+z*scale; }
+  g.clearRect(0,0,W,W);
+  g.fillStyle="#123a52"; g.fillRect(0,0,W,W); /* morze */
+  g.save();
+  g.beginPath(); g.arc(C,C,WORLD_R*scale,0,7); g.clip();
+  g.fillStyle="#4a6b3a"; g.fillRect(0,0,W,W); /* niziny */
+  g.fillStyle="#3d5c33"; g.fillRect(X(3200),0,W,Y(-3200)); /* Mazury */
+  g.fillStyle="#1f4d2a"; g.fillRect(X(8500),Y(-4200),W,Y(4200)-Y(-4200)); /* puszcza */
+  g.fillStyle="#6b7050"; g.fillRect(0,Y(3400),W,W); /* pogórze */
+  g.fillStyle="#8a8d84"; g.fillRect(0,Y(8200),W,W); /* góry wysokie */
+  g.fillStyle="#e8eef2"; g.fillRect(0,Y(14000),W,W); /* śniegi */
+  g.fillStyle="#c2b294"; g.fillRect(0,0,W,Y(-14500)); /* wybrzeże */
+  /* jeziora Mazur */
+  g.fillStyle="#2e7da8";
+  for(var cx=3;cx<16;cx++) for(var cz=-16;cz<-3;cz++){
+    var L=lakeCell(cx,cz);
+    if(L){ g.beginPath(); g.arc(X(L.x),Y(L.z),Math.max(2.5,L.r*scale),0,7); g.fill(); }
+  }
+  /* rzeki */
+  g.strokeStyle="#37b6ff"; g.lineWidth=3; g.lineCap="round";
+  [[wislaX],[odraX]].forEach(function(fn){
+    g.beginPath();
+    for(var z=-17500;z<=17500;z+=500){
+      var px=X(fn[0](z)), py=Y(z);
+      if(z===-17500) g.moveTo(px,py); else g.lineTo(px,py);
+    }
+    g.stroke();
+  });
+  /* autostrady */
+  g.strokeStyle="rgba(240,230,200,.55)"; g.lineWidth=2;
+  g.beginPath(); g.moveTo(X(1200),0); g.lineTo(X(1200),W); g.stroke();
+  g.beginPath(); g.moveTo(0,Y(-800)); g.lineTo(W,Y(-800)); g.stroke();
+  /* strefy bezpieczne i sejsmiczne */
+  SAFE.forEach(function(s){
+    g.fillStyle="rgba(127,224,178,.20)";
+    g.beginPath(); g.arc(X(s.x),Y(s.z),s.r*scale,0,7); g.fill();
+    g.strokeStyle="rgba(127,224,178,.8)"; g.lineWidth=2; g.stroke();
+  });
+  SEISMIC.forEach(function(s){
+    g.fillStyle="rgba(255,70,50,.22)";
+    g.beginPath(); g.arc(X(s.x),Y(s.z),s.r*scale,0,7); g.fill();
+    g.strokeStyle="rgba(255,90,77,.95)"; g.lineWidth=2.5; g.stroke();
+  });
+  g.restore();
+  g.strokeStyle="#37e6ff"; g.lineWidth=2.5;
+  g.beginPath(); g.arc(C,C,WORLD_R*scale,0,7); g.stroke();
+  /* podpisy terenów */
+  g.fillStyle="rgba(255,255,255,.92)"; g.textAlign="center";
+  g.font="bold 17px Trebuchet MS, sans-serif";
+  g.fillText("WYBRZEŻE BAŁTYKU",C,Y(-15800));
+  g.fillText("MAZURY",X(8200),Y(-9800));
+  g.fillText("PUSZCZA BIAŁOWIESKA",X(12800),Y(-600));
+  g.fillText("NIZINY",X(-4200),Y(-5200));
+  g.fillText("GÓRY POŁUDNIA",C,Y(10800));
+  g.font="bold 14px Trebuchet MS, sans-serif";
+  g.fillStyle="#ffb0a3";
+  SEISMIC.forEach(function(s){ g.fillText("⚠ "+s.name,X(s.x),Y(s.z)); });
+  g.fillStyle="#b8ffd9";
+  SAFE.forEach(function(s){ g.fillText("⌂ "+s.name,X(s.x),Y(s.z+s.r*0.55)); });
+  /* miasta rdzenia i punkty dalekie */
+  Object.keys(REGIONS).forEach(function(k){
+    var c=REGIONS[k];
+    g.fillStyle=k==="bielsko"?"#ff5fd2":"#aee9ff";
+    g.beginPath(); g.arc(X(c.x),Y(c.z),4.5,0,7); g.fill();
+  });
+  g.font="bold 13px Trebuchet MS, sans-serif";
+  FAR_POIS.forEach(function(p){
+    g.fillStyle=p.color;
+    g.beginPath(); g.arc(X(p.x),Y(p.z),5,0,7); g.fill();
+    g.fillStyle="#0b1c26"; g.fillText(p.icon,X(p.x),Y(p.z)+4.5);
+  });
+  /* gracz */
+  var px=X(player.position.x), py=Y(player.position.z);
+  g.fillStyle="#ffd23e"; g.strokeStyle="#5b3a22"; g.lineWidth=2;
+  g.beginPath(); g.arc(px,py,8,0,7); g.fill(); g.stroke();
+  g.fillStyle="#0b1c26"; g.font="bold 11px Trebuchet MS, sans-serif";
+  g.fillText("TY",px,py+4);
+  g.fillStyle="#ffffff"; g.font="bold 18px Trebuchet MS, sans-serif";
+  g.fillText("N",C,22);
+}
+
+/* ---------- minimapa lokalna (radar wokół gracza) ---------- */
+window.__drawMinimap=function(){
+  var canvas=document.getElementById("minimap");
+  if(!canvas) return;
+  var g=canvas.getContext("2d");
+  var W=canvas.width,C=W/2,RANGE=280,scale=C/RANGE;
+  var px=player.position.x,pz=player.position.z;
+  var biome=biomeAt(px,pz);
+  var bg={niziny:"#4da35e",zachod:"#4da35e",mazury:"#3f9155",puszcza:"#1f5c33",
+    gory:"#7a7d5a",tatry:"#9aa0a0",coast:"#c2b294",river:"#2e7da8",lake:"#2e7da8"}[biome.id];
+  g.clearRect(0,0,W,W);
+  g.fillStyle=bg; g.beginPath(); g.arc(C,C,C-2,0,7); g.fill();
+  if(seismicAt(px,pz)){
+    g.fillStyle="rgba(255,70,50,.28)";
+    g.beginPath(); g.arc(C,C,C-2,0,7); g.fill();
+  }
+  g.save();
+  g.beginPath(); g.arc(C,C,C-2,0,7); g.clip();
+  /* rzeki i autostrady w zasięgu radaru */
+  g.strokeStyle="#37b6ff"; g.lineWidth=5; g.lineCap="round";
+  [wislaX,odraX].forEach(function(fn){
+    g.beginPath();
+    for(var dz=-RANGE;dz<=RANGE;dz+=40){
+      var mx=C+(fn(pz+dz)-px)*scale, my=C+dz*scale;
+      if(dz===-RANGE) g.moveTo(mx,my); else g.lineTo(mx,my);
+    }
+    g.stroke();
+  });
+  g.strokeStyle="rgba(240,230,200,.6)"; g.lineWidth=3;
+  g.beginPath(); g.moveTo(C+(1200-px)*scale,0); g.lineTo(C+(1200-px)*scale,W); g.stroke();
+  g.beginPath(); g.moveTo(0,C+(-800-pz)*scale); g.lineTo(W,C+(-800-pz)*scale); g.stroke();
+  function dot(x,z,color,r){
+    var dx=(x-px)*scale, dy=(z-pz)*scale;
+    var d=Math.hypot(dx,dy);
+    if(d>C-12){ dx*= (C-14)/d; dy*=(C-14)/d; r=Math.min(r,5); }
+    g.fillStyle=color;
+    g.beginPath(); g.arc(C+dx,C+dy,r,0,7); g.fill();
+  }
+  Object.keys(REGIONS).forEach(function(k){
+    dot(REGIONS[k].x,REGIONS[k].z,k==="bielsko"?"#ff5fd2":"#aee9ff",4.5);
+  });
+  FAR_POIS.forEach(function(p){ dot(p.x,p.z,p.color,5); });
+  if(typeof PLOTS!=="undefined") PLOTS.forEach(function(p){
+    dot(p.x,p.z,(typeof builtState!=="undefined"&&builtState[p.id])?"#f2b544":"rgba(255,255,255,.8)",4);
+  });
+  if(typeof wolves!=="undefined") wolves.forEach(function(w){
+    if(w.active&&w.hp>0) dot(w.mesh.position.x,w.mesh.position.z,"#ff4d4d",4.5);
+  });
+  g.restore();
+  /* gracz jako strzałka */
+  var ang=Math.atan2(Math.cos(player.rotation.y),Math.sin(player.rotation.y));
+  g.save(); g.translate(C,C); g.rotate(ang);
+  g.fillStyle="#ffd23e"; g.strokeStyle="#5b3a22"; g.lineWidth=2;
+  g.beginPath(); g.moveTo(11,0); g.lineTo(-8,-7); g.lineTo(-4,0); g.lineTo(-8,7);
+  g.closePath(); g.fill(); g.stroke(); g.restore();
+  g.strokeStyle="rgba(255,255,255,.55)"; g.lineWidth=2;
+  for(var ti=0;ti<12;ti++){
+    var ta=ti/12*Math.PI*2, inner=ti%3===0?C-13:C-9;
+    g.beginPath();
+    g.moveTo(C+Math.sin(ta)*inner,C-Math.cos(ta)*inner);
+    g.lineTo(C+Math.sin(ta)*(C-4),C-Math.cos(ta)*(C-4));
+    g.stroke();
+  }
+  g.fillStyle="#ffffff"; g.font="bold 16px Trebuchet MS, sans-serif"; g.textAlign="center";
+  g.fillText("N",C,19);
+  g.font="bold 12px Trebuchet MS, sans-serif";
+  g.fillText("E",W-13,C+4); g.fillText("S",C,W-8); g.fillText("W",13,C+4);
+};
+
+/* ---------- trzęsienia ziemi ---------- */
+var quake=null;               /* aktywny wstrząs */
+var nextQuakeAt=Infinity;     /* harmonogram NEON-a */
+var warnedFor=0;
+var cracks=[];
+function rumble(intensity,dur){
+  try{
+    if(typeof audioCtx==="undefined"||!audioCtx) return;
+    var len=audioCtx.sampleRate*dur;
+    var buf=audioCtx.createBuffer(1,len,audioCtx.sampleRate);
+    var data=buf.getChannelData(0), last=0;
+    for(var i=0;i<len;i++){
+      var white=Math.random()*2-1;
+      last=(last+0.02*white)/1.02;
+      data[i]=last*3.2*(1-i/len);
+    }
+    var src=audioCtx.createBufferSource(); src.buffer=buf;
+    var gain=audioCtx.createGain();
+    gain.gain.value=Math.min(0.5,intensity);
+    var filter=audioCtx.createBiquadFilter();
+    filter.type="lowpass"; filter.frequency.value=90;
+    src.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+    src.start();
+  }catch(e){}
+}
+function spawnCracks(cx,cz,n){
+  for(var i=0;i<n;i++){
+    var len=3+Math.random()*7;
+    var crack=new THREE.Mesh(new THREE.PlaneGeometry(len,0.35+Math.random()*0.5),
+      new THREE.MeshBasicMaterial({color:0x14100c,transparent:true,opacity:0.85,depthWrite:false}));
+    crack.rotation.x=-Math.PI/2;
+    crack.rotation.z=Math.random()*Math.PI;
+    crack.position.set(cx+(Math.random()-0.5)*36,0.06,cz+(Math.random()-0.5)*36);
+    crack.renderOrder=3;
+    scene.add(crack);
+    cracks.push({mesh:crack,until:performance.now()+90000});
+  }
+  while(cracks.length>60){
+    var old=cracks.shift(); scene.remove(old.mesh);
+  }
+}
+function damageBuildingsInZone(zone,mag){
+  /* Dom nigdy nie zawala się od jednego wstrząsu; w strefie bezpiecznej
+     nie dostaje żadnych obrażeń. Uszkodzenia są stopniowe i naprawialne. */
+  if(typeof builtState==="undefined"||typeof PLOTS==="undefined") return;
+  PLOTS.forEach(function(plot){
+    var state=builtState[plot.id];
+    if(!state) return;
+    if(!seismicAt(plot.x,plot.z)) return; /* bezpieczny region = zero szkód */
+    var dmg=Math.round((mag-3.5)*4);
+    if(dmg<=0) return;
+    state.hp=Math.max(1,state.hp-dmg); /* nigdy poniżej 1 HP od trzęsienia */
+    if(typeof floatText==="function")
+      floatText("Wstrząs uszkodził budynek: "+state.hp+"/"+state.maxHp+" HP",
+        new THREE.Vector3(plot.x,4.6,plot.z),"#ffb59a");
+  });
+}
+function startQuake(zone,mag,epicenter,aftershock){
+  var now=performance.now();
+  quake={zone:zone,mag:mag,x:epicenter.x,z:epicenter.z,
+    start:now,dur:5000+mag*900,aftershock:!!aftershock};
+  var px=player.position.x,pz=player.position.z;
+  var distEpi=Math.hypot(px-epicenter.x,pz-epicenter.z);
+  var playerZone=seismicAt(px,pz);
+  damageBuildingsInZone(zone,mag);
+  if(playerZone&&playerZone.name===zone.name){
+    spawnCracks(px,pz,Math.round(mag*2));
+    rumble(0.16+mag*0.05,quake.dur/1000);
+    say("<b>TRZĘSIENIE ZIEMI!</b> Magnituda "+mag.toFixed(1)+", epicentrum w strefie "+
+      zone.name+", ok. "+Math.round(distEpi)+" jednostek od Ciebie. "+
+      "Ziemia drży, pęka grunt — trzymaj się z dala od ruin i skał!"+
+      (aftershock?" To wstrząs wtórny.":""),8000);
+    if(mag>=6&&distEpi<900&&typeof damagePlayer==="function")
+      damagePlayer(Math.round((mag-5.5)*6),null,"trzęsienie ziemi");
+  } else {
+    say("<b>NEON raportuje:</b> trzęsienie ziemi o magnitudzie "+mag.toFixed(1)+
+      " w strefie sejsmicznej "+zone.name+". "+
+      (inZone(SAFE,px,pz)
+        ?"Jesteś w strefie bezpiecznej — Twój dom i okolica są nietknięte."
+        :"Twoja okolica jest poza strefą sejsmiczną, więc wstrząs Cię nie dosięga."),8000);
+    if(distEpi<2600) rumble(0.08,3);
+  }
+  if(typeof playSound==="function") playSound("error");
+}
+function scheduleQuake(first){
+  /* od początku gry: pierwszy wstrząs po 75–150 s, potem co 4–9 minut */
+  nextQuakeAt=performance.now()+(first?75000+Math.random()*75000
+                                      :240000+Math.random()*300000);
+  warnedFor=0;
+}
+function quakeTick(now){
+  if(!S.started) return;
+  if(nextQuakeAt===Infinity) scheduleQuake(true);
+  if(!quake&&now>nextQuakeAt-20000&&warnedFor!==nextQuakeAt){
+    warnedFor=nextQuakeAt;
+    var zone=SEISMIC[Math.floor(Math.random()*SEISMIC.length)];
+    quakeTick.pendingZone=zone;
+    say("<b>NEON ostrzega:</b> rdzeń świata wykrywa napięcie tektoniczne w strefie "+
+      zone.name+". Wstrząs za ok. 20 sekund. Strefy bezpieczne (Bielsko-Biała, Wrocław) "+
+      "pozostają spokojne.",7000);
+  }
+  if(!quake&&now>=nextQuakeAt){
+    var z2=quakeTick.pendingZone||SEISMIC[Math.floor(Math.random()*SEISMIC.length)];
+    var a=Math.random()*Math.PI*2, rr=Math.random()*z2.r*0.55;
+    var mag=3.6+Math.pow(Math.random(),1.6)*3.6; /* 3.6–7.2, silne rzadkie */
+    startQuake(z2,mag,{x:z2.x+Math.cos(a)*rr,z:z2.z+Math.sin(a)*rr},false);
+    scheduleQuake(false);
+    if(Math.random()<0.45){
+      setTimeout(function(){
+        if(S.started&&!quake)
+          startQuake(z2,Math.max(3.2,mag-0.9-Math.random()),
+            {x:z2.x+(Math.random()-0.5)*z2.r,z:z2.z+(Math.random()-0.5)*z2.r},true);
+      },25000+Math.random()*30000);
+    }
+  }
+  if(quake&&now-quake.start>quake.dur){
+    var wasIn=seismicAt(player.position.x,player.position.z);
+    quake=null;
+    if(wasIn) say("Wstrząs minął. NEON: ziemia w tej strefie jeszcze długo będzie niespokojna — "+
+      "dom w bezpiecznym regionie to spokój na lata.",6000);
+  }
+  for(var i=cracks.length-1;i>=0;i--){
+    if(now>cracks[i].until){ scene.remove(cracks[i].mesh); cracks.splice(i,1); }
+  }
+}
+wrap.querySelector("#quakeTestBtn").addEventListener("click",function(){
+  var px=player.position.x,pz=player.position.z;
+  var zone=seismicAt(px,pz)||SEISMIC[0];
+  wrap.classList.remove("open");
+  if(!seismicAt(px,pz)){
+    teleport(zone.x,zone.z,"Strefa sejsmiczna: "+zone.name);
+    setTimeout(function(){
+      startQuake(zone,6.4,{x:player.position.x+260,z:player.position.z+180},false);
+    },900);
+  } else {
+    startQuake(zone,6.4,{x:px+260,z:pz+180},false);
+  }
+});
+
+/* ---------- pętla wielkiego świata ---------- */
+var skyFollow=[];
+function trackSky(obj){
+  if(!obj) return;
+  for(var i=0;i<skyFollow.length;i++) if(skyFollow[i].obj===obj) return;
+  skyFollow.push({obj:obj,ox:0,oz:0});
+}
+trackSky(typeof sunBall!=="undefined"?sunBall:null);
+trackSky(typeof moonBall!=="undefined"?moonBall:null);
+trackSky(typeof stars!=="undefined"?stars:null);
+trackSky(typeof water!=="undefined"?water:null);
+if(typeof clouds!=="undefined") clouds.forEach(trackSky);
+var lastT=performance.now(), chipAt=0, splashAt=0;
+function bigWorldLoop(){
+  requestAnimationFrame(bigWorldLoop);
+  var now=performance.now();
+  var dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
+  var px=player.position.x, pz=player.position.z;
+  /* grunt podąża za graczem, shader maluje teren wg współrzędnych świata */
+  bigGround.visible=!!S.started;
+  bigGround.position.x=Math.round(px/100)*100;
+  bigGround.position.z=Math.round(pz/100)*100;
+  groundUniforms.uCamPos.value.copy(camera.position);
+  groundUniforms.uFogColor.value.copy(scene.fog.color);
+  var lum=0.299*scene.fog.color.r+0.587*scene.fog.color.g+0.114*scene.fog.color.b;
+  groundUniforms.uLight.value=0.32+Math.min(0.85,lum*1.15);
+  groundUniforms.uNight.value=Math.max(0,Math.min(1,0.55-lum*1.6));
+  /* niebo, woda i chmury podążają za graczem po wielkiej mapie */
+  if(typeof GFX!=="undefined"&&GFX&&GFX.skyDome) trackSky(GFX.skyDome);
+  skyFollow.forEach(function(s){
+    var baseX=s.obj.position.x-s.ox, baseZ=s.obj.position.z-s.oz;
+    s.obj.position.x=px+baseX;
+    s.obj.position.z=pz+baseZ;
+    s.ox=px; s.oz=pz;
+  });
+  if(S.started){ chunkTick(); quakeTick(now); }
+  /* prędkość zależna od terenu: woda zwalnia, most nie */
+  var inWater=!!lakeAt(px,pz)||(!!riverAt(px,pz)&&!onBridge(pz));
+  window.__terrainFactor=inWater?0.52:1;
+  if(inWater&&S.started&&now>splashAt&&typeof spawnDebris==="function"){
+    splashAt=now+420;
+    spawnDebris(new THREE.Vector3(px,0.35,pz),0x7fc8e8,5,0.12,1.1,true);
+  }
+  /* drgania kamery i terenu podczas wstrząsu (tylko w strefie sejsmicznej) */
+  if(quake){
+    var t=(now-quake.start)/quake.dur;
+    if(t<1){
+      var distEpi=Math.hypot(px-quake.x,pz-quake.z);
+      var amp=0;
+      if(seismicAt(px,pz))
+        amp=Math.max(0,(quake.mag-3.2))*0.16*Math.sin(Math.PI*t)*
+            Math.max(0.25,1-distEpi/5200);
+      if(amp>0){
+        camera.position.x+=(Math.random()-0.5)*amp;
+        camera.position.y+=(Math.random()-0.5)*amp*0.7;
+        camera.position.z+=(Math.random()-0.5)*amp;
+        if(Math.random()<0.35&&typeof spawnDebris==="function")
+          spawnDebris(new THREE.Vector3(px+(Math.random()-0.5)*14,0.4,
+            pz+(Math.random()-0.5)*14),0xa9743f,4,0.16,1.6,true);
+      }
+    }
+  }
+  /* pasek terenu i statusu sejsmicznego */
+  if(now-chipAt>600){
+    chipAt=now;
+    var b=biomeAt(px,pz), sz=seismicAt(px,pz), safe=inZone(SAFE,px,pz);
+    chip.innerHTML=b.name+"<br>"+
+      (sz?'<span class="seismic">⚠ strefa sejsmiczna: '+sz.name+"</span>"
+         :safe?'<span class="safe">⌂ strefa bezpieczna: '+safe.name+"</span>"
+              :'<span class="safe">teren spokojny — bez trzęsień</span>');
+  }
+}
+requestAnimationFrame(bigWorldLoop);
+
+/* powitanie z nową mapą po starcie gry */
+var announced=false;
+document.getElementById("playBtn").addEventListener("click",function(){
+  if(announced) return; announced=true;
+  setTimeout(function(){
+    if(S.started) say("<b>Wielka mapa Meta Universum jest otwarta!</b> Obejście świata dookoła "+
+      "zajmuje ok. 5 godzin pieszo: góry na południu, jeziora Mazur, Wisła i Odra, Puszcza "+
+      "Białowieska i wybrzeże Bałtyku. Przycisk <b>Mapa świata</b> pokazuje cały świat i teleporty "+
+      "testowe. Trzęsienia ziemi działają od początku, ale tylko w strefach sejsmicznych — "+
+      "Bielsko-Biała jest bezpieczne.",11000);
+  },9000);
+});
+window.__bigWorld={biomeAt:biomeAt,seismicAt:seismicAt,SEISMIC:SEISMIC,SAFE:SAFE,
+  startQuake:startQuake,teleport:teleport,WORLD_R:WORLD_R};
+}
+/* inicjalizacja po załadowaniu strony — nie blokuje startu gry */
+if(window.requestIdleCallback) requestIdleCallback(__initBigWorld,{timeout:2500});
+else setTimeout(__initBigWorld,60);
 </script>
 
 </body>

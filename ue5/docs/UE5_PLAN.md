@@ -264,6 +264,37 @@ rozumowanie, planowanie, model świata i refleksję."
 - Granice uczciwości: METASeed to architektura systemu poznawczego
   gry, nie twierdzenie o świadomości/AGI. Szczegóły: `docs/METASEED.md`.
 
+## Etap 10 (zrealizowany w kodzie): Algorithmic Responsibility — księga decyzji NEON-a
+
+Decyzja Marcusa: „Algorithmic Responsibility — system
+odpowiedzialności algorytmicznej: śledzenie decyzji, przesłanek,
+skutków i błędów."
+
+- Każda decyzja NEON-a (ewolucja, wydarzenie świata, zadanie losu,
+  trzęsienie ziemi, zamknięcie portalu, korekta algorytmu, plan
+  METASeed) trafia do księgi decyzji z przesłankami (twierdzenia SCI
+  z dowodami i pewnością, projekcja Q-BRAIN 4D), oczekiwanymi
+  skutkami, baseline świata i horyzontem oceny. Po czasie księga
+  mierzy rzeczywiste skutki, wykrywa błędy (przesłanka / projekcja /
+  wykonanie / zdarzenie losowe) i stosuje korekty: poprawkę SCI,
+  uczenie METASeed (korekta wag), korektę algorytmu; poważny błąd
+  raportowany jest adminowi.
+- Odpowiedzialność: NEON za decyzje autonomiczne, Marcus za wymuszone
+  komendą (`admin_command`, np. NeonEarthquake) — księga rozróżnia
+  źródło każdej decyzji. Integralność: append-only hash-łańcuch
+  SHA-256; manipulacja wpisem jest wykrywana w audycie.
+- Rdzeń: `responsibility.py` + endpointy
+  `GET /responsibility/decisions`, `GET /responsibility/decision`,
+  `POST /responsibility/decision`, `POST /responsibility/evaluate`,
+  `GET /responsibility/errors`, `GET /responsibility/audit`;
+  audyt liczy też trafność projekcji Q-BRAIN (średni błąd bezwzględny).
+- UE5: `UResponsibilitySubsystem` (klient księgi, fallback offline)
+  i `UResponsibilityWidget` (panel admina: decyzje, przesłanki,
+  skutki, błędy, audyt).
+- Granice uczciwości: „odpowiedzialność" to jawny, audytowalny zapis
+  przesłanek i korekt systemu gry, nie podmiotowość prawna NEON-a.
+  Szczegóły: `docs/ALGORITHMIC_RESPONSIBILITY.md`.
+
 ## NEON jako zewnętrzny rdzeń świata
 
 NEON nie jest częścią kodu gry. Architektura docelowa:
@@ -277,7 +308,11 @@ NEON nie jest częścią kodu gry. Architektura docelowa:
   etap 5 dodaje Q-BRAIN 4D (`qbrain4d.py`): `GET /qbrain/timeline`,
   `POST /qbrain/project`, `GET /qbrain/forecast`,
   `POST /qbrain/simulate-deed`; etap 7 dodaje reputację
-  (`reputation.py`): `POST /witness`, `GET /reputation`. Stan
+  (`reputation.py`): `POST /witness`, `GET /reputation`; etap 10
+  dodaje Algorithmic Responsibility (`responsibility.py`): księga
+  decyzji z przesłankami, skutkami, błędami i korektami —
+  `GET /responsibility/decisions`, `GET /responsibility/audit`,
+  `POST /responsibility/evaluate`. Stan
   w `world-state.json` z historią pokoleń, czynów i czatu admina.
   Sejsmika: regiony mają `seismic_activity` (część zerowa — regiony
   bezpieczne; Bielsko-Biała i Wrocław zawsze 0); ewolucja przesuwa

@@ -50,9 +50,22 @@ void ALastNeonPlayerController::NeonEarthquake(FString RegionName, float Magnitu
 		return;
 	}
 
+	// Księga odpowiedzialności: oznacz wstrząs jako komendę admina,
+	// by wpis decyzji miał źródło admin_command i wykonawcę Marcusa.
+	UNeonWorldSubsystem* Neon = GetGameInstance()
+		? GetGameInstance()->GetSubsystem<UNeonWorldSubsystem>() : nullptr;
+	if (Neon)
+	{
+		Neon->MarkNextEarthquakeAsAdminCommand(Region);
+	}
+
 	// Moc admina nie omija reguły świata: trzęsienia tylko w regionach sejsmicznych.
 	if (!Seismic->AdminTriggerEarthquake(Region, FMath::Clamp(Magnitude, 1.0f, 9.0f)))
 	{
+		if (Neon)
+		{
+			Neon->ClearPendingAdminEarthquake();
+		}
 		UE_LOG(LogTemp, Warning, TEXT("NeonEarthquake: region %s jest bezpieczny sejsmicznie — trzęsienie odrzucone."), *RegionName);
 	}
 }

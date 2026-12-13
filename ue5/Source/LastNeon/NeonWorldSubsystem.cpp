@@ -3,6 +3,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "QuestComponent.h"
 #include "QBRAIN/QBRAINSubsystem.h"
+#include "Responsibility/ResponsibilitySubsystem.h"
 #include "PlayerAccountSubsystem.h"
 #include "FateComponent.h"
 #include "World/WorldMapSubsystem.h"
@@ -88,11 +89,18 @@ void UNeonWorldSubsystem::StartWorldClock()
 		World->GetTimerManager().SetTimer(WorldClockTimer, this, &UNeonWorldSubsystem::UpdateSunAndMoon, 1.0f, true);
 		UpdateSunAndMoon();
 		RequestWorldStateFromCore();
+		RequestSCIClaimsFromCore();
+		RequestSCIErrorsFromCore();
 		if (UQBRAINSubsystem* QBRAIN = GetGameInstance()->GetSubsystem<UQBRAINSubsystem>())
 		{
 			// Q-BRAIN 4D: oś czasu i prognozy dla decyzji NEON-a oraz HUD admina.
 			QBRAIN->RequestTimeline();
 			QBRAIN->RequestForecast();
+		}
+		if (UResponsibilitySubsystem* Responsibility = GetGameInstance()->GetSubsystem<UResponsibilitySubsystem>())
+		{
+			// Algorithmic Responsibility: księga decyzji, audyt i błędy.
+			Responsibility->RequestAll();
 		}
 	}
 }
@@ -186,6 +194,9 @@ void UNeonWorldSubsystem::GenerateDailyEvent()
 	TodaysEvent.Region = Regions.IsEmpty() ? ELastNeonRegion::BielskoBiala
 		: Regions[Stream.RandRange(0, Regions.Num() - 1)].Region;
 	TodaysEvent.OccurredAt = Now;
+	// Księga odpowiedzialności: wydarzenie dnia jest decyzją NEON-a
+	// (wstrząs sejsmiczny rejestruje osobno AnnounceEarthquake).
+	RegisterWorldEventDecision();
 	OnWorldEvent.Broadcast(TodaysEvent);
 }
 
@@ -432,7 +443,13 @@ void UNeonWorldSubsystem::SetPortalClosedByNeon(FName PortalName, bool bClosed, 
 {
 	if (bClosed)
 	{
+		const bool bNewlyClosed = !ClosedPortals.Contains(PortalName);
 		ClosedPortals.Add(PortalName, Reason.IsEmpty() ? TEXT("NEON zamknął ten portal.") : Reason);
+		if (bNewlyClosed)
+		{
+			// Księga odpowiedzialności: zamknięcie portalu przez NEON-a.
+			RegisterPortalClosureDecision(PortalName, ClosedPortals[PortalName]);
+		}
 	}
 	else
 	{
@@ -474,6 +491,240 @@ void UNeonWorldSubsystem::AnnounceEarthquake(ELastNeonRegion Region, float Magni
 
 	OnNeonMessage.Broadcast(TEXT("NEON — wstrząs sejsmiczny"), Event.Description);
 	ReportEarthquakeToCore(Region, Magnitude);
+
+	// Księga odpowiedzialności: wstrząs jest decyzją NEON-a albo
+	// komendą admina Marcusa (znacznik z PlayerControllera).
+	const bool bAdminCommand = bPendingAdminEarthquake
+		&& PendingAdminEarthquakeRegion == Region
+		&& (FDateTime::Now() - PendingAdminEarthquakeAt).GetTotalSeconds() < 30.0;
+	bPendingAdminEarthquake = false;
+	RegisterEarthquakeDecision(Region, Magnitude, bAftershock, bAdminCommand);
+}
+
+void UNeonWorldSubsystem::MarkNextEarthquakeAsAdminCommand(ELastNeonRegion Region)
+{
+	bPendingAdminEarthquake = true;
+	PendingAdminEarthquakeRegion = Region;
+	PendingAdminEarthquakeAt = FDateTime::Now();
+}
+
+void UNeonWorldSubsystem::ClearPendingAdminEarthquake()
+{
+	bPendingAdminEarthquake = false;
+}
+
+void UNeonWorldSubsystem::RegisterPortalClosureDecision(FName PortalName, const FString& Reason)
+{
+	UResponsibilitySubsystem* Responsibility = GetGameInstance()
+		? GetGameInstance()->GetSubsystem<UResponsibilitySubsystem>() : nullptr;
+	if (!Responsibility)
+	{
+		return;
+	}
+	Responsibility->RegisterSimpleDecision(
+		EDecisionType::PortalClosure,
+		FString::Printf(TEXT("NEON zamknął portal %s"), *PortalName.ToString()),
+		Reason.IsEmpty() ? TEXT("NEON zamknął portal.") : Reason,
+		EDecisionSource::NeonAutonomous,
+		TEXT("NEON"),
+		TEXT("Wydarzenie świata lub decyzja rdzenia NEON-a wymaga zamknięcia portalu do czasu ustąpienia zagrożenia; podróżującym zostaje droga."),
+		FString::Printf(TEXT("portal_open:%s"), *PortalName.ToString()),
+		-1.0f, 0.0f, 0);
+}
+
+void UNeonWorldSubsystem::RegisterFateQuestDecision(AActor* Player, ELastNeonDeed Deed, float MoralityBefore, float MoralityAfter)
+{
+	UResponsibilitySubsystem* Responsibility = GetGameInstance()
+		? GetGameInstance()->GetSubsystem<UResponsibilitySubsystem>() : nullptr;
+	if (!Responsibility)
+	{
+		return;
+	}
+	FString PlayerName = Player ? Player->GetName() : TEXT("unknown");
+	if (UPlayerAccountSubsystem* Accounts = GetGameInstance()->GetSubsystem<UPlayerAccountSubsystem>())
+	{
+		if (Accounts->IsLoggedIn())
+		{
+			PlayerName = Accounts->GetCurrentAccount().Username;
+		}
+	}
+	const FLastNeonQuestState Quest = GetFateQuestForPlayer(MoralityAfter);
+	const FString DeedName = StaticEnum<ELastNeonDeed>()->GetNameStringByValue(static_cast<int64>(Deed));
+
+	TArray<FDecisionPremise> Premises;
+	FDecisionPremise Premise;
+	Premise.SciClaim = FString::Printf(
+		TEXT("Czyn %s gracza %s zmienił jego moralność z %.0f na %.0f; NEON dostraja fabułę zadaniem losu „%s”."),
+		*DeedName, *PlayerName, MoralityBefore, MoralityAfter, *Quest.Title);
+	Premise.Confidence = 0.8f;
+	Premise.Evidence = TEXT("System losu (FateComponent) i symulacja konsekwencji czynu Q-BRAIN 4D.");
+	Premises.Add(Premise);
+
+	TArray<FExpectedEffect> Effects;
+	FExpectedEffect MoralityEffect;
+	MoralityEffect.Metric = TEXT("morality");
+	MoralityEffect.ExpectedDelta = MoralityAfter - MoralityBefore;
+	MoralityEffect.ExpectedValue = MoralityAfter;
+	MoralityEffect.bHasExpectedValue = true;
+	MoralityEffect.Tolerance = 20.0f;
+	Effects.Add(MoralityEffect);
+	FExpectedEffect StabilityEffect;
+	StabilityEffect.Metric = TEXT("avg_danger");
+	StabilityEffect.ExpectedDelta = 0.0f;
+	StabilityEffect.Tolerance = 2.0f;
+	Effects.Add(StabilityEffect);
+
+	Responsibility->RegisterGameDecision(
+		EDecisionType::FateQuest,
+		FString::Printf(TEXT("NEON przydzielił zadanie losu „%s” graczowi %s"), *Quest.Title, *PlayerName),
+		Quest.Objective,
+		EDecisionSource::NeonAutonomous,
+		TEXT("NEON"),
+		Premises, Effects, 1);
+}
+
+void UNeonWorldSubsystem::RegisterEarthquakeDecision(ELastNeonRegion Region, float Magnitude, bool bAftershock, bool bAdminCommand)
+{
+	UResponsibilitySubsystem* Responsibility = GetGameInstance()
+		? GetGameInstance()->GetSubsystem<UResponsibilitySubsystem>() : nullptr;
+	if (!Responsibility)
+	{
+		return;
+	}
+	const FString RegionName = StaticEnum<ELastNeonRegion>()->GetNameStringByValue(static_cast<int64>(Region));
+	const int32 Activity = GetSeismicActivity(Region);
+	float QuakeProbability = 0.0f;
+	if (UQBRAINSubsystem* QBRAIN = GetGameInstance()->GetSubsystem<UQBRAINSubsystem>())
+	{
+		QuakeProbability = QBRAIN->GetSeismicQuakeProbability(Region);
+	}
+
+	TArray<FDecisionPremise> Premises;
+	FDecisionPremise Premise;
+	if (bAdminCommand)
+	{
+		Premise.SciClaim = FString::Printf(
+			TEXT("Admin Marcus wywołał wstrząs o magnitudzie %.1f w regionie sejsmicznym %s (aktywność %d/10); reguła stref sejsmicznych została zachowana."),
+			Magnitude, *GetLastNeonRegionDisplayName(Region), Activity);
+		Premise.Confidence = 1.0f;
+		Premise.Evidence = TEXT("Komenda admina NeonEarthquake zweryfikowana przez SeismicSubsystem.");
+	}
+	else
+	{
+		Premise.SciClaim = FString::Printf(
+			TEXT("Region %s ma aktywność sejsmiczną %d/10, a prognoza Q-BRAIN 4D daje prawdopodobieństwo wstrząsu %.2f; NEON dopuszcza wstrząs o magnitudzie %.1f."),
+			*GetLastNeonRegionDisplayName(Region), Activity, QuakeProbability, Magnitude);
+		Premise.Confidence = FMath::Clamp(0.4f + QuakeProbability * 0.5f, 0.05f, 0.95f);
+		Premise.Evidence = TEXT("Harmonogram sejsmiczny NEON-a i prognoza Q-BRAIN 4D.");
+	}
+	Premises.Add(Premise);
+
+	TArray<FExpectedEffect> Effects;
+	auto AddEffect = [&Effects](const FString& Metric, float Delta, float Tolerance)
+	{
+		FExpectedEffect Effect;
+		Effect.Metric = Metric;
+		Effect.ExpectedDelta = Delta;
+		Effect.Tolerance = Tolerance;
+		Effects.Add(Effect);
+	};
+	AddEffect(FString::Printf(TEXT("danger:%s"), *RegionName), 1.0f, 1.0f);
+	AddEffect(FString::Printf(TEXT("vegetation:%s"), *RegionName), -1.0f, 1.0f);
+	AddEffect(FString::Printf(TEXT("magic:%s"), *RegionName), 1.0f, 1.0f);
+
+	Responsibility->RegisterGameDecision(
+		EDecisionType::Earthquake,
+		FString::Printf(TEXT("%s w regionie %s (magnituda %.1f)"),
+			bAftershock ? TEXT("Wstrząs wtórny") : TEXT("Trzęsienie ziemi"),
+			*GetLastNeonRegionDisplayName(Region), Magnitude),
+		FString::Printf(TEXT("NEON zapowiedział wstrząs; szczeliny runiczne i zniszczenia ograniczają się do regionu sejsmicznego %s."),
+			*GetLastNeonRegionDisplayName(Region)),
+		bAdminCommand ? EDecisionSource::AdminCommand : EDecisionSource::NeonAutonomous,
+		bAdminCommand ? TEXT("Marcus") : TEXT("NEON"),
+		Premises, Effects, 1);
+}
+
+void UNeonWorldSubsystem::RegisterEvolutionDecision(int32 VariantIndex, const FString& QBRAINReason)
+{
+	UResponsibilitySubsystem* Responsibility = GetGameInstance()
+		? GetGameInstance()->GetSubsystem<UResponsibilitySubsystem>() : nullptr;
+	if (!Responsibility)
+	{
+		return;
+	}
+	const FString VariantName = VariantIndex == 0 ? TEXT("łagodny") : (VariantIndex == 2 ? TEXT("odważny") : TEXT("zrównoważony"));
+
+	TArray<FDecisionPremise> Premises;
+	FDecisionPremise Premise;
+	Premise.SciClaim = QBRAINReason.IsEmpty()
+		? FString::Printf(TEXT("NEON wybrał wariant ewolucji „%s” po samokrytycznej ocenie wariantów."), *VariantName)
+		: QBRAINReason;
+	Premise.Confidence = 0.7f;
+	Premise.Evidence = TEXT("Projekcja trajektorii Q-BRAIN 4D na horyzoncie pokoleń (czas jako zmienna obliczeniowa t).");
+	Premises.Add(Premise);
+
+	TArray<FExpectedEffect> Effects;
+	bool bFromProjection = false;
+	if (UQBRAINSubsystem* QBRAIN = GetGameInstance()->GetSubsystem<UQBRAINSubsystem>())
+	{
+		for (const FQBRAINVariantProjection& Projection : QBRAIN->LastProjections)
+		{
+			if (Projection.Variant != QBRAIN->RecommendedVariant || Projection.Points.IsEmpty())
+			{
+				continue;
+			}
+			const FQBRAINProjectionPoint& Terminal = Projection.Points.Last();
+			auto AddProjected = [&Effects](const FString& Metric, float ExpectedValue, float Tolerance)
+			{
+				FExpectedEffect Effect;
+				Effect.Metric = Metric;
+				Effect.ExpectedValue = ExpectedValue;
+				Effect.bHasExpectedValue = true;
+				Effect.Tolerance = Tolerance;
+				Effects.Add(Effect);
+			};
+			AddProjected(TEXT("mean_fitness"), Terminal.MeanFitness, 0.15f);
+			AddProjected(TEXT("min_fitness"), Terminal.MinFitness, 0.15f);
+			AddProjected(TEXT("avg_danger"), Terminal.AverageDanger, 1.5f);
+			bFromProjection = true;
+			break;
+		}
+	}
+	if (!bFromProjection)
+	{
+		FExpectedEffect Effect;
+		Effect.Metric = TEXT("mean_fitness");
+		Effect.ExpectedDelta = 0.0f;
+		Effect.Tolerance = 0.2f;
+		Effects.Add(Effect);
+	}
+
+	Responsibility->RegisterGameDecision(
+		EDecisionType::Evolution,
+		FString::Printf(TEXT("NEON ewoluował świat do pokolenia %d (wariant %s)"), WorldGeneration, *VariantName),
+		FString::Printf(TEXT("Cykl ewolucji gatunków i regionów; wydarzenie pokolenia: %s."), *TodaysEvent.Title),
+		EDecisionSource::NeonAutonomous,
+		TEXT("NEON"),
+		Premises, Effects, 5);
+}
+
+void UNeonWorldSubsystem::RegisterWorldEventDecision()
+{
+	UResponsibilitySubsystem* Responsibility = GetGameInstance()
+		? GetGameInstance()->GetSubsystem<UResponsibilitySubsystem>() : nullptr;
+	if (!Responsibility || TodaysEvent.Title.IsEmpty())
+	{
+		return;
+	}
+	Responsibility->RegisterSimpleDecision(
+		EDecisionType::WorldEvent,
+		FString::Printf(TEXT("Wydarzenie świata: %s"), *TodaysEvent.Title),
+		FString::Printf(TEXT("%s (region: %s)"), *TodaysEvent.Description, *GetLastNeonRegionDisplayName(TodaysEvent.Region)),
+		EDecisionSource::NeonAutonomous,
+		TEXT("NEON"),
+		FString::Printf(TEXT("NEON wybrał wydarzenie dnia dla regionu %s na podstawie stanu świata i ziarna daty."),
+			*GetLastNeonRegionDisplayName(TodaysEvent.Region)),
+		TEXT("avg_danger"), 0.0f, 2.0f, 1);
 }
 
 void UNeonWorldSubsystem::ReportEarthquakeToCore(ELastNeonRegion Region, float Magnitude)
@@ -538,6 +789,42 @@ void UNeonWorldSubsystem::OnEvolveResponse(FHttpRequestPtr Request, FHttpRespons
 		return;
 	}
 	RequestWorldStateFromCore();
+	// SCI: raport ewolucji z rdzenia zawiera jedno zdanie samokrytyki.
+	TSharedPtr<FJsonObject> Json;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+	if (FJsonSerializer::Deserialize(Reader, Json) && Json.IsValid())
+	{
+		FString Sentence;
+		if (Json->TryGetStringField(TEXT("self_criticism_sentence"), Sentence) && !Sentence.IsEmpty())
+		{
+			LastSelfCriticismSentence = Sentence;
+		}
+		const TSharedPtr<FJsonObject>* SCIObj = nullptr;
+		if (Json->TryGetObjectField(TEXT("sci"), SCIObj) && SCIObj && (*SCIObj).IsValid())
+		{
+			FString SCISentence;
+			if ((*SCIObj)->TryGetStringField(TEXT("self_criticism_sentence"), SCISentence) && !SCISentence.IsEmpty())
+			{
+				LastSelfCriticismSentence = SCISentence;
+			}
+		}
+		FString NeonMessage;
+		Json->TryGetStringField(TEXT("neon_message"), NeonMessage);
+		if (NeonMessage.IsEmpty())
+		{
+			NeonMessage = TEXT("Ewolucja świata zakończona.");
+		}
+		OnNeonMessage.Broadcast(TEXT("NEON — ewolucja świata"), BuildNeonReportWithSelfCriticism(NeonMessage));
+		OnSCIUpdated.Broadcast();
+	}
+	RequestSCIClaimsFromCore();
+	RequestSCIErrorsFromCore();
+	// Rdzeń zapisał własny wpis ewolucji w księdze — odśwież widok.
+	if (UResponsibilitySubsystem* Responsibility = GetGameInstance()->GetSubsystem<UResponsibilitySubsystem>())
+	{
+		Responsibility->RequestDecisions();
+		Responsibility->RequestAudit();
+	}
 }
 
 void UNeonWorldSubsystem::RunLocalEvolutionCycle()
@@ -551,9 +838,19 @@ void UNeonWorldSubsystem::RunLocalEvolutionCycle()
 	// horyzoncie pokoleń i odrzuca te, których przyszłość jest ryzykowna.
 	int32 BestVariant = 1;
 	FString QBRAINReason;
+	TArray<float> VariantScores;
+	VariantScores.SetNum(3);
 	if (UQBRAINSubsystem* QBRAIN = GetGameInstance()->GetSubsystem<UQBRAINSubsystem>())
 	{
 		BestVariant = QBRAIN->ChooseEvolutionVariantLocal(5, QBRAINReason);
+		for (const FQBRAINVariantProjection& Projection : QBRAIN->LastProjections)
+		{
+			const int32 VariantIndex = static_cast<int32>(Projection.Variant);
+			if (VariantScores.IsValidIndex(VariantIndex))
+			{
+				VariantScores[VariantIndex] = Projection.DecisionScore;
+			}
+		}
 	}
 	else
 	{
@@ -562,6 +859,7 @@ void UNeonWorldSubsystem::RunLocalEvolutionCycle()
 		for (int32 Variant = 0; Variant < 3; ++Variant)
 		{
 			const float Score = ScoreEvolutionVariant(Variant, ScoreStream);
+			VariantScores[Variant] = Score;
 			if (Score > BestScore)
 			{
 				BestScore = Score;
@@ -569,11 +867,16 @@ void UNeonWorldSubsystem::RunLocalEvolutionCycle()
 			}
 		}
 	}
+	// SCI offline: twierdzenia o wariantach przechodzą krytykę przed decyzją.
+	RunLocalSCIEvolutionCritique(BestVariant, VariantScores);
 
 	WorldGeneration++;
 	FRandomStream Stream(BaseSeed + BestVariant * 100003);
 	ApplyEvolutionVariant(BestVariant, Stream);
 	GenerateDailyEvent();
+	// Księga odpowiedzialności: lokalny cykl ewolucji jest decyzją
+	// NEON-a z projekcją Q-BRAIN jako przesłanką (ewaluacja za 5 pokoleń).
+	RegisterEvolutionDecision(BestVariant, QBRAINReason);
 	if (UQBRAINSubsystem* QBRAIN = GetGameInstance()->GetSubsystem<UQBRAINSubsystem>())
 	{
 		QBRAIN->RefreshLocalAdminTimeline();
@@ -581,7 +884,7 @@ void UNeonWorldSubsystem::RunLocalEvolutionCycle()
 
 	OnNeonMessage.Broadcast(
 		TEXT("NEON — ewolucja świata"),
-		FString::Printf(TEXT("Pokolenie %d. Wydarzenie: %s. %s"), WorldGeneration, *TodaysEvent.Title, *QBRAINReason));
+		BuildNeonReportWithSelfCriticism(FString::Printf(TEXT("Pokolenie %d. Wydarzenie: %s. %s"), WorldGeneration, *TodaysEvent.Title, *QBRAINReason)));
 }
 
 void UNeonWorldSubsystem::OnPlayerDeed(AActor* Player, ELastNeonDeed Deed, float MoralityScore)
@@ -612,6 +915,20 @@ void UNeonWorldSubsystem::OnPlayerDeed(AActor* Player, ELastNeonDeed Deed, float
 	}
 
 	SendDeedToCore(Player, Deed, MoralityScore);
+
+	// Księga odpowiedzialności: przydział zadania losu jest decyzją
+	// NEON-a — rejestrujemy go, gdy czyn zmienia ścieżkę losu gracza
+	// (albo dotyka rdzenia NEON-a, na co NEON zawsze reaguje).
+	{
+		const float MoralityBefore = FMath::Clamp(
+			MoralityScore - UFateComponent::GetDeedWeight(Deed), -100.0f, 100.0f);
+		const FName QuestBefore = GetFateQuestForPlayer(MoralityBefore).QuestId;
+		const FName QuestAfter = GetFateQuestForPlayer(MoralityScore).QuestId;
+		if (QuestBefore != QuestAfter || Deed == ELastNeonDeed::DefiledNeonCore)
+		{
+			RegisterFateQuestDecision(Player, Deed, MoralityBefore, MoralityScore);
+		}
+	}
 
 	// Lokalna reakcja fabularna NEON-a (działa też offline).
 	if (Deed == ELastNeonDeed::DefiledNeonCore)
@@ -826,6 +1143,13 @@ void UNeonWorldSubsystem::OnCoreWorldStateResponse(FHttpRequestPtr Request, FHtt
 	const TArray<TSharedPtr<FJsonValue>>* PortalsArray = nullptr;
 	if (Json->TryGetArrayField(TEXT("portals"), PortalsArray))
 	{
+		// Księga odpowiedzialności: zapamiętaj wcześniej zamknięte
+		// portale, by zarejestrować tylko nowe zamknięcia z rdzenia.
+		TSet<FName> PreviouslyClosedPortals;
+		for (const TPair<FName, FString>& Pair : ClosedPortals)
+		{
+			PreviouslyClosedPortals.Add(Pair.Key);
+		}
 		ClosedPortals.Reset();
 		for (const TSharedPtr<FJsonValue>& Value : *PortalsArray)
 		{
@@ -847,6 +1171,13 @@ void UNeonWorldSubsystem::OnCoreWorldStateResponse(FHttpRequestPtr Request, FHtt
 				(*Obj)->TryGetStringField(TEXT("closed_reason"), Reason);
 				ClosedPortals.Add(FName(*PortalName),
 					Reason.IsEmpty() ? TEXT("NEON zamknął ten portal.") : Reason);
+			}
+		}
+		for (const TPair<FName, FString>& Pair : ClosedPortals)
+		{
+			if (!PreviouslyClosedPortals.Contains(Pair.Key))
+			{
+				RegisterPortalClosureDecision(Pair.Key, Pair.Value);
 			}
 		}
 	}

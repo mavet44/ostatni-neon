@@ -4,6 +4,7 @@
 #include "Seismic/SurvivorRubbleActor.h"
 #include "NeonWorldSubsystem.h"
 #include "QBRAIN/QBRAINSubsystem.h"
+#include "QPY/SpatialProgramSubsystem.h"
 #include "World/WorldMapSubsystem.h"
 #include "DestructionComponent.h"
 #include "BuildingPieceActor.h"
@@ -113,6 +114,15 @@ UQBRAINSubsystem* USeismicSubsystem::GetQBRAIN() const
 	return nullptr;
 }
 
+USpatialProgramSubsystem* USeismicSubsystem::GetQPY() const
+{
+	if (UWorld* World = GetWorld())
+	{
+		return World->GetSubsystem<USpatialProgramSubsystem>();
+	}
+	return nullptr;
+}
+
 // --- Harmonogram losowych wstrząsów ---
 
 void USeismicSubsystem::ScheduleCheck()
@@ -149,6 +159,12 @@ void USeismicSubsystem::ScheduleCheck()
 			// Mnożnik działa tylko wewnątrz istniejących stref sejsmicznych;
 			// regiony bezpieczne nie są iterowane i pozostają bezpieczne.
 			Chance *= QBRAIN->GetSeismicScheduleMultiplier(Region);
+		}
+		if (USpatialProgramSubsystem* QPY = GetQPY())
+		{
+			// QPY SPATIAL: pole sejsmiczne nad regionem moduluje harmonogram
+			// geometrycznie. Pola ochronne zwracają 0 poza strefami sejsmicznymi.
+			Chance *= QPY->GetSeismicScheduleMultiplier(Region);
 		}
 		if (RandomStream.FRand() < Chance)
 		{
