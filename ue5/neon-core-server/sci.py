@@ -503,6 +503,13 @@ def _infer_claim_shape(state, text, payload):
         parameters.setdefault("variant_index", _clamp(variant_index, 0, 2))
         parameters.setdefault("variant_name", VARIANT_NAMES[parameters["variant_index"]])
         parameters.setdefault("generation", int(payload.get("generation", state.get("generation", 0)) + 1))
+    elif kind == "metaseed_seed":
+        predicate = predicate or "metaseed_seed_improves_world_fitness"
+        parameters.setdefault("seed_id", payload.get("seed_id") or parameters.get("seed_id"))
+        parameters.setdefault("claimed_fitness",
+                              payload.get("claimed_fitness", parameters.get("claimed_fitness")))
+        parameters.setdefault("core_fitness",
+                              payload.get("core_fitness", parameters.get("core_fitness")))
     else:
         predicate = predicate or "generic_claim"
 
@@ -1639,6 +1646,99 @@ def _verify_emergent_chain(state, claim, contract=None):
     return verdict, confidence, summary, None, None, evidence
 
 
+def _verify_metaseed_seed(state, claim, contract=None):
+    """Weryfikacja twierdzenia o kandydacie METASeed na danych symulacji seeda.
+
+    Twierdzenie „seed poprawi fitness świata" jest wsparte, gdy kandydat
+    istnieje w populacji METASeedów, jego symulowany fitness zgadza się
+    z twierdzeniem i przewyższa fitness rdzenia z chwili testu. Kandydat
+    nieistniejący, zawyżony fitness albo symulacja gorsza od rdzenia
+    oznaczają odrzucenie twierdzenia — selekcja nie może oprzeć się na
+    nieudowodnionej poprawie.
+    """
+    params = claim.get("parameters") or {}
+    seed_id = params.get("seed_id") or claim.get("subject")
+    seeds = state.get("metaseed_seeds") or {}
+    candidate = next((c for c in seeds.get("population", []) if c.get("id") == seed_id), None)
+    core = seeds.get("core") or {}
+    evidence = []
+    if candidate is None and core.get("id") != seed_id:
+        evidence.append(_evidence(
+            "metaseed_seed_absent", "against", "METASeedy NEON-a",
+            f"Kandydat {seed_id} nie występuje w populacji METASeedów ani jako rdzeń; "
+            "twierdzenie o jego poprawie fitness nie ma danych symulacyjnych.",
+            0.75, {"seed_id": seed_id}))
+        correction, error = _make_correction(
+            state, claim,
+            f"METASeed {seed_id} nie istnieje w populacji seedów; poprawę fitness świata "
+            "można twierdzić tylko dla kandydata przetestowanego symulacją Q-BRAIN.",
+            {"kind": "metaseed_seed", "seed_id": seed_id, "exists": False},
+            0.65,
+            "Twierdzenie o seedzie wymaga istniejącego kandydata i zapisanej symulacji.",
+        )
+        for item in evidence:
+            _append_evidence(claim, item)
+        return VERDICT_REFUTED, 0.22, "Brak kandydata METASeed — twierdzenie odrzucone.", correction, error, evidence
+
+    simulated = float((candidate or {}).get("simulated_fitness", core.get("fitness") or 0.0))
+    core_fitness = params.get("core_fitness")
+    if core_fitness is None:
+        core_fitness = (candidate or {}).get("core_fitness_at_test", core.get("fitness") or 0.0)
+    core_fitness = float(core_fitness or 0.0)
+    claimed = params.get("claimed_fitness")
+    claimed = float(claimed) if claimed is not None else simulated
+    components = (candidate or {}).get("simulated_components") or {}
+    evidence.append(_evidence(
+        "metaseed_seed_simulation", "for", "METASeedy NEON-a (symulacja Q-BRAIN)",
+        f"Kandydat {seed_id}: symulowany fitness {simulated:.3f} wobec rdzenia "
+        f"{core_fitness:.3f} (różnorodność {components.get('diversity')}, "
+        f"stabilność {components.get('stability')}, trafność predykcji "
+        f"{components.get('prediction_accuracy')}).",
+        _clamp(0.45 + abs(simulated - core_fitness) * 1.5, 0.0, 0.9),
+        {"seed_id": seed_id, "simulated_fitness": simulated,
+         "core_fitness": core_fitness, "components": components}))
+    if abs(claimed - simulated) > 0.05:
+        evidence.append(_evidence(
+            "metaseed_seed_claim_mismatch", "against", "METASeedy NEON-a",
+            f"Twierdzony fitness {claimed:.3f} różni się od symulowanego {simulated:.3f} "
+            "o więcej niż 0,05 — twierdzenie zawyża wynik symulacji.",
+            0.7, {"claimed_fitness": claimed, "simulated_fitness": simulated}))
+        correction, error = _make_correction(
+            state, claim,
+            f"METASeed {seed_id} ma symulowany fitness {simulated:.3f}, nie {claimed:.3f}; "
+            "selekcja może używać wyłącznie wyniku symulacji.",
+            {"kind": "metaseed_seed", "seed_id": seed_id, "claimed_fitness": simulated},
+            0.68,
+            "Twierdzenie o fitness seeda musi zgadzać się z zapisaną symulacją.",
+        )
+        for item in evidence:
+            _append_evidence(claim, item)
+        return VERDICT_REFUTED, 0.28, "Zawyżony fitness kandydata — twierdzenie odrzucone.", correction, error, evidence
+
+    if simulated > core_fitness + 0.005:
+        verdict, confidence = VERDICT_SUPPORTED, _clamp(0.55 + (simulated - core_fitness) * 1.2, 0.0, 0.9)
+        summary = "Symulacja Q-BRAIN wspiera poprawę fitness świata przez kandydata METASeed."
+    elif simulated >= core_fitness - 0.02:
+        verdict, confidence = VERDICT_PARTIALLY_SUPPORTED, 0.45
+        summary = ("Kandydat jest porównywalny z rdzeniem; poprawa fitness nie jest "
+                   "udowodniona ponad margines selekcji.")
+    else:
+        correction, error = _make_correction(
+            state, claim,
+            f"METASeed {seed_id} ma symulowany fitness {simulated:.3f}, niższy od rdzenia "
+            f"{core_fitness:.3f}; selekcja tego kandydata pogorszyłaby świat.",
+            {"kind": "metaseed_seed", "seed_id": seed_id, "improves_world": False},
+            0.66,
+            "Kandydat gorszy od rdzenia nie może wygrać selekcji na podstawie twierdzenia o poprawie.",
+        )
+        for item in evidence:
+            _append_evidence(claim, item)
+        return VERDICT_REFUTED, 0.3, "Kandydat gorszy od rdzenia — twierdzenie odrzucone.", correction, error, evidence
+    for item in evidence:
+        _append_evidence(claim, item)
+    return verdict, confidence, summary, None, None, evidence
+
+
 def _verify_generic(state, claim, contract=None):
     evidence = [
         _evidence(
@@ -1688,6 +1788,8 @@ def verify_claim(state, claim_id=None, payload=None, contract=None, projection=N
         verdict, confidence, summary, correction, error, evidence = _verify_evolution_variant(state, claim, contract=contract, projection=projection)
     elif kind == "emergent_chain":
         verdict, confidence, summary, correction, error, evidence = _verify_emergent_chain(state, claim, contract=contract)
+    elif kind == "metaseed_seed":
+        verdict, confidence, summary, correction, error, evidence = _verify_metaseed_seed(state, claim, contract=contract)
     else:
         verdict, confidence, summary, correction, error, evidence = _verify_generic(state, claim, contract=contract)
 

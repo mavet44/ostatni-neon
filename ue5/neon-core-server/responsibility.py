@@ -57,6 +57,7 @@ DECISION_TYPES = (
     "portal_closure",
     "algorithm_correction",
     "metaseed_plan",
+    "metaseed_seed",
     "karma_consequence",
     "contract",
     "emergent_event",

@@ -1,0 +1,293 @@
+{
+  "model": "Q-BRAIN 4D",
+  "runs": [
+    {
+      "run_id": "BENCH-0001",
+      "timestamp": "2026-12-13T13:25:47+00:00",
+      "environment": {
+        "python": "3.12.3",
+        "platform": "Linux-7.0.0-56-generic-x86_64-with-glibc2.39",
+        "machine": "x86_64"
+      },
+      "results": {
+        "model": "Q-BRAIN 4D",
+        "release": "1.0",
+        "fundamental_principle": "Geometria musi mieć funkcję, czas musi mieć formalną definicję, a inteligencja musi być oceniana na podstawie mierzalnych wyników.",
+        "scientific_status": "Q-BRAIN 4D jest autorską koncepcją eksperymentalną dla gry Last Neon. Nie jest potwierdzoną teorią fizyczną ani modelem ludzkiego mózgu; jej wartość oceniają mierzalne benchmarki (trafność predykcji, poprawność i czas obliczeń), a nie deklaracje.",
+        "version_plan": [
+          {
+            "version": "0.1",
+            "scope": "kula obliczeniowa + neurony ze współrzędnymi XYZ"
+          },
+          {
+            "version": "0.2",
+            "scope": "pamięć przestrzenna regionów i wysp"
+          },
+          {
+            "version": "0.3",
+            "scope": "pierścienie czasowe A (retrospektywny) i B (prospektywny)"
+          },
+          {
+            "version": "0.4",
+            "scope": "dynamiczna sieć neuronów i uczenie wag"
+          },
+          {
+            "version": "0.5",
+            "scope": "metapoznanie: generator, krytyk, weryfikator, rewizja, dziennik epistemiczny"
+          },
+          {
+            "version": "1.0",
+            "scope": "zintegrowana architektura: kula + pierścienie + sieć + pamięć + metapoznanie + odpowiedzialność + benchmarki"
+          }
+        ],
+        "correctness": {
+          "checks": [
+            {
+              "name": "timeline_ok",
+              "passed": true,
+              "detail": "wpisów osi czasu: 7, snapshotów: 1"
+            },
+            {
+              "name": "timeline_time_definition",
+              "passed": true,
+              "detail": "oś czasu deklaruje t jako zmienną obliczeniową"
+            },
+            {
+              "name": "projection_variants",
+              "passed": true,
+              "detail": "wariantów: 3"
+            },
+            {
+              "name": "projection_no_mutation",
+              "passed": true,
+              "detail": "projekcja nie mutuje stanu świata"
+            },
+            {
+              "name": "scenario_probabilities_sum",
+              "passed": true,
+              "detail": "suma prawdopodobieństw scenariuszy: 1.000"
+            },
+            {
+              "name": "projection_recommendation",
+              "passed": true,
+              "detail": "rekomendacja: zrównoważony (10.9097)"
+            },
+            {
+              "name": "forecast_safe_regions",
+              "passed": true,
+              "detail": "prawdopodobieństwa wstrząsu regionów bezpiecznych: [0.0, 0.0]"
+            },
+            {
+              "name": "forecast_regions",
+              "passed": true,
+              "detail": "prognoz regionów: 19"
+            },
+            {
+              "name": "forecast_migrations",
+              "passed": true,
+              "detail": "prognoz migracji: 4"
+            },
+            {
+              "name": "simulate_deed_no_registration",
+              "passed": true,
+              "detail": "symulacja czynu nie rejestruje czynu i nie mutuje graczy"
+            },
+            {
+              "name": "simulate_deed_fate",
+              "passed": true,
+              "detail": "moralność po czynie: -25.0, ścieżka: Neutral"
+            },
+            {
+              "name": "sphere_neurons",
+              "passed": true,
+              "detail": "neuronów kuli: 32, połączeń: 190"
+            },
+            {
+              "name": "sphere_integration",
+              "passed": true,
+              "detail": "kula integruje historię, teraźniejszość i scenariusze"
+            },
+            {
+              "name": "rings_perpendicular_counter_rotating",
+              "passed": true,
+              "detail": "płaszczyzny: XY/XZ, kierunki: -1/1"
+            },
+            {
+              "name": "rings_markers",
+              "passed": true,
+              "detail": "markerów A: 8, B: 22"
+            },
+            {
+              "name": "memory_layers",
+              "passed": true,
+              "detail": "krótkoterminowa: 25, długoterminowa: 25, przestrzenna: 19"
+            },
+            {
+              "name": "memory_epistemic_separation",
+              "passed": true,
+              "detail": "fakty oddzielone od kontrfaktyków we wszystkich warstwach pamięci"
+            },
+            {
+              "name": "visualization_json",
+              "passed": true,
+              "detail": "węzłów przestrzennych: 59, krawędzi: 107, węzłów QPY: 34"
+            }
+          ],
+          "passed": 18,
+          "total": 18,
+          "all_passed": true
+        },
+        "prediction_accuracy": {
+          "backtest": {
+            "available": false,
+            "pairs": 0,
+            "qbrain_mae": null,
+            "baseline_mae": null
+          },
+          "synthetic": {
+            "qbrain_mae": 0.06,
+            "baseline_mae": 0.1122,
+            "basis": "prawda syntetyczna z symulatora (inne ziarno); mierzy spójność i przewagę nad baseline, nie trafność fizyczną"
+          },
+          "qbrain_mae": 0.06,
+          "baseline_mae": 0.1122,
+          "improvement_vs_baseline": 0.4652,
+          "metrics_compared": [
+            "mean_fitness",
+            "min_fitness",
+            "avg_danger",
+            "risk"
+          ],
+          "note": "MAE liczone na metrykach mean_fitness, min_fitness, avg_danger i risk."
+        },
+        "performance": {
+          "project_variants_5gen": {
+            "mean_ms": 5.435,
+            "min_ms": 5.379,
+            "max_ms": 5.468,
+            "repetitions": 3
+          },
+          "forecast": {
+            "mean_ms": 12.739,
+            "min_ms": 11.212,
+            "max_ms": 15.165,
+            "repetitions": 3
+          },
+          "simulate_deed": {
+            "mean_ms": 11.955,
+            "min_ms": 11.434,
+            "max_ms": 12.929,
+            "repetitions": 3
+          },
+          "timeline_view": {
+            "mean_ms": 1.769,
+            "min_ms": 1.402,
+            "max_ms": 2.38,
+            "repetitions": 3
+          },
+          "neural_forward": {
+            "mean_ms": 3.456,
+            "min_ms": 3.386,
+            "max_ms": 3.531,
+            "repetitions": 3
+          },
+          "visualization_build": {
+            "mean_ms": 36.51,
+            "min_ms": 34.512,
+            "max_ms": 38.835,
+            "repetitions": 3
+          }
+        },
+        "version_comparison": {
+          "0.1": {
+            "scope": "kula obliczeniowa + neurony XYZ",
+            "timing": {
+              "mean_ms": 3.783,
+              "min_ms": 3.765,
+              "max_ms": 3.801,
+              "repetitions": 2
+            },
+            "passed": true
+          },
+          "0.2": {
+            "scope": "pamięć przestrzenna regionów i wysp",
+            "timing": {
+              "mean_ms": 11.265,
+              "min_ms": 11.239,
+              "max_ms": 11.292,
+              "repetitions": 2
+            },
+            "passed": true
+          },
+          "0.3": {
+            "scope": "pierścienie czasowe A i B",
+            "timing": {
+              "mean_ms": 6.198,
+              "min_ms": 6.162,
+              "max_ms": 6.235,
+              "repetitions": 2
+            },
+            "passed": true
+          },
+          "0.4": {
+            "scope": "dynamiczna sieć i uczenie wag",
+            "timing": {
+              "mean_ms": 3.628,
+              "min_ms": 3.563,
+              "max_ms": 3.693,
+              "repetitions": 2
+            },
+            "passed": true
+          },
+          "0.5": {
+            "scope": "metapoznanie + dziennik epistemiczny",
+            "timing": {
+              "mean_ms": 69.942,
+              "min_ms": 66.104,
+              "max_ms": 73.78,
+              "repetitions": 2
+            },
+            "passed": true
+          },
+          "1.0": {
+            "scope": "zintegrowana architektura",
+            "timing": {
+              "mean_ms": 389.693,
+              "min_ms": 387.303,
+              "max_ms": 392.083,
+              "repetitions": 2
+            },
+            "passed": true
+          }
+        },
+        "honesty_note": "Benchmarki mierzą poprawność implementacji, spójność predykcji względem baseline i czas obliczeń. Nie dowodzą fizycznego czwartego wymiaru ani modelu ludzkiego mózgu.",
+        "summary": {
+          "correctness_passed": 18,
+          "correctness_total": 18,
+          "correctness_all_passed": true,
+          "prediction_mae_qbrain": 0.06,
+          "prediction_mae_baseline": 0.1122,
+          "prediction_improvement": 0.4652,
+          "performance_ms": {
+            "project_variants_5gen": 5.435,
+            "forecast": 12.739,
+            "simulate_deed": 11.955,
+            "timeline_view": 1.769,
+            "neural_forward": 3.456,
+            "visualization_build": 36.51
+          },
+          "versions_compared": [
+            "0.1",
+            "0.2",
+            "0.3",
+            "0.4",
+            "0.5",
+            "1.0"
+          ],
+          "release": "1.0"
+        }
+      }
+    }
+  ],
+  "latest_run_id": "BENCH-0001"
+}

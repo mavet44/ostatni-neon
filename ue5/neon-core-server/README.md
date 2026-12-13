@@ -412,10 +412,17 @@ Czat admina rozumie tematy: „karma", „kontrakty"/„łowca"/„gildia",
 
 > Q-BRAIN 4D — koncepcja przestrzennego modelu obliczeniowego 3D/4D. Czas jest w nim zmienną obliczeniową, a nie dowodem na fizyczne istnienie dodatkowego wymiaru przestrzennego.
 
-Moduł `qbrain4d.py` traktuje świat jako przestrzeń 3D powiązaną ze
-zmienną czasu `t`: pamięta snapshoty pokoleń, projektuje warianty
-przyszłości i symuluje konsekwencje czynów. Pełna koncepcja:
-`../docs/QBRAIN4D.md`.
+Pakiet `Q_BRAIN_4D/` (v1.0, zintegrowana architektura) traktuje świat
+jako przestrzeń 3D powiązaną ze zmienną czasu `t` w reprezentacji
+`Q = (x, y, z, t)`: centralna kula obliczeniowa (przestrzenna sieć
+neuronów XYZ), dwa prostopadłe pierścienie czasowe obracające się
+w przeciwnych kierunkach (A retrospektywny, B prospektywny), pamięć
+z rozdzielonymi statusami epistemicznymi (w tym kontrfaktyczna),
+metapoznanie z dziennikiem epistemicznym oraz benchmarki mierzalne.
+Moduł `qbrain4d.py` jest fasadą zgodności — endpointy /qbrain/* działają
+bez zmian. Pełna koncepcja (11 sekcji) i implementacja:
+`../docs/QBRAIN4D.md`. Benchmarki: `python3 -m Q_BRAIN_4D.experiments.benchmarks`
+(wyniki: `Q_BRAIN_4D/experiments/results.json`).
 
 ### `GET /qbrain/timeline`
 
@@ -924,6 +931,22 @@ gdy NPC zobaczy czyn. `GET /world-state` pozostaje bez zmian
 
 ## Warstwa emergentna (emergent.py)
 
-Decyzja admina Marcusa (2026-12-13): świat ma być emergentny — zachowania wyłaniają się z interakcji systemów (pogoda × gatunki × karma × sejsmika × gospodarka × plotka), nie ze skryptów. Moduł `emergent.py`: 10 reguł interakcji; łańcuchy emergentne rodzą się, gdy iloczyn sygnałów przekracza 0,35, wzmacniają się i wygasają ze stanem świata; efekty działają jako ułamkowa presja na pola regionów, ceny i fitness. Każdy łańcuch trafia do księgi decyzji (typ `emergent_event`, z przesłankami) i jest weryfikowany przez SCI (twierdzenie `emergent_chain`); Q-BRAIN prognozuje trajektorie i kandydatów.
+Decyzja admina Marcusa (2026-12-13): świat ma być emergentny — zachowania wyłaniają się z interakcji systemów (pogoda × gatunki × karma × sejsmika × gospodarka × plotka), nie ze skryptów. Moduł `emergent.py`: 10 reguł interakcji; łańcuchy emergentne rodzą się, gdy iloczyn sygnałów przekracza próg z genomu rdzennego seeda METASeed (domyślnie 0,35; budżet entropii przesuwa próg efektywny), wzmacniają się i wygasają ze stanem świata; efekty działają jako ułamkowa presja na pola regionów, ceny i fitness. Każdy łańcuch trafia do księgi decyzji (typ `emergent_event`, z przesłankami) i jest weryfikowany przez SCI (twierdzenie `emergent_chain`); Q-BRAIN prognozuje trajektorie i kandydatów.
 
 Endpointy: `GET /emergent` (aktywne łańcuchy), `POST /emergent/evaluate` (ewaluacja teraz; `apply_effects`, `register`), `GET /emergent/forecast` (prognoza Q-BRAIN). Ewaluacja odbywa się też automatycznie po `POST /evolve`. Czat admina: słowa „emergencja", „łańcuch", „wyłania" zwracają raport łańcuchów. Szczegóły: `../docs/EMERGENT.md`.
+
+### METASeedy — rdzenny seed NEON-a (`/metaseed/seeds/*`)
+
+Moduł `metaseed_seeds.py`: rdzenny seed-genom NEON-a i świata
+(progi emergencji, budżet entropii, parametry ewolucji gatunków,
+wagi METASeed, progi SCI/Q-BRAIN) ewoluuje przez populację
+METASeedów — mutacja, symulacja Q-BRAIN, weryfikacja SCI, selekcja.
+Seed uczy się na mierzalnym fitness świata; autonomiczny krok seeda
+jest spięty z `POST /evolve`. Szczegóły: `../docs/METASEED.md`.
+
+```bash
+curl http://127.0.0.1:8777/metaseed/seeds
+curl -X POST http://127.0.0.1:8777/metaseed/seeds/evolve -H 'Content-Type: application/json' -d '{"population_size":6,"force":true}'
+curl -X POST http://127.0.0.1:8777/metaseed/seeds/rollback -H 'Content-Type: application/json' -d '{}'
+curl -X POST http://127.0.0.1:8777/metaseed/seeds/freeze -H 'Content-Type: application/json' -d '{"frozen":true}'
+```

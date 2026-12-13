@@ -1,5 +1,6 @@
 #include "METASeed/MetaSeedAdminWidget.h"
 #include "METASeed/MetaSeedSubsystem.h"
+#include "METASeed/MetaSeedCoreSubsystem.h"
 #include "Components/TextBlock.h"
 #include "Rendering/DrawElements.h"
 
@@ -39,6 +40,58 @@ void UMetaSeedAdminWidget::RunCycle(UMetaSeedSubsystem* MetaSeed, int32 Generati
 	if (MetaSeed)
 	{
 		MetaSeed->RunCognitiveCycle(Generations);
+	}
+}
+
+void UMetaSeedAdminWidget::RefreshSeeds(UMetaSeedCoreSubsystem* Seeds)
+{
+	if (!Seeds)
+	{
+		return;
+	}
+	Seeds->RequestSeeds();
+	if (SeedsText)
+	{
+		SeedsText->SetText(FText::FromString(Seeds->GetAdminSeedsText()));
+	}
+}
+
+void UMetaSeedAdminWidget::EvolveSeeds(UMetaSeedCoreSubsystem* Seeds)
+{
+	if (!Seeds)
+	{
+		return;
+	}
+	Seeds->EvolveSeeds(true, 6);
+	if (SeedsText)
+	{
+		SeedsText->SetText(FText::FromString(Seeds->GetAdminSeedsText()));
+	}
+}
+
+void UMetaSeedAdminWidget::RollbackSeed(UMetaSeedCoreSubsystem* Seeds)
+{
+	if (!Seeds)
+	{
+		return;
+	}
+	Seeds->RollbackSeed(-1);
+	if (SeedsText)
+	{
+		SeedsText->SetText(FText::FromString(Seeds->GetAdminSeedsText()));
+	}
+}
+
+void UMetaSeedAdminWidget::ToggleFreezeSeed(UMetaSeedCoreSubsystem* Seeds)
+{
+	if (!Seeds)
+	{
+		return;
+	}
+	Seeds->FreezeSeed(!Seeds->SeedState.bFrozen);
+	if (SeedsText)
+	{
+		SeedsText->SetText(FText::FromString(Seeds->GetAdminSeedsText()));
 	}
 }
 

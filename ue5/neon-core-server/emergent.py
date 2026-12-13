@@ -244,9 +244,45 @@ def _portal_signal(state):
             "islands": {k: list(v) for k, v in islands.items()}}
 
 
+def seed_thresholds(state):
+    """Progi emergencji z genomu rdzennego seeda METASeed (fallback: stałe).
+
+    Rdzenny seed steruje emergencją: próg wyłonienia, podtrzymania,
+    zanikanie i budżet nowych łańcuchów pochodzą z genomu rdzenia.
+    Budżet sztucznej entropii przesuwa efektywny próg wyłonienia:
+    wyższa entropia = świat chętniej wyłania nowe łańcuchy.
+    """
+    genome = {}
+    seeds = state.get("metaseed_seeds") if isinstance(state, dict) else None
+    if isinstance(seeds, dict) and isinstance(seeds.get("core"), dict):
+        genome = seeds["core"].get("genome") or {}
+
+    def _gene(name, fallback):
+        try:
+            return float(genome.get(name, fallback))
+        except (TypeError, ValueError):
+            return float(fallback)
+
+    entropy_budget = _clamp(_gene("entropy_budget", 0.5), 0.0, 1.0)
+    threshold = _clamp(
+        _gene("emergent_chain_threshold", CHAIN_THRESHOLD)
+        - (entropy_budget - 0.5) * 0.08, 0.15, 0.70)
+    return {
+        "threshold": _round(threshold),
+        "sustain": _round(_clamp(_gene("emergent_chain_sustain", CHAIN_SUSTAIN), 0.05, 0.60)),
+        "decay": _round(_clamp(_gene("emergent_chain_decay", CHAIN_DECAY), 0.50, 0.98)),
+        "max_new": int(_clamp(_gene("emergent_max_new_chains", MAX_NEW_CHAINS_PER_EVALUATION), 1, 16)),
+        "entropy_budget": _round(entropy_budget),
+        "source": "metaseed_core_genome" if genome else "emergent_defaults",
+    }
+
+
 def collect_signals(state):
+    thresholds = seed_thresholds(state)
     return {
         "generation": int(state.get("generation", 0)),
+        "chain_sustain": thresholds["sustain"],
+        "seed_thresholds": thresholds,
         "weather": _weather_signal(state),
         "species": _species_signal(state),
         "karma": _karma_signal(state),
@@ -279,7 +315,7 @@ def _rule_neon_storm_wolf_hunts(s):
         if local_storm < 0.22 and r["danger"] < 4:
             continue  # bez burzy i bez zagrożenia stado nie poluje emergentnie
         intensity = local_storm * 0.65 + wolf_strength * 0.25 + _clamp(r["danger"] / 10.0, 0, 1) * 0.1
-        if intensity >= CHAIN_SUSTAIN:
+        if intensity >= s.get("chain_sustain", CHAIN_SUSTAIN):
             out.append(_candidate(
                 "neon_storm_wolf_hunts", {"region": name}, intensity,
                 {"neon_storm_probability": _round(local_storm), "wolf_fitness": wolf["fitness"],
@@ -304,7 +340,7 @@ def _rule_drought_rumor_migration(s):
         if eco["scarcity"] < 0.5 or (rumor < 0.15 and eco["vegetation"] > 0):
             continue  # migracja wymaga realnego niedoboru i plotki (albo całkowitej suszy)
         intensity = eco["scarcity"] * 0.45 + rumor * 0.35 + _clamp((wealthy[1]["neon_level"] + wealthy[1]["magic_level"]) / 12.0, 0, 1) * 0.2
-        if intensity >= CHAIN_SUSTAIN:
+        if intensity >= s.get("chain_sustain", CHAIN_SUSTAIN):
             out.append(_candidate(
                 "drought_rumor_migration", {"region": name, "toward": wealthy[0]}, intensity,
                 {"vegetation": eco["vegetation"], "scarcity": eco["scarcity"],
@@ -345,7 +381,7 @@ def _rule_firefly_magic_bloom(s):
         if r["magic_level"] < 4:
             continue
         intensity = strength * 0.55 + _clamp(r["magic_level"] / 8.0, 0, 1) * 0.3 + _clamp(r["vegetation"] / 6.0, 0, 1) * 0.15
-        if intensity >= CHAIN_SUSTAIN:
+        if intensity >= s.get("chain_sustain", CHAIN_SUSTAIN):
             out.append(_candidate(
                 "firefly_magic_bloom", {"region": name}, intensity,
                 {"firefly_fitness": firefly["fitness"], "magic_level": r["magic_level"],
@@ -378,7 +414,7 @@ def _rule_raven_rumor_spread(s):
     strength = _clamp((raven["fitness"] - 0.9) / 0.4, 0.0, 1.0)
     rumor = s["rumor"]
     intensity = strength * 0.45 + rumor["rumor_strength"] * 0.4 + _clamp(rumor["bounties"] / 3.0, 0, 1) * 0.15
-    if intensity < CHAIN_SUSTAIN:
+    if intensity < s.get("chain_sustain", CHAIN_SUSTAIN):
         return []
     return [_candidate(
         "raven_rumor_spread", {"world": True}, intensity,
@@ -411,7 +447,7 @@ def _rule_scarcity_conflict(s):
     out = []
     for name, eco in s["economy"]["regions"].items():
         intensity = eco["scarcity"] * 0.55 + _clamp(eco["danger"] / 10.0, 0, 1) * 0.3 + _clamp((eco["price_multiplier"] - 1.0), 0, 1) * 0.15
-        if (eco["vegetation"] == 0 or eco["scarcity"] >= 0.65) and intensity >= CHAIN_SUSTAIN:
+        if (eco["vegetation"] == 0 or eco["scarcity"] >= 0.65) and intensity >= s.get("chain_sustain", CHAIN_SUSTAIN):
             out.append(_candidate(
                 "scarcity_conflict", {"region": name}, intensity,
                 {"vegetation": eco["vegetation"], "danger": eco["danger"],
@@ -447,7 +483,7 @@ def _rule_rain_regrowth(s):
         if eco["vegetation"] > 1:
             continue
         intensity = rain * 0.55 + _clamp((2 - eco["vegetation"]) / 2.0, 0, 1) * 0.45
-        if intensity >= CHAIN_SUSTAIN:
+        if intensity >= s.get("chain_sustain", CHAIN_SUSTAIN):
             out.append(_candidate(
                 "rain_regrowth", {"region": name}, intensity,
                 {"rain_probability": _round(rain), "vegetation": eco["vegetation"],
@@ -589,7 +625,8 @@ def evaluate_emergent(state, apply_effects=True, register=True, contract=None):
 
     seen_keys = set()
     candidates.sort(key=lambda c: -c["intensity"])
-    new_budget = MAX_NEW_CHAINS_PER_EVALUATION
+    thresholds = seed_thresholds(state)
+    new_budget = thresholds["max_new"]
     for cand in candidates:
         key = f"{cand['rule_id']}|{_scope_key(cand['scope'])}"
         seen_keys.add(key)
@@ -603,7 +640,7 @@ def evaluate_emergent(state, apply_effects=True, register=True, contract=None):
             chain["age_generations"] = int(chain.get("age_generations", 0)) + 1
             chain["last_seen_generation"] = generation
             sustained.append(chain)
-        elif cand["intensity"] >= CHAIN_THRESHOLD and new_budget > 0:
+        elif cand["intensity"] >= thresholds["threshold"] and new_budget > 0:
             new_budget -= 1
             chain = {
                 "id": f"EMG-{int(em['next_chain_seq']):04d}",
@@ -631,9 +668,9 @@ def evaluate_emergent(state, apply_effects=True, register=True, contract=None):
     for key, chain in list(active.items()):
         if key in seen_keys:
             continue
-        chain["intensity"] = _round(chain["intensity"] * CHAIN_DECAY)
+        chain["intensity"] = _round(chain["intensity"] * thresholds["decay"])
         chain["age_generations"] = int(chain.get("age_generations", 0)) + 1
-        if chain["intensity"] < CHAIN_SUSTAIN or chain["age_generations"] > CHAIN_MAX_AGE:
+        if chain["intensity"] < thresholds["sustain"] or chain["age_generations"] > CHAIN_MAX_AGE:
             chain["status"] = "expired"
             chain["expired_generation"] = generation
             expired.append(chain)
@@ -761,6 +798,7 @@ def forecast_emergent(state, horizon_generations=5):
     """
     em = ensure_emergent_state(state)
     signals = collect_signals(state)
+    thresholds = signals["seed_thresholds"]
     generation = signals["generation"]
     horizon = max(1, min(12, int(horizon_generations)))
 
@@ -770,7 +808,7 @@ def forecast_emergent(state, horizon_generations=5):
         intensity = chain["intensity"]
         for step in range(1, horizon + 1):
             sustained = _clamp(intensity + (1.0 - intensity) * 0.12, 0.0, 1.0)
-            decayed = intensity * (CHAIN_DECAY ** step)
+            decayed = intensity * (thresholds["decay"] ** step)
             trajectory.append({
                 "generation": generation + step,
                 "intensity_if_sustained": _round(sustained),
@@ -794,7 +832,7 @@ def forecast_emergent(state, horizon_generations=5):
             key = f"{cand['rule_id']}|{_scope_key(cand['scope'])}"
             if key in active_keys:
                 continue
-            distance = CHAIN_THRESHOLD - cand["intensity"]
+            distance = thresholds["threshold"] - cand["intensity"]
             emerging.append({
                 "rule_id": cand["rule_id"],
                 "name_pl": RULE_BY_ID.get(cand["rule_id"], {}).get("name_pl", cand["rule_id"]),
@@ -839,7 +877,7 @@ def emergent_view(state):
         "version": EMERGENT_VERSION,
         "definition": EMERGENT_DEFINITION,
         "generation": int(state.get("generation", 0)),
-        "threshold": CHAIN_THRESHOLD,
+        "threshold": seed_thresholds(state)["threshold"],
         "rules": [dict(r) for r in RULES_CATALOG],
         "active_chains": [copy.deepcopy(c) for c in em["active_chains"]],
         "economy": dict(em["economy"]),

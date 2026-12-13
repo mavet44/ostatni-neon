@@ -35,6 +35,13 @@ niego czyny graczy i pobiera stan świata, a rdzeń:
     cyfrowego mózgu (percepcja, pamięć, uczenie, rozumowanie,
     planowanie, model świata, refleksja), która orkiestruje powyższe
     moduły w jeden cykl poznawczy (metaseed.py; /metaseed/*),
+  - ewoluuje rdzenny seed METASeed: seed-genom NEON-a i świata
+    (progi emergencji, budżet entropii, parametry ewolucji gatunków,
+    wagi METASeed, progi SCI/Q-BRAIN) mutuje w populację METASeedów,
+    symulacja Q-BRAIN i weryfikacja SCI wybierają zwycięzcę selekcji,
+    a seed uczy się na mierzalnym fitness świata; świat ewoluuje
+    autonomicznie, admin może cofnąć lub zamrozić seed
+    (metaseed_seeds.py; /metaseed/seeds/*),
   - zarządza archipelagiem Meta Universum: 7 wysp, morze, porty, trasy
     morskie i mosty (archipelago.py); migracje lądowych stworzeń między
     wyspami tylko morzem/mostem/portalem, kruki latają,
@@ -83,6 +90,7 @@ import qbrain4d
 import reputation
 import qpy_spatial
 import metaseed
+import metaseed_seeds
 import responsibility
 import sci
 
@@ -580,7 +588,11 @@ class NeonCore:
         emergent_changed = emergent_before == -1
         contracts_changed = contracts.ensure_contracts_state(self.state)
         contracts_changed = contracts.refresh_contracts(self.state) or contracts_changed
-        if qbrain_changed or qpy_changed or reputation_changed or responsibility_changed or sci_changed or archipelago_changed or karma_changed or contracts_changed or emergent_changed or timeline_after != timeline_before:
+        seeds_before = isinstance(self.state.get("metaseed_seeds"), dict) and isinstance(
+            self.state["metaseed_seeds"].get("core"), dict)
+        metaseed_seeds.ensure_seeds_state(self.state)
+        seeds_changed = not seeds_before
+        if qbrain_changed or qpy_changed or reputation_changed or responsibility_changed or sci_changed or archipelago_changed or karma_changed or contracts_changed or emergent_changed or seeds_changed or timeline_after != timeline_before:
             self.save()
 
     # -- wczytywanie / tworzenie stanu ------------------------------------
@@ -630,6 +642,7 @@ class NeonCore:
         archipelago.ensure_archipelago_state(state)
         karma.ensure_karma_state(state)
         emergent.ensure_emergent_state(state)
+        metaseed_seeds.ensure_seeds_state(state)
         contracts.ensure_contracts_state(state)
         contracts.refresh_contracts(state)
         # Migracja starszych stanów: uzupełnij aktywność sejsmiczną regionów.
@@ -906,7 +919,43 @@ class NeonCore:
         with self.lock:
             user_message = self._append_admin_message(self.state, sender, text)
             lowered = text.lower()
-            if "emerg" in lowered or "łańcuch" in lowered or "lancuch" in lowered or "wyłania" in lowered or "wylania" in lowered:
+            if "seed" in lowered or "metaseed" in lowered or "meta seed" in lowered:
+                if "cofnij" in lowered or "rollback" in lowered or "poprzedni" in lowered:
+                    result = metaseed_seeds.rollback_seed(self.state, source="admin_command")
+                    reply_text = (f"Cofnąłem rdzenny seed: {result['rolled_back_from']} -> "
+                                  f"{result['rolled_back_to']} (nowy rdzeń {result['core']['id']}, "
+                                  f"decyzja {result['decision_id']}).\n" + metaseed_seeds.admin_text(self.state)
+                                  if result.get("ok") else
+                                  f"Nie mogę cofnąć seeda: {result.get('error')}")
+                    reply = self._append_admin_message(self.state, "NEON", reply_text)
+                elif "odmro" in lowered:
+                    result = metaseed_seeds.freeze_seed(self.state, frozen=False, source="admin_command")
+                    reply = self._append_admin_message(
+                        self.state, "NEON",
+                        f"Odmroziłem ewolucję seeda (decyzja {result['decision_id']}).\n"
+                        + metaseed_seeds.admin_text(self.state))
+                elif "zamro" in lowered:
+                    result = metaseed_seeds.freeze_seed(self.state, frozen=True, source="admin_command")
+                    reply = self._append_admin_message(
+                        self.state, "NEON",
+                        f"Zamroziłem ewolucję seeda (decyzja {result['decision_id']}).\n"
+                        + metaseed_seeds.admin_text(self.state))
+                elif "mutuj" in lowered or "ewoluc" in lowered or "selekcj" in lowered:
+                    result = metaseed_seeds.evolve_seeds(
+                        self.state, population_size=6, force=True,
+                        source="admin_command", contract=qbrain_contract())
+                    selection = result.get("selection") or {}
+                    if selection.get("winner_id"):
+                        head = (f"Selekcja METASeedów: {selection['winner_id']} stał się rdzeniem "
+                                f"{selection['new_core_id']} (fitness {selection['simulated_fitness']:.3f}).\n")
+                    else:
+                        head = "Selekcja METASeedów bez zwycięzcy — rdzeń utrzymany.\n"
+                    reply = self._append_admin_message(
+                        self.state, "NEON", head + metaseed_seeds.admin_text(self.state))
+                else:
+                    reply = self._append_admin_message(
+                        self.state, "NEON", metaseed_seeds.admin_text(self.state))
+            elif "emerg" in lowered or "łańcuch" in lowered or "lancuch" in lowered or "wyłania" in lowered or "wylania" in lowered:
                 reply = self._append_admin_message(
                     self.state, "NEON", emergent.admin_text(self.state))
             elif "karma" in lowered or "karm" in lowered:
@@ -1450,6 +1499,7 @@ class NeonCore:
                 "karma": karma.karma_summary(state),
                 "contracts": contracts.contracts_summary(state),
                 "emergent": emergent.emergent_summary(state),
+                "metaseed_seeds": metaseed_seeds.seeds_summary(state),
                 "qbrain": {
                     "model": qbrain4d.MODEL_NAME,
                     "version": qbrain4d.MODEL_VERSION,
@@ -1511,6 +1561,7 @@ class NeonCore:
                     "responsibility": {"model": "Algorithmic Responsibility",
                                        "version": responsibility.RESPONSIBILITY_VERSION},
                     "metaseed": {"model": "METASeed", "version": metaseed.METASEED_VERSION},
+                    "metaseed_seeds": metaseed_seeds.seeds_summary(self.state),
                     "archipelago": {"model": "Archipelag Meta Universum", "version": archipelago.ARCHIPELAGO_VERSION, "islands": len(archipelago.ISLANDS)},
                     "karma": {"model": "Karma NEON-a", "version": karma.KARMA_VERSION},
                     "contracts": {"model": "Kontrakty NEON-a", "version": contracts.CONTRACTS_VERSION},
@@ -1718,6 +1769,63 @@ class NeonCore:
         with self.lock:
             metaseed.ensure_metaseed_state(self.state)
             return metaseed.plan_view(self.state)
+
+    # -- METASeedy: rdzenny seed NEON-a i świata ------------------------------
+
+    def metaseed_seeds_view(self):
+        with self.lock:
+            return metaseed_seeds.seeds_view(self.state)
+
+    def metaseed_seeds_evolve(self, payload=None):
+        with self.lock:
+            payload = dict(payload or {})
+            population_size = payload.get("population_size", payload.get("population", 6))
+            try:
+                population_size = max(2, min(int(population_size), metaseed_seeds.MAX_POPULATION))
+            except (TypeError, ValueError):
+                population_size = 6
+            force = payload.get("force") is True
+            generations = payload.get("generations", 5)
+            try:
+                generations = max(1, min(int(generations), 25))
+            except (TypeError, ValueError):
+                generations = 5
+            projection = qbrain4d.project_variants(
+                self.state, generations=generations, contract=qbrain_contract())
+            qbrain4d.record_analysis(self.state, "projection", projection)
+            result = metaseed_seeds.evolve_seeds(
+                self.state,
+                population_size=population_size,
+                force=force,
+                source="admin_command",
+                qbrain_projection=projection,
+                contract=qbrain_contract(),
+            )
+            if result.get("ok"):
+                self.save()
+            return result
+
+    def metaseed_seeds_rollback(self, payload=None):
+        with self.lock:
+            payload = dict(payload or {})
+            result = metaseed_seeds.rollback_seed(
+                self.state, generation=payload.get("generation"),
+                source="admin_command")
+            if result.get("ok"):
+                self.save()
+            return result
+
+    def metaseed_seeds_freeze(self, payload=None):
+        with self.lock:
+            payload = dict(payload or {})
+            frozen = payload.get("frozen", True)
+            if isinstance(frozen, str):
+                frozen = frozen.strip().lower() not in ("false", "0", "nie", "odmroz", "odmroź")
+            result = metaseed_seeds.freeze_seed(
+                self.state, frozen=bool(frozen), source="admin_command")
+            if result.get("ok"):
+                self.save()
+            return result
 
     def metaseed_cycle(self, payload=None):
         with self.lock:
@@ -1977,8 +2085,17 @@ class NeonCore:
         return risks
 
     def _apply_variant(self, variant_index, rng):
-        """Zastosowanie wariantu — dokładnie UNeonWorldSubsystem::ApplyEvolutionVariant."""
-        scale = VARIANT_MUTATION_SCALES[variant_index]
+        """Zastosowanie wariantu — dokładnie UNeonWorldSubsystem::ApplyEvolutionVariant.
+
+        Skale mutacji, hamulec lidera i strażnik niszy pochodzą z genomu
+        rdzennego seeda METASeed (seed steruje parametrami ewolucji).
+        """
+        genome = metaseed_seeds.core_genome(self.state)
+        seed_scales = [genome["mutation_scale_gentle"], genome["mutation_scale_balanced"],
+                       genome["mutation_scale_bold"]]
+        scale = seed_scales[variant_index]
+        leader_brake = genome["leader_brake"]
+        niche_bonus = genome["niche_guard_bonus"]
         species_changes = []
         leader = max(self.state["species"], key=lambda s: s["fitness"], default=None)
         leader_name = leader["name"] if leader else None
@@ -1990,9 +2107,9 @@ class NeonCore:
             # Zabezpieczenia Q-BRAIN 4D — identyczne jak w projekcji qbrain4d.py:
             # hamulec lidera, ochrona niszy słabego gatunku i limit kary zimowej.
             if leader_fitness > 1.3 and species["name"] == leader_name and drift > 0:
-                drift *= 0.45
+                drift *= leader_brake
             if before < 0.7:
-                drift = max(drift, -0.01) + 0.015
+                drift = max(drift, -0.01) + niche_bonus
             if winter and "wytrzymałość" in species.get("traits", []):
                 drift = max(drift, -0.05)
             species["fitness"] = round(clamp(before + drift, FITNESS_MIN, FITNESS_MAX), 4)
@@ -2365,6 +2482,14 @@ class NeonCore:
         emergent_report = emergent.evaluate_emergent(state, contract=qbrain_contract())
         responsibility_decisions.extend(emergent_report["decisions_registered"])
 
+        # METASeedy: rdzenny seed NEON-a ewoluuje autonomicznie razem ze
+        # światem — mutacja populacji, symulacja Q-BRAIN, weryfikacja SCI,
+        # selekcja i uczenie na fitness świata (chyba że admin zamroził seed).
+        seeds_report = metaseed_seeds.autonomous_step(
+            state, qbrain_projection=qbrain_projection, contract=qbrain_contract())
+        if seeds_report.get("decision_id"):
+            responsibility_decisions.append(seeds_report["decision_id"])
+
         event = state["event"]
         neon_message = (
             f"Pokolenie {generation}. Wydarzenie: {event['title']} ({event['region']}). "
@@ -2384,6 +2509,10 @@ class NeonCore:
             + (f"Powroty karmy: {', '.join(r['player'] + ' (' + r['effect'] + ')' for r in karma_returns)}. " if karma_returns else "")
             + (f"Emergencja: {', '.join(c['name_pl'] + ' (' + c['id'] + ', ' + format(c['intensity'], '.2f') + ')' for c in emergent_report['new_chains'])}. " if emergent_report["new_chains"] else "")
             + (f"Aktywne łańcuchy emergentne: {len(emergent_report['active_chains'])}. " if emergent_report["active_chains"] else "")
+            + (f"METASeed: {seeds_report['selection']['winner_id']} wygrał selekcję i stał się rdzeniem {seeds_report['selection']['new_core_id']} (fitness świata {seeds_report['world_fitness_after']['total']:.3f}). "
+               if seeds_report.get("selection", {}).get("winner_id")
+               else (f"METASeed: rdzeń {seeds_report.get('core', {}).get('id', '')} utrzymany po selekcji populacji. "
+                     if seeds_report.get("ok") else "METASeed: ewolucja seeda zamrożona. "))
             + (f"Migracje archipelagu: {', '.join(m['species'] + ' ' + str(m['from_island']) + '->' + str(m['to_island']) + ' (' + m['mode'] + ')' for m in state.get('migrations', []))}. " if state.get('migrations') else "")
             + sci_decision["self_criticism_sentence"]
         )
@@ -2434,6 +2563,14 @@ class NeonCore:
             },
             "karma": karma.karma_summary(state),
             "contracts": contracts.contracts_summary(state),
+            "metaseed_seeds": {
+                "core": seeds_report.get("core"),
+                "selection": seeds_report.get("selection"),
+                "world_fitness": seeds_report.get("world_fitness_after"),
+                "learning_nudges": seeds_report.get("learning_nudges", []),
+                "decision_id": seeds_report.get("decision_id"),
+                "frozen": seeds_report.get("skipped") == "frozen",
+            },
             "new_species": new_species,
             "regions": [dict(r) for r in state["regions"]],
             "region_changes": region_changes,
@@ -2571,6 +2708,8 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, core.metaseed_memory(limit=_query_int(query, "limit", 40)))
         elif path == "/metaseed/plan":
             self._send_json(200, core.metaseed_plan())
+        elif path == "/metaseed/seeds":
+            self._send_json(200, core.metaseed_seeds_view())
         elif path == "/responsibility/decisions":
             status_values = query.get("status") or []
             type_values = query.get("type") or []
@@ -2632,6 +2771,10 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
                     "POST /metaseed/cycle",
                     "GET /metaseed/memory",
                     "GET /metaseed/plan",
+                    "GET /metaseed/seeds",
+                    "POST /metaseed/seeds/evolve",
+                    "POST /metaseed/seeds/rollback",
+                    "POST /metaseed/seeds/freeze",
                     "GET /responsibility/decisions",
                     "GET /responsibility/decision",
                     "POST /responsibility/decision",
@@ -2642,7 +2785,7 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
                     "POST /admin/messages",
                 ],
             })
-        elif path in ("/deed", "/witness", "/evolve", "/earthquake", "/qbrain/project", "/qbrain/simulate-deed", "/qpy/evaluate", "/qpy/node", "/qpy/edge", "/sci/claim", "/sci/critique", "/sci/verify", "/sci/cycle", "/metaseed/cycle", "/responsibility/decision", "/responsibility/evaluate", "/contracts/accept", "/contracts/complete"):
+        elif path in ("/deed", "/witness", "/evolve", "/earthquake", "/qbrain/project", "/qbrain/simulate-deed", "/qpy/evaluate", "/qpy/node", "/qpy/edge", "/sci/claim", "/sci/critique", "/sci/verify", "/sci/cycle", "/metaseed/cycle", "/metaseed/seeds/evolve", "/metaseed/seeds/rollback", "/metaseed/seeds/freeze", "/responsibility/decision", "/responsibility/evaluate", "/contracts/accept", "/contracts/complete"):
             self._send_error_json(405, f"Metoda GET niedozwolona dla {path}; użyj POST.")
         else:
             self._send_error_json(404, f"Nieznana ścieżka: {path}")
@@ -2678,6 +2821,12 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
             self._handle_sci_cycle(core)
         elif path == "/metaseed/cycle":
             self._handle_metaseed_cycle(core)
+        elif path == "/metaseed/seeds/evolve":
+            self._handle_metaseed_seeds_evolve(core)
+        elif path == "/metaseed/seeds/rollback":
+            self._handle_metaseed_seeds_rollback(core)
+        elif path == "/metaseed/seeds/freeze":
+            self._handle_metaseed_seeds_freeze(core)
         elif path == "/responsibility/decision":
             self._handle_responsibility_decision(core)
         elif path == "/responsibility/evaluate":
@@ -2690,7 +2839,7 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
             self._handle_contracts_complete(core)
         elif path == "/admin/messages":
             self._handle_admin_message(core)
-        elif path in ("/health", "/world-state", "/reputation", "/karma", "/contracts", "/archipelago", "/emergent", "/emergent/forecast", "/qbrain/timeline", "/qbrain/forecast", "/qpy/program", "/qpy/conflicts", "/sci/claims", "/sci/errors", "/sci/status", "/metaseed/state", "/metaseed/memory", "/metaseed/plan", "/responsibility/decisions", "/responsibility/decision", "/responsibility/errors", "/responsibility/audit"):
+        elif path in ("/health", "/world-state", "/reputation", "/karma", "/contracts", "/archipelago", "/emergent", "/emergent/forecast", "/qbrain/timeline", "/qbrain/forecast", "/qpy/program", "/qpy/conflicts", "/sci/claims", "/sci/errors", "/sci/status", "/metaseed/state", "/metaseed/memory", "/metaseed/plan", "/metaseed/seeds", "/responsibility/decisions", "/responsibility/decision", "/responsibility/errors", "/responsibility/audit"):
             self._send_error_json(405, f"Metoda POST niedozwolona dla {path}; użyj GET.")
         else:
             self._send_error_json(404, f"Nieznana ścieżka: {path}")
@@ -2766,6 +2915,31 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
             self._send_error_json(400, result.get("error", "Błąd cyklu METASeed."))
             return
         self._send_json(200, result)
+
+    def _handle_metaseed_seeds_evolve(self, core):
+        payload = self._read_optional_json_body()
+        if payload is None:
+            return
+        result = core.metaseed_seeds_evolve(payload)
+        if not result.get("ok"):
+            self._send_error_json(409 if result.get("frozen") else 400,
+                                  result.get("error", "Błąd ewolucji METASeedów."))
+            return
+        self._send_json(200, result)
+
+    def _handle_metaseed_seeds_rollback(self, core):
+        payload = self._read_optional_json_body()
+        if payload is None:
+            return
+        result = core.metaseed_seeds_rollback(payload)
+        self._send_json(200 if result.get("ok") else 400, result)
+
+    def _handle_metaseed_seeds_freeze(self, core):
+        payload = self._read_optional_json_body()
+        if payload is None:
+            return
+        result = core.metaseed_seeds_freeze(payload)
+        self._send_json(200 if result.get("ok") else 400, result)
 
     def _handle_deed(self, core):
         payload = self._read_json_body()

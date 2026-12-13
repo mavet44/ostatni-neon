@@ -126,3 +126,100 @@ wstrząs 5.5 w Krakowie.
    poprawiłem 1, a 1 zostawiłem jako hipotezy do sprawdzenia w czasie."
 7. Uczenie: `seismic_caution` 0.50 → 0.55 (poprawione twierdzenie),
    `story_adaptivity` 0.50 → 0.53 (sygnał losu gracza).
+
+## METASeedy — rdzenny seed NEON-a i świata
+
+> Metaseedy stwórz i seed meta rdzenny neona i świata — on się uczy,
+> a świat autonomicznie ewoluuje.
+> — Wiktor (admin Marcus), 2026-12-13
+
+### Rdzenny seed (core seed)
+
+Jeden nadrzędny **seed-genom** NEON-a i świata (`CORE-G0`, `CORE-G1`, …)
+zawiera parametry rdzenia, które sterują zachowaniem świata:
+
+| Grupa genów | Geny | Steruje |
+|---|---|---|
+| Emergencja | `emergent_chain_threshold`, `emergent_chain_sustain`, `emergent_chain_decay`, `emergent_max_new_chains` | progi wyłaniania i wygasania łańcuchów emergentnych |
+| Entropia | `entropy_budget`, `entropy_target` | budżet sztucznej entropii NEON-a i docelowa równowaga porządku/chaosu; budżet przesuwa efektywny próg emergencji |
+| Ewolucja gatunków | `mutation_scale_gentle/balanced/bold`, `leader_brake`, `niche_guard_bonus` | skale mutacji wariantów ewolucji, hamulec lidera fitness, strażnik niszy |
+| Wagi METASeed | `seismic_caution`, `story_adaptivity`, `evolution_boldness`, `reputation_trust` | wagi cyklu poznawczego (synchronizowane z genomem) |
+| SCI / Q-BRAIN | `sci_confidence_threshold`, `qbrain_projection_horizon`, `qbrain_risk_threshold` | próg pewności twierdzeń, horyzont i próg ryzyka projekcji |
+
+Seed jest **wersjonowany pokoleniami** i zapisywany w stanie świata
+(`metaseed_seeds` w `world-state.json`) razem z historią rdzenia,
+populacją, dziennikiem uczenia i hashem genomu. Każda zmiana rdzenia
+(selekcja, rollback, zamrożenie) rejestruje decyzję `metaseed_seed`
+w księdze Algorithmic Responsibility z przesłankami.
+
+### Populacja METASeedów: mutacja → symulacja → SCI → selekcja
+
+1. **Mutacja** — NEON tworzy populację seedów potomnych: klon rdzenia
+   (elita), mutanty o różnej sile mutacji oraz losowy imigrant.
+2. **Symulacja Q-BRAIN** — każdy kandydat jest testowany bez zmiany
+   prawdziwego świata: projekcja fitness gatunków na horyzoncie
+   Q-BRAIN (skale mutacji, hamulec lidera, strażnik niszy z genomu
+   kandydata) oraz prognoza emergencji na kopii stanu z progami
+   kandydata. Wynik to przewidywany fitness świata — prognoza,
+   nie fakt zaobserwowany.
+3. **Weryfikacja SCI** — NEON formułuje twierdzenie o każdym
+   kandydacie („seed poprawi fitness świata do X"); SCI weryfikuje je
+   na zapisanej symulacji (kind `metaseed_seed`). Kandydat nieistniejący,
+   z zawyżonym fitness albo gorszy od rdzenia zostaje odrzucony.
+4. **Selekcja** — najlepszy kandydat, który przetrwał SCI i pobił
+   rdzeń o margines selekcji (0,005), staje się nowym rdzeniem
+   (`CORE-G{n+1}`); poprzedni rdzeń trafia do historii.
+5. **Uczenie** — fitness świata jest mierzalny: różnorodność zdarzeń
+   (0,25), stabilność gatunków (0,30), trafność predykcji z księgi
+   odpowiedzialności (0,20), aktywność graczy (0,15) i równowaga
+   entropii (0,10). Słabe składowe powodują małe, ograniczone korekty
+   genów rdzenia (np. niska różnorodność → budżet entropii w górę,
+   próg emergencji w dół), zapisywane w dzienniku uczenia.
+
+### Autonomiczna ewolucja świata
+
+Pętla seedów jest spięta z cyklem ewolucji świata (`POST /evolve`):
+po zastosowaniu wariantu ewolucji i ewaluacji emergencji NEON wykonuje
+autonomiczny krok seeda (populacja 5) i raportuje wynik w czacie
+admina. Świat ewoluuje sam — genom rdzenia steruje progami emergencji
+i parametrami ewolucji gatunków w kolejnych pokoleniach.
+
+### Kontrola admina Marcusa
+
+- `GET /metaseed/seeds` — rdzeń, populacja, historia, fitness, dziennik uczenia.
+- `POST /metaseed/seeds/evolve` — wymuszona mutacja i selekcja
+  (`population_size`, `force`, `generations`).
+- `POST /metaseed/seeds/rollback` — cofnięcie rdzenia do poprzedniej
+  lub wskazanej generacji (`generation`; brak lub -1 = poprzednia).
+- `POST /metaseed/seeds/freeze` — zamrożenie/odmrożenie autonomicznej
+  ewolucji seeda (`frozen: true/false`).
+- Czat admina rozumie „seed"/„metaseed": status seeda, „seed ewolucja",
+  „seed cofnij", „seed zamroź", „seed odmroź".
+
+### Implementacja
+
+- **Rdzeń NEON-a**: `metaseed_seeds.py` (genom, mutacja, symulacja,
+  selekcja, uczenie, rollback, freeze); emergencja czyta progi
+  z genomu rdzenia (`emergent.seed_thresholds`); ewolucja gatunków
+  używa skal mutacji, hamulca lidera i strażnika niszy z genomu;
+  SCI ma weryfikator `metaseed_seed`; decyzje trafiają do księgi
+  jako `metaseed_seed`.
+- **Unity**: `NEON/MetaSeedSystem.cs` — lokalna ewolucja seeda
+  (mutacja, symulacja, lokalna weryfikacja SCI, selekcja, uczenie),
+  genom steruje `EmergentSystem`, zapis w `PlayerSaveData`,
+  synchronizacja z rdzeniem (`NeonCoreClient`: `FetchMetaSeeds`,
+  `EvolveMetaSeeds`, `RollbackMetaSeed`, `FreezeMetaSeed`);
+  panel `MetaSeedPanel` pokazuje rdzeń i populację z przyciskami
+  admina (ewolucja, rollback, zamrożenie).
+- **UE5**: `UMetaSeedCoreSubsystem` (`Source/LastNeon/METASeed/`) —
+  klient endpointów seedów z lokalną symulacją offline; typy
+  `FMetaSeedGenome`, `FMetaSeedCandidate`, `FMetaSeedCoreState`;
+  `UMetaSeedAdminWidget` ma sekcję seedów (tekst rdzenia/popularcji
+  i funkcje przycisków admina). Online rdzeń NEON-a jest źródłem
+  prawdy; offline klient ewoluuje seed lokalnie.
+
+**Granice uczciwości:** METASeedy to obliczeniowy system ewolucji
+parametrów gry (algorytm genetyczny na parametrach NEON-a). „Uczenie"
+oznacza jawne dostrajanie parametrów na podstawie mierzalnego fitness
+świata; symulacje kandydatów są prognozami oznaczonymi jako symulacje,
+a selekcja wymaga weryfikacji SCI. System nie jest świadomością ani AGI.

@@ -7,6 +7,7 @@
 
 class UTextBlock;
 class UMetaSeedSubsystem;
+class UMetaSeedCoreSubsystem;
 
 /**
  * Panel METASeed dla admina Marcusa.
@@ -31,6 +32,22 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "METASeed|Admin")
 	void RunCycle(UMetaSeedSubsystem* MetaSeed, int32 Generations = 5);
 
+	/** Odświeża sekcję METASeedów: rdzenny seed i populacja kandydatów. */
+	UFUNCTION(BlueprintCallable, Category = "METASeed|Admin")
+	void RefreshSeeds(UMetaSeedCoreSubsystem* Seeds);
+
+	/** Wymusza ewolucję seeda: mutacja, symulacja, SCI, selekcja (przycisk admina). */
+	UFUNCTION(BlueprintCallable, Category = "METASeed|Admin")
+	void EvolveSeeds(UMetaSeedCoreSubsystem* Seeds);
+
+	/** Cofa rdzenny seed do poprzedniej generacji (przycisk admina). */
+	UFUNCTION(BlueprintCallable, Category = "METASeed|Admin")
+	void RollbackSeed(UMetaSeedCoreSubsystem* Seeds);
+
+	/** Zamraża lub odmraża autonomiczną ewolucję seeda (przycisk admina). */
+	UFUNCTION(BlueprintCallable, Category = "METASeed|Admin")
+	void ToggleFreezeSeed(UMetaSeedCoreSubsystem* Seeds);
+
 protected:
 	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
 		FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override;
@@ -43,6 +60,9 @@ protected:
 
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> PlanText;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> SeedsText;
 
 private:
 	FMetaSeedCycleReport CachedReport;

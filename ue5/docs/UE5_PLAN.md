@@ -41,7 +41,7 @@ Virtual Shadow Maps, Niagara).
 | Trzęsienia ziemi | `Seismic/` — `USeismicSubsystem` (tylko regiony sejsmiczne, od pierwszego dnia gry), szczeliny terenu, gruzowiska ratunkowe, wstrząsy wtórne |
 | Trwałość domu gracza | `ABuildingPieceActor` — naprawy (30% kosztu budowy) i wzmocnienia antysejsmiczne 0-3; obrażenia sejsmiczne stopniowe |
 | Multiplayer | `LastNeonServer` target, replikacja komponentów, `ALastNeonGameSession`, `ALastNeonPlayerState` (patrz `docs/MULTIPLAYER.md`) |
-| Architektura poznawcza NEON-a | METASeed: `UMetaSeedSubsystem` + panel admina `UMetaSeedAdminWidget`; rdzeń: `metaseed.py` (cykl percepcja→pamięć→model świata→rozumowanie→plan→refleksja SCI→uczenie), endpointy `/metaseed/*` (patrz `docs/METASEED.md`) |
+| Architektura poznawcza NEON-a | METASeed: `UMetaSeedSubsystem` + panel admina `UMetaSeedAdminWidget`; rdzeń: `metaseed.py` (cykl percepcja→pamięć→model świata→rozumowanie→plan→refleksja SCI→uczenie), endpointy `/metaseed/*`; METASeedy: `UMetaSeedCoreSubsystem` (rdzenny seed-genom, populacja, selekcja SCI, rollback/freeze; endpointy `/metaseed/seeds/*`, patrz `docs/METASEED.md`) |
 
 ## Etap 2 (zrealizowany w kodzie)
 
