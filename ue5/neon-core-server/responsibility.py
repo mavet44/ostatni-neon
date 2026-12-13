@@ -339,6 +339,40 @@ def _apply_correction(state, entry, error):
                     claim["status"] = "corrected"
                     claim["corrected_claim"] = (
                         str(claim.get("claim", "")) + f" (poprawka odpowiedzialności: decyzja {entry['id']})")
+        # Rejestr SCI (moduł sci): twierdzenia-przesłanki tracą pewność,
+        # dostają status „corrected", a błąd trafia do dziennika błędów SCI.
+        sci_state = state.get("sci")
+        if isinstance(sci_state, dict) and isinstance(sci_state.get("claims"), list):
+            premise_ids = {c.get("sci_claim_id") for c in claims if isinstance(c, dict)}
+            premise_texts = {c.get("claim") for c in claims if isinstance(c, dict)}
+            corrected_ids = []
+            for claim in sci_state["claims"]:
+                if not isinstance(claim, dict):
+                    continue
+                if claim.get("id") in premise_ids or claim.get("text") in premise_texts:
+                    claim["confidence"] = _round(_clamp(
+                        float(claim.get("confidence", 0.5)) - penalty, 0.05, 0.95))
+                    claim["status"] = "corrected"
+                    claim["status_pl"] = "poprawione"
+                    claim.setdefault("history", []).append({
+                        "event": "responsibility_correction",
+                        "detail": {"decision_id": entry["id"], "error_class": error["class"]},
+                        "at": _now_iso(),
+                    })
+                    corrected_ids.append(claim.get("id"))
+            if corrected_ids:
+                correction["sci_corrected_claim_ids"] = corrected_ids
+                sci_state.setdefault("error_log", []).append({
+                    "id": f"sci_error_resp_{entry['id']}",
+                    "decision_id": entry["id"],
+                    "claim_ids": corrected_ids,
+                    "error_class": error["class"],
+                    "lesson": (
+                        f"Decyzja {entry['id']} ({entry.get('title', '')}) wykazała błąd "
+                        f"{error['class']}: {error['description']} "
+                        f"Twierdzenia-przesłanki poprawione, pewność obniżona o {penalty:.2f}."),
+                    "at": _now_iso(),
+                })
     # METASeed: uczenie — korekta wag po błędzie.
     ms = state.get("metaseed")
     if isinstance(ms, dict) and isinstance(ms.get("weights"), dict):

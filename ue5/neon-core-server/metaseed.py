@@ -468,6 +468,8 @@ def reflect(state, conclusions, plan):
     if _sci_module is not None and hasattr(_sci_module, "run_sci_cycle"):
         result = _sci_module.run_sci_cycle(state, conclusions, plan)
         if isinstance(result, dict) and "claims" in result:
+            ms["claims"].extend(result.get("claims") or [])
+            ms["claims"] = ms["claims"][-MAX_CLAIMS:]
             reflection = {"engine": "sci"}
             reflection.update(result)
             reflection.setdefault("self_critique_sentence", result.get("self_criticism_sentence"))

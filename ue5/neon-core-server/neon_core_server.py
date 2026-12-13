@@ -856,6 +856,9 @@ class NeonCore:
             if "sci" in lowered or "self-critical" in lowered or "twierdzen" in lowered or "samokrytyk" in lowered or "dziennik błęd" in lowered or "dziennik bled" in lowered:
                 reply = self._append_admin_message(
                     self.state, "NEON", sci.sci_status_text(self.state, contract=qbrain_contract()))
+            elif "odpowiedzialno" in lowered or "księga decyzji" in lowered or "ksiega decyzji" in lowered or "audyt" in lowered:
+                reply = self._append_admin_message(
+                    self.state, "NEON", responsibility.admin_text(self.state))
             elif "reputac" in lowered or "plotk" in lowered or "świadk" in lowered or "swiadk" in lowered:
                 focus_player = next(
                     (name for name in self.state.get("players", {}) if name.lower() in lowered),
@@ -1381,6 +1384,24 @@ class NeonCore:
                         "GET /qpy/conflicts",
                     ],
                 },
+                "sci": sci.sci_summary(state, contract=qbrain_contract()),
+                "responsibility": {
+                    "model": "Algorithmic Responsibility",
+                    "version": responsibility.RESPONSIBILITY_VERSION,
+                    "definition": responsibility.RESPONSIBILITY_DEFINITION,
+                    "decisions": len(state.get("responsibility", {}).get("ledger", [])),
+                    "errors": len(state.get("responsibility", {}).get("errors", [])),
+                    "corrections": len(state.get("responsibility", {}).get("corrections", [])),
+                    "chain_valid": responsibility.verify_chain(state)["valid"],
+                    "endpoints": [
+                        "GET /responsibility/decisions",
+                        "GET /responsibility/decision",
+                        "POST /responsibility/decision",
+                        "POST /responsibility/evaluate",
+                        "GET /responsibility/errors",
+                        "GET /responsibility/audit",
+                    ],
+                },
             }
 
     def health(self):
@@ -1389,6 +1410,9 @@ class NeonCore:
                     "generation": self.state["generation"],
                     "qbrain": {"model": qbrain4d.MODEL_NAME, "version": qbrain4d.MODEL_VERSION},
                     "qpy_spatial": {"model": "QPY SPATIAL", "version": qpy_spatial.QPY_VERSION},
+                    "sci": {"model": sci.SCI_NAME, "version": sci.SCI_VERSION},
+                    "responsibility": {"model": "Algorithmic Responsibility",
+                                       "version": responsibility.RESPONSIBILITY_VERSION},
                     "metaseed": {"model": "METASeed", "version": metaseed.METASEED_VERSION}}
 
     # -- Q-BRAIN 4D: oś czasu, projekcje, prognozy, symulacje czynów ---------
@@ -1508,6 +1532,74 @@ class NeonCore:
         with self.lock:
             return qpy_spatial.conflicts_view(self.state)
 
+    # -- Self-Critical Intelligence: twierdzenia, krytyka, dowody, poprawki ---
+
+    def sci_claims(self, status=None, kind=None, limit=80):
+        with self.lock:
+            result = sci.claims_view(
+                self.state, status=status, kind=kind, limit=limit, contract=qbrain_contract())
+            self.save()
+            return result
+
+    def sci_add_claim(self, payload):
+        with self.lock:
+            payload = dict(payload or {})
+            if payload.get("run_cycle"):
+                result = sci.run_sci_cycle(self.state, payload=payload, contract=qbrain_contract())
+            else:
+                result = sci.add_claim(self.state, payload, contract=qbrain_contract())
+            if result.get("ok"):
+                self.save()
+            return result
+
+    def sci_critique(self, payload):
+        with self.lock:
+            payload = dict(payload or {})
+            claim_id = payload.get("claim_id") or payload.get("id")
+            result = sci.critique_claim(
+                self.state, claim_id=claim_id, payload=payload, contract=qbrain_contract())
+            if result.get("ok"):
+                self.save()
+            return result
+
+    def sci_verify(self, payload):
+        with self.lock:
+            payload = dict(payload or {})
+            claim_id = payload.get("claim_id") or payload.get("id")
+            result = sci.verify_claim(
+                self.state,
+                claim_id=claim_id,
+                payload=payload,
+                contract=qbrain_contract(),
+                critique_first=payload.get("critique_first", True) is not False,
+            )
+            if result.get("ok"):
+                self.save()
+            return result
+
+    def sci_cycle(self, payload):
+        with self.lock:
+            payload = dict(payload or {})
+            claim_id = payload.get("claim_id") or payload.get("id")
+            result = sci.run_sci_cycle(
+                self.state, claim_id=claim_id, payload=payload, contract=qbrain_contract())
+            if result.get("ok"):
+                self.save()
+            return result
+
+    def sci_errors(self, limit=80):
+        with self.lock:
+            result = sci.errors_view(self.state, limit=limit, contract=qbrain_contract())
+            self.save()
+            return result
+
+    def sci_status(self):
+        with self.lock:
+            result = {"ok": True, "sci": sci.sci_summary(self.state, contract=qbrain_contract()),
+                      "status_text": sci.sci_status_text(self.state, contract=qbrain_contract())}
+            self.save()
+            return result
+
     # -- METASeed: cykl poznawczy cyfrowego mózgu NEON-a ----------------------
 
     def metaseed_state(self):
@@ -1568,8 +1660,94 @@ class NeonCore:
                 reputation_views=reputation_views,
                 qpy_evaluation=qpy_evaluation,
             )
+            # Algorithmic Responsibility: plan METASeed jest decyzją NEON-a.
+            plan = report.get("plan") or {}
+            reflection = report.get("reflection") or {}
+            sci_claims = []
+            for claim in (reflection.get("claims") or [])[:5]:
+                if isinstance(claim, dict):
+                    sci_claims.append({
+                        "claim": claim.get("claim"),
+                        "status": claim.get("status"),
+                        "confidence": claim.get("confidence_after", claim.get("confidence")),
+                        "evidence": (claim.get("evidence_for") or []) + (claim.get("evidence_against") or []),
+                    })
+            decision = responsibility.register_decision(
+                self.state,
+                "metaseed_plan",
+                f"Plan METASeed pokolenia {self.state.get('generation')}",
+                "; ".join(plan.get("goals") or []) or "Plan cyklu poznawczego METASeed.",
+                source="neon_autonomous",
+                actor="NEON",
+                premises={
+                    "sci_claims": sci_claims,
+                    "qbrain_projection": qbrain4d.projection_summary(projection),
+                    "data_refs": [f"metaseed_cycle:{report.get('cycle_id')}"],
+                },
+                expected_effects=[{
+                    "metric": "generation:world",
+                    "expected_delta": 1,
+                    "tolerance": 2,
+                }],
+                horizon_generations=1,
+            )
+            report["responsibility_decision"] = decision["id"]
             self.save()
             return report
+
+    # -- Algorithmic Responsibility: księga decyzji NEON-a --------------------
+
+    def responsibility_decisions(self, limit=50, status=None, decision_type=None):
+        with self.lock:
+            return responsibility.decisions_view(
+                self.state, limit=limit, status=status, decision_type=decision_type)
+
+    def responsibility_decision(self, decision_id):
+        with self.lock:
+            return responsibility.decision_view(self.state, decision_id)
+
+    def responsibility_register(self, payload):
+        """Rejestracja decyzji zgłoszonej przez grę/admina (POST /responsibility/decision)."""
+        with self.lock:
+            payload = payload if isinstance(payload, dict) else {}
+            title = str(payload.get("title") or "").strip()
+            if not title:
+                return {"ok": False, "error": "Brak tytułu decyzji (pole 'title')."}
+            decision = responsibility.register_decision(
+                self.state,
+                str(payload.get("type") or "game_report"),
+                title,
+                str(payload.get("description") or ""),
+                source=str(payload.get("source") or "game_report"),
+                actor=str(payload.get("actor") or "NEON"),
+                premises=payload.get("premises") if isinstance(payload.get("premises"), dict) else {},
+                expected_effects=payload.get("expected_effects") if isinstance(payload.get("expected_effects"), list) else [],
+                horizon_generations=payload.get("horizon_generations", 1),
+            )
+            if int(decision.get("horizon_generations", 1)) == 0:
+                responsibility.evaluate_decision(self.state, decision["id"])
+                decision = responsibility.decision_view(self.state, decision["id"])["decision"]
+            self.save()
+            return {"ok": True, "decision": decision}
+
+    def responsibility_evaluate(self, decision_id=None):
+        with self.lock:
+            if decision_id:
+                result = responsibility.evaluate_decision(self.state, decision_id)
+                if result.get("ok"):
+                    self.save()
+                return result
+            result = responsibility.evaluate_due(self.state)
+            self.save()
+            return result
+
+    def responsibility_errors(self):
+        with self.lock:
+            return responsibility.errors_view(self.state)
+
+    def responsibility_audit(self):
+        with self.lock:
+            return responsibility.audit_view(self.state)
 
     # -- ewolucja z samokrytycyzmem -------------------------------------------
 
@@ -1758,6 +1936,11 @@ class NeonCore:
     def _evolve_locked(self):
         """Jeden cykl ewolucji z samokrytycyzmem (wywoływany pod blokadą)."""
         state = self.state
+        # Algorithmic Responsibility: przed nowym cyklem ewaluuj decyzje,
+        # których horyzont oceny dobiegł końca w bieżącym pokoleniu świata
+        # (skutki mierzone na stanie tego pokolenia, przed kolejną ewolucją).
+        responsibility_evaluations = responsibility.evaluate_due(state)
+        responsibility_baseline = responsibility.baseline_snapshot(state)
         previous_generation = state["generation"]
         generation = previous_generation + 1
 
@@ -1810,6 +1993,20 @@ class NeonCore:
             "reason": reason,
             "qbrain_projection": qbrain4d.projection_summary(qbrain_projection),
         }
+        # Self-Critical Intelligence: decyzja ewolucyjna przechodzi pełny cykl
+        # twierdzenie -> krytyka -> weryfikacja dowodów -> poprawka. NEON nie
+        # wybiera wariantu na podstawie samego scoringu; twierdzenie o jego
+        # optymalności musi przetrwać krytykę i projekcję Q-BRAIN.
+        sci_decision = sci.evaluate_evolution_decision(
+            state,
+            qbrain_projection,
+            variants,
+            best_index,
+            generation,
+            contract=qbrain_contract(),
+        )
+        self_critique["sci"] = sci_decision
+        self_critique["self_criticism_sentence"] = sci_decision["self_criticism_sentence"]
 
         state["generation"] = generation
         # Pierwszy krok projekcji Q-BRAIN i rzeczywiste zastosowanie wariantu
@@ -1835,6 +2032,141 @@ class NeonCore:
         qbrain4d.record_projection_decision(
             state, qbrain_projection, best_index, generation, timestamp=self_critique["timestamp"])
         qbrain4d.record_snapshot(state, "evolution", contract=qbrain_contract())
+        # Po zmianie świata SCI generuje świeże twierdzenia o regionach,
+        # gatunkach i graczach; pozostają hipotezami do krytyki/weryfikacji.
+        sci.generate_claims(state, contract=qbrain_contract(), limit=80)
+
+        # Algorithmic Responsibility: decyzje tego cyklu trafiają do księgi.
+        # Decyzja ewolucyjna: przesłanki = projekcja Q-BRAIN + samokrytyka SCI;
+        # skutki oczekiwane = pierwszy krok projekcji (delty fitness gatunków),
+        # ewaluacja natychmiastowa mierzy trafność projekcji.
+        chosen_projection = qbrain_by_index[best_index]
+        first_point = (chosen_projection.get("points") or [{}])[0]
+        evolution_effects = []
+        for change in first_point.get("species_changes", []):
+            evolution_effects.append({
+                "metric": f"species_fitness:{change.get('name')}",
+                "expected_delta": round(float(change.get("fitness_after", 0)) - float(change.get("fitness_before", 0)), 4),
+                "tolerance": 0.15,
+            })
+        # Przesłanki SCI z rejestru twierdzeń: decyzja ewolucyjna opiera się
+        # na twierdzeniach po krytyce i weryfikacji, a odrzucone warianty
+        # trafiają do księgi jako poprawione twierdzenia z dowodami.
+        sci_claims = []
+        sci_claims_by_id = {c.get("id"): c for c in state.get("sci", {}).get("claims", [])}
+        for sci_result in sci_decision.get("results", []):
+            sci_claim = sci_claims_by_id.get(sci_result.get("claim_id"), {})
+            corrected_claim = sci_claims_by_id.get(sci_claim.get("corrected_claim_id"), {})
+            evidence_texts = [
+                e.get("description") for e in sci_claim.get("evidence_for", []) + sci_claim.get("evidence_against", [])
+            ][:4]
+            sci_claims.append({
+                "claim": corrected_claim.get("text") or sci_claim.get("text"),
+                "original_claim": sci_claim.get("text"),
+                "status": sci_claim.get("status"),
+                "confidence": sci_claim.get("confidence"),
+                "evidence": evidence_texts,
+                "sci_claim_id": sci_claim.get("id"),
+                "corrected_claim_id": sci_claim.get("corrected_claim_id"),
+                "decision_use": sci_claim.get("decision_use"),
+            })
+        evolution_decision = responsibility.register_decision(
+            state,
+            "evolution",
+            f"Ewolucja pokolenia {generation}: wariant {chosen_name}",
+            reason,
+            source="neon_autonomous",
+            actor="NEON",
+            premises={
+                "sci_claims": sci_claims,
+                "qbrain_projection": qbrain4d.projection_summary(qbrain_projection),
+                "data_refs": [f"generation:{previous_generation}->{generation}", f"variant:{chosen_name}"],
+            },
+            expected_effects=evolution_effects,
+            horizon_generations=0,
+            baseline=responsibility_baseline,
+        )
+        responsibility.evaluate_decision(state, evolution_decision["id"])
+        # Wydarzenie świata jako decyzja NEON-a (skutek: wydarzenie dnia).
+        event_decision = responsibility.register_decision(
+            state,
+            "world_event",
+            f"Wydarzenie świata: {state['event']['title']} ({state['event']['region']})",
+            state["event"].get("description", ""),
+            source="neon_autonomous",
+            actor="NEON",
+            premises={
+                "sci_claims": [{
+                    "claim": f"Wydarzenie „{state['event']['title']}” pasuje do stanu regionu "
+                             f"{state['event']['region']} w pokoleniu {generation}.",
+                    "status": "hypothesis",
+                    "confidence": 0.6,
+                    "evidence": [f"event_region={state['event']['region']}"],
+                }],
+                "data_refs": [f"event:{state['event']['title']}"],
+            },
+            expected_effects=[
+                {"metric": "event_title:world", "expected_value": state["event"]["title"]},
+                {"metric": "event_region:world", "expected_value": state["event"]["region"]},
+            ],
+            horizon_generations=0,
+            baseline=responsibility_baseline,
+        )
+        responsibility.evaluate_decision(state, event_decision["id"])
+        # Korekta algorytmu jako decyzja z horyzontem 1 pokolenia.
+        correction_decision = responsibility.register_decision(
+            state,
+            "algorithm_correction",
+            f"Korekta algorytmu: {adjustment['adjustment']}",
+            adjustment["justification"],
+            source="neon_autonomous",
+            actor="NEON",
+            premises={
+                "sci_claims": [{
+                    "claim": adjustment["justification"],
+                    "status": "verified",
+                    "confidence": 0.7,
+                    "evidence": [f"parameter={adjustment['parameter']}"],
+                }],
+                "data_refs": [f"adjustment:{adjustment['parameter']}"],
+            },
+            expected_effects=[{
+                "metric": "algorithm_adjustments_count:world",
+                "expected_delta": 1,
+                "tolerance": 2,
+            }],
+            horizon_generations=1,
+            baseline=responsibility_baseline,
+        )
+        responsibility_decisions = [evolution_decision["id"], event_decision["id"], correction_decision["id"]]
+        if state["event"].get("seismic"):
+            quake_decision = responsibility.register_decision(
+                state,
+                "earthquake",
+                f"Wstrząs sejsmiczny: {state['event']['region']} "
+                f"(magnituda {state['event'].get('magnitude')})",
+                state["event"].get("description", ""),
+                source="neon_autonomous",
+                actor="NEON",
+                premises={
+                    "sci_claims": [{
+                        "claim": f"Region {state['event']['region']} jest strefą sejsmiczną; wstrząs "
+                                 f"otworzy runiczne szczeliny (+magia), uszkodzi roślinność i podniesie zagrożenie.",
+                        "status": "verified",
+                        "confidence": 0.85,
+                        "evidence": [f"magnitude={state['event'].get('magnitude')}"],
+                    }],
+                    "data_refs": [f"region:{state['event']['region']}"],
+                },
+                expected_effects=[
+                    {"metric": f"region_magic_level:{state['event']['region']}", "expected_delta": 1, "tolerance": 1.5},
+                    {"metric": f"region_vegetation:{state['event']['region']}", "expected_delta": -1, "tolerance": 1.5},
+                    {"metric": f"region_danger:{state['event']['region']}", "expected_delta": 1, "tolerance": 1.5},
+                ],
+                horizon_generations=1,
+                baseline=responsibility_baseline,
+            )
+            responsibility_decisions.append(quake_decision["id"])
 
         event = state["event"]
         neon_message = (
@@ -1851,7 +2183,8 @@ class NeonCore:
             f"Gatunki: {species_summary}. "
             + (f"Nowy gatunek: {new_species['name']} (fitness {new_species['fitness']:.2f}). "
                if new_species else "")
-            + f"Korekta algorytmu: {adjustment['adjustment']}."
+            + f"Korekta algorytmu: {adjustment['adjustment']}. "
+            + sci_decision["self_criticism_sentence"]
         )
         admin_message = self._append_admin_message(state, "NEON", admin_text)
 
@@ -1894,11 +2227,18 @@ class NeonCore:
             "event": dict(event),
             "algorithm_adjustment": adjustment,
             "self_critique": self_critique,
+            "sci": sci_decision,
+            "self_criticism_sentence": sci_decision["self_criticism_sentence"],
             "qbrain_projection": qbrain4d.projection_summary(qbrain_projection),
             "neon_message": neon_message,
             "seismic_regions": [r["region"] for r in seismic_regions_of(state["regions"])],
             "last_earthquake": state.get("last_earthquake"),
             "portals": [dict(p) for p in state.get("portals", [])],
+            "responsibility": {
+                "decisions_registered": responsibility_decisions,
+                "evaluated_before_cycle": [d["id"] for d in responsibility_evaluations.get("evaluated", [])],
+                "audit": responsibility.audit_view(state)["audit"],
+            },
             "timestamp": now_iso(),
             "_admin_message": admin_message,
         }
@@ -1989,6 +2329,18 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, core.qpy_program())
         elif path == "/qpy/conflicts":
             self._send_json(200, core.qpy_conflicts())
+        elif path == "/sci/claims":
+            status_values = query.get("status") or []
+            kind_values = query.get("kind") or []
+            self._send_json(200, core.sci_claims(
+                status=status_values[0] if status_values else None,
+                kind=kind_values[0] if kind_values else None,
+                limit=_query_int(query, "limit", 80),
+            ))
+        elif path == "/sci/errors":
+            self._send_json(200, core.sci_errors(limit=_query_int(query, "limit", 80)))
+        elif path == "/sci/status":
+            self._send_json(200, core.sci_status())
         elif path == "/metaseed/state":
             self._send_json(200, core.metaseed_state())
         elif path == "/metaseed/memory":
@@ -2019,6 +2371,13 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
                     "POST /qpy/node",
                     "POST /qpy/edge",
                     "GET /qpy/conflicts",
+                    "GET /sci/claims",
+                    "POST /sci/claim",
+                    "POST /sci/critique",
+                    "POST /sci/verify",
+                    "POST /sci/cycle",
+                    "GET /sci/errors",
+                    "GET /sci/status",
                     "GET /metaseed/state",
                     "POST /metaseed/cycle",
                     "GET /metaseed/memory",
@@ -2027,7 +2386,7 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
                     "POST /admin/messages",
                 ],
             })
-        elif path in ("/deed", "/witness", "/evolve", "/earthquake", "/qbrain/project", "/qbrain/simulate-deed", "/qpy/evaluate", "/qpy/node", "/qpy/edge", "/metaseed/cycle"):
+        elif path in ("/deed", "/witness", "/evolve", "/earthquake", "/qbrain/project", "/qbrain/simulate-deed", "/qpy/evaluate", "/qpy/node", "/qpy/edge", "/sci/claim", "/sci/critique", "/sci/verify", "/sci/cycle", "/metaseed/cycle"):
             self._send_error_json(405, f"Metoda GET niedozwolona dla {path}; użyj POST.")
         else:
             self._send_error_json(404, f"Nieznana ścieżka: {path}")
@@ -2053,11 +2412,19 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
             self._handle_qpy_node(core)
         elif path == "/qpy/edge":
             self._handle_qpy_edge(core)
+        elif path == "/sci/claim":
+            self._handle_sci_claim(core)
+        elif path == "/sci/critique":
+            self._handle_sci_critique(core)
+        elif path == "/sci/verify":
+            self._handle_sci_verify(core)
+        elif path == "/sci/cycle":
+            self._handle_sci_cycle(core)
         elif path == "/metaseed/cycle":
             self._handle_metaseed_cycle(core)
         elif path == "/admin/messages":
             self._handle_admin_message(core)
-        elif path in ("/health", "/world-state", "/reputation", "/qbrain/timeline", "/qbrain/forecast", "/qpy/program", "/qpy/conflicts", "/metaseed/state", "/metaseed/memory", "/metaseed/plan"):
+        elif path in ("/health", "/world-state", "/reputation", "/qbrain/timeline", "/qbrain/forecast", "/qpy/program", "/qpy/conflicts", "/sci/claims", "/sci/errors", "/sci/status", "/metaseed/state", "/metaseed/memory", "/metaseed/plan"):
             self._send_error_json(405, f"Metoda POST niedozwolona dla {path}; użyj GET.")
         else:
             self._send_error_json(404, f"Nieznana ścieżka: {path}")
