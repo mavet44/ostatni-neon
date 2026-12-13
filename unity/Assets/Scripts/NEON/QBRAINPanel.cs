@@ -42,7 +42,7 @@ namespace LastNeon.NEON
             }
         }
 
-        private void OnEnable() { Branding.ApplyMonochrome(transform); Refresh(); }
+        private void OnEnable() { Branding.ApplyMonochrome(transform); Branding.ApplyAtomPattern(transform); Refresh(); }
 
         public void SetVisible(bool visible)
         {

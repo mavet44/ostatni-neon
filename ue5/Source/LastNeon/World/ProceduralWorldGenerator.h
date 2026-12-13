@@ -129,6 +129,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WorldGen|Classes")
 	TSubclassOf<ADestructibleActor> RuneStoneClass;
 
+	/** Skały plażowe/klify wybrzeża wyspy (fallback: RockClass). */
+	UPROPERTY(EditAnywhere, Category = "ProceduralWorld|Coast")
+	TSubclassOf<ADestructibleActor> CoastalRockClass;
+
+	/** Wraki statków przy brzegu (fallback: WreckClass). */
+	UPROPERTY(EditAnywhere, Category = "ProceduralWorld|Coast")
+	TSubclassOf<ADestructibleActor> BeachWreckClass;
+
+	/** Skrzynie/beczki portowe (fallback: WreckClass). */
+	UPROPERTY(EditAnywhere, Category = "ProceduralWorld|Coast")
+	TSubclassOf<ADestructibleActor> PortPropClass;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WorldGen|Classes")
 	TSubclassOf<AActor> WolfClass;
 
@@ -188,7 +200,10 @@ private:
 		SeismicCrack,
 		TownBuilding,
 		RoadsideWreck,
-		ViewpointRock
+		ViewpointRock,
+		CoastalRock,
+		BeachWreck,
+		PortProp
 	};
 
 	/** Efektywne liczby obiektów regionu po skalowaniu stanem NEON-a. */
@@ -207,6 +222,9 @@ private:
 		int32 Golems = 0;
 		int32 Fireflies = 0;
 		int32 Crows = 0;
+		int32 CoastalRocks = 0;
+		int32 BeachWrecks = 0;
+		int32 PortProps = 0;
 	};
 
 	UWorldMapSubsystem* GetWorldMap() const;

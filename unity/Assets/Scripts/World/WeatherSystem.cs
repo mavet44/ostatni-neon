@@ -1,6 +1,7 @@
 // Last Neon - WeatherSystem.cs
-// Pogoda deterministyczna z daty: Clear / Rain / Snow / NeonStorm.
-// Temperatura regionu, wplyw na survival i stworzenia.
+// Pogoda deterministyczna z daty. ART DIRECTION: cyfrowy swiat natury, deszczu i wody -
+// deszcz dominuje (mzawka/descz/burze), mokre powierzchnie i kaluze, mgla nad woda o swicie.
+// Temperatura regionu, wplyw na survival, stworzenia i zegluge; zla karma NEON-a przyciaga burze.
 using System;
 using UnityEngine;
 using LastNeon.Core;
@@ -29,7 +30,36 @@ namespace LastNeon.World
                     case WeatherType.NeonStorm: return 1f;
                     case WeatherType.Rain: return 0.6f;
                     case WeatherType.Snow: return 0.5f;
+                    case WeatherType.Drizzle: return 0.3f;
                     default: return 0f;
+                }
+            }
+        }
+
+        /// <summary>Mokrosc swiata 0..1: rosnie w deszczu, schnie powoli. Steruje materialami i kaluzami.</summary>
+        public float Wetness { get; private set; }
+
+        /// <summary>Poziom kaluz 0..1 (odbicia na mokrych powierzchniach).</summary>
+        public float PuddleLevel { get { return Mathf.Clamp01(Wetness * 1.2f - 0.15f); } }
+
+        /// <summary>Czy pada (deszcz/mzawka/burza) - swiat deszczu archipelagu.</summary>
+        public bool IsRaining
+        {
+            get { return CurrentWeather == WeatherType.Rain || CurrentWeather == WeatherType.Drizzle || CurrentWeather == WeatherType.NeonStorm; }
+        }
+
+        /// <summary>Wysokosc fal morza wg pogody (metry) - zegluga i kolysanie lodzi.</summary>
+        public float SeaWaveHeight
+        {
+            get
+            {
+                switch (CurrentWeather)
+                {
+                    case WeatherType.NeonStorm: return 1.8f;
+                    case WeatherType.Rain: return 0.7f;
+                    case WeatherType.Snow: return 0.5f;
+                    case WeatherType.Drizzle: return 0.35f;
+                    default: return 0.2f;
                 }
             }
         }
@@ -73,26 +103,88 @@ namespace LastNeon.World
                 SetWeather(ComputeWeather(today, region), region);
             }
             ApplySurvivalEffects();
+            TickWetness();
+            TickFogAndSea();
         }
 
-        /// <summary>Deterministyczna pogoda: ten sam dzien + region = ta sama pogoda dla wszystkich graczy.</summary>
+        /// <summary>Mokrosc: deszcz moczy swiat, slonce go suszy (mokre powierzchnie, kaluze).</summary>
+        private void TickWetness()
+        {
+            float target = IsRaining ? 1f : CurrentWeather == WeatherType.Snow ? 0.4f : 0f;
+            float rate = IsRaining ? 0.08f : 0.015f; // schnie wolniej niz moknie
+            Wetness = Mathf.MoveTowards(Wetness, target, rate * Time.deltaTime);
+            LastNeon.Graphics.MaterialLibrary.SetWetness(Wetness);
+            LastNeon.Graphics.WaterSystem water = FindObjectOfType<LastNeon.Graphics.WaterSystem>();
+            if (water != null) water.SetPuddleLevel(PuddleLevel);
+        }
+
+        /// <summary>Mgla nad woda o swicie + stan morza dla WaterSystem.</summary>
+        private void TickFogAndSea()
+        {
+            LastNeon.Graphics.WaterSystem water = FindObjectOfType<LastNeon.Graphics.WaterSystem>();
+            if (water != null) water.SetSeaState(CurrentWeather);
+
+            float hour = TimeOfDay;
+            bool dawn = hour >= 4.5f && hour <= 8.5f;
+            GameManager gm = GameManager.Instance;
+            bool nearWater = false;
+            if (gm != null && gm.PlayerObject != null && _worldMap != null)
+            {
+                Vector3 pos = gm.PlayerObject.transform.position;
+                nearWater = _worldMap.IsSeaAtPosition(pos)
+                    || ArchipelagoData.DistanceToCoast(new Vector2(pos.x, pos.z)) < 220f;
+            }
+            if (dawn && nearWater)
+            {
+                RenderSettings.fog = true;
+                RenderSettings.fogMode = FogMode.ExponentialSquared;
+                RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, 0.012f, Time.deltaTime * 0.5f);
+                RenderSettings.fogColor = new Color(0.65f, 0.72f, 0.75f);
+            }
+            else if (CurrentWeather == WeatherType.NeonStorm)
+            {
+                RenderSettings.fog = true;
+                RenderSettings.fogMode = FogMode.ExponentialSquared;
+                RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, 0.008f, Time.deltaTime * 0.5f);
+                RenderSettings.fogColor = new Color(0.25f, 0.45f, 0.5f);
+            }
+            else
+            {
+                RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, 0.0015f, Time.deltaTime * 0.5f);
+                if (RenderSettings.fogDensity <= 0.002f) RenderSettings.fog = false;
+            }
+        }
+
+        /// <summary>
+        /// Deterministyczna pogoda z dominacja deszczu: ten sam dzien + region = ta sama pogoda.
+        /// Rozklad (cieplo): Clear 25%, Drizzle 20%, Rain 35%, NeonStorm 12%, Clear 8%.
+        /// Karma NEON-a nagina los: zla karma zwieksza szanse burzy, dobra - bezchmurnego nieba.
+        /// </summary>
         public WeatherType ComputeWeather(DateTime date, RegionId region)
         {
             int hash = HashDateRegion(date, region);
             float temperature = ComputeTemperature(date, region, hash);
             int roll = Mathf.Abs(hash) % 100;
 
+            LastNeon.NEON.KarmaSystem karma = LastNeon.NEON.KarmaSystem.Instance;
+            if (karma != null)
+            {
+                // Karma przesuwa rzut: zla (>=20 w gore = wiecej burz), dobra w dol (wiecej slonca).
+                roll = Mathf.Clamp(roll - karma.KarmaScore / 4, 0, 99);
+            }
+
             if (temperature <= 0f)
             {
-                if (roll < 40) return WeatherType.Snow;
-                if (roll < 55) return WeatherType.Clear;
+                if (roll < 45) return WeatherType.Snow;
+                if (roll < 60) return WeatherType.Clear;
                 if (roll < 85) return WeatherType.Snow;
                 return WeatherType.NeonStorm;
             }
-            if (roll < 50) return WeatherType.Clear;
-            if (roll < 78) return WeatherType.Rain;
-            if (roll < 90) return WeatherType.Clear;
-            return WeatherType.NeonStorm;
+            if (roll < 25) return WeatherType.Clear;
+            if (roll < 45) return WeatherType.Drizzle;
+            if (roll < 80) return WeatherType.Rain;
+            if (roll < 92) return WeatherType.NeonStorm;
+            return WeatherType.Clear;
         }
 
         public float ComputeTemperature(DateTime date, RegionId region)
@@ -136,7 +228,14 @@ namespace LastNeon.World
         {
             if (rainParticles != null)
             {
-                if (CurrentWeather == WeatherType.Rain || CurrentWeather == WeatherType.NeonStorm) rainParticles.Play();
+                if (IsRaining)
+                {
+                    // Krople deszczu: mzawka lekka, deszcz gesty, burza najgestsza.
+                    ParticleSystem.EmissionModule emission = rainParticles.emission;
+                    emission.rateOverTime = CurrentWeather == WeatherType.Drizzle ? 120f
+                        : CurrentWeather == WeatherType.NeonStorm ? 900f : 450f;
+                    rainParticles.Play();
+                }
                 else rainParticles.Stop();
             }
             if (snowParticles != null)
@@ -162,6 +261,9 @@ namespace LastNeon.World
 
             switch (CurrentWeather)
             {
+                case WeatherType.Drizzle:
+                    stats.RegenMultiplier = 0.9f;
+                    break;
                 case WeatherType.Rain:
                     stats.RegenMultiplier = 0.8f;
                     break;
@@ -179,25 +281,29 @@ namespace LastNeon.World
             }
         }
 
-        /// <summary>Mnoznik aktywnosci stworzen: burza neonowa pobudza stworzenia, snieg uspokaja.</summary>
+        /// <summary>Mnoznik aktywnosci stworzen: burza neonowa i zla karma pobudzaja stworzenia, snieg uspokaja.</summary>
         public float CreatureActivityMultiplier
         {
             get
             {
+                float mult;
                 switch (CurrentWeather)
                 {
-                    case WeatherType.NeonStorm: return 1.6f;
-                    case WeatherType.Rain: return 1.1f;
-                    case WeatherType.Snow: return 0.7f;
-                    default: return 1f;
+                    case WeatherType.NeonStorm: mult = 1.6f; break;
+                    case WeatherType.Rain: mult = 1.1f; break;
+                    case WeatherType.Snow: mult = 0.7f; break;
+                    default: mult = 1f; break;
                 }
+                LastNeon.NEON.KarmaSystem karma = LastNeon.NEON.KarmaSystem.Instance;
+                if (karma != null) mult *= karma.CreatureAggressionMultiplier;
+                return mult;
             }
         }
 
-        /// <summary>Czy ognisko mozna rozpalic (deszcz i burza utrudniaja).</summary>
+        /// <summary>Czy ognisko mozna rozpalic (deszcz i burza utrudniaja; mzawka dopuszcza ognisko pod daszkiem).</summary>
         public bool CanLightCampfire
         {
-            get { return CurrentWeather == WeatherType.Clear || CurrentWeather == WeatherType.Snow; }
+            get { return CurrentWeather == WeatherType.Clear || CurrentWeather == WeatherType.Snow || CurrentWeather == WeatherType.Drizzle; }
         }
     }
 }

@@ -1,5 +1,6 @@
 #include "QPY/QPYNodeActor.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
@@ -9,7 +10,8 @@
 
 AQPYNodeActor::AQPYNodeActor()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	// Atom żyje: elektrony krążą, chmura elektronowa pulsuje.
+	PrimaryActorTick.bCanEverTick = true;
 
 	CoreMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CoreMesh"));
 	RootComponent = CoreMesh;
@@ -39,6 +41,30 @@ AQPYNodeActor::AQPYNodeActor()
 	{
 		CoreMesh->SetStaticMesh(SphereMesh.Object);
 		FieldMesh->SetStaticMesh(SphereMesh.Object);
+	}
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder"));
+
+	// Powłoki elektronowe: trzy pierścienie orbit o różnych nachyleniach.
+	for (int32 Shell = 0; Shell < 3; ++Shell)
+	{
+		UStaticMeshComponent* Ring = CreateDefaultSubobject<UStaticMeshComponent>(
+			*FString::Printf(TEXT("OrbitRing%d"), Shell));
+		Ring->SetupAttachment(RootComponent);
+		Ring->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Ring->SetCastShadow(false);
+		if (CylinderMesh.Succeeded())
+		{
+			Ring->SetStaticMesh(CylinderMesh.Object);
+		}
+		OrbitRings.Add(Ring);
+	}
+	Electrons = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Electrons"));
+	Electrons->SetupAttachment(RootComponent);
+	Electrons->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Electrons->SetCastShadow(false);
+	if (SphereMesh.Succeeded())
+	{
+		Electrons->SetStaticMesh(SphereMesh.Object);
 	}
 }
 
@@ -142,6 +168,90 @@ void AQPYNodeActor::ApplyNodeVisuals()
 	GlowLight->AttenuationRadius = FMath::Clamp(Node.FieldRadiusCm, 2500.0f, 12000.0f);
 	ApplyMaterialColor(CoreMesh, NodeMaterial, Color);
 	ApplyMaterialColor(FieldMesh, FieldMaterial, Color);
+	FieldBaseScale = FieldMesh->GetRelativeScale3D().X;
+	BuildAtomVisuals();
+}
+
+FVector AQPYNodeActor::ElectronPosition(int32 Shell, int32 ElectronIndex) const
+{
+	const FQPYAtomVisual& Atom = Node.AtomVisual;
+	const float Radius = Atom.OrbitRadiusCm * FMath::Pow(1.45f, static_cast<float>(Shell));
+	const int32 PerShell = FMath::Max(1, Atom.ElectronsPerShell);
+	const float Angle = OrbitTime * Atom.OrbitSpeedDegPerSec * (Shell % 2 == 0 ? 1.0f : -0.7f)
+		+ 360.0f * ElectronIndex / PerShell + Shell * 37.0f;
+	const float Rad = FMath::DegreesToRadians(Angle);
+	// Nachylenie powłoki: każda orbita ma własną płaszczyznę (wzór atomu).
+	const float Tilt = FMath::DegreesToRadians(28.0f * Shell + 12.0f);
+	const FVector Local(FMath::Cos(Rad) * Radius, FMath::Sin(Rad) * Radius * FMath::Cos(Tilt),
+		FMath::Sin(Rad) * Radius * FMath::Sin(Tilt));
+	return Local;
+}
+
+void AQPYNodeActor::BuildAtomVisuals()
+{
+	const FQPYAtomVisual& Atom = Node.AtomVisual;
+	const FLinearColor Color = DomainColor();
+	const int32 Shells = FMath::Clamp(Atom.ElectronShells, 1, 3);
+	for (int32 Shell = 0; Shell < OrbitRings.Num(); ++Shell)
+	{
+		UStaticMeshComponent* Ring = OrbitRings[Shell];
+		if (!Ring)
+		{
+			continue;
+		}
+		Ring->SetVisibility(Shell < Shells);
+		if (Shell < Shells)
+		{
+			const float Radius = Atom.OrbitRadiusCm * FMath::Pow(1.45f, static_cast<float>(Shell));
+			// Pierścień orbity: cienki walec o promieniu powłoki, nachylony jak płaszczyzna orbity.
+			Ring->SetRelativeScale3D(FVector(Radius / 50.0f, Radius / 50.0f, 0.02f));
+			Ring->SetRelativeRotation(FRotator(28.0f * Shell + 12.0f, Shell * 37.0f, 0.0f));
+			ApplyMaterialColor(Ring, NodeMaterial, Color);
+		}
+	}
+	Electrons->ClearInstances();
+	for (int32 Shell = 0; Shell < Shells; ++Shell)
+	{
+		for (int32 Electron = 0; Electron < FMath::Max(1, Atom.ElectronsPerShell); ++Electron)
+		{
+			FTransform Transform;
+			Transform.SetLocation(ElectronPosition(Shell, Electron));
+			Transform.SetScale3D(FVector(0.32f));
+			Electrons->AddInstance(Transform);
+		}
+	}
+	ApplyMaterialColor(Electrons, NodeMaterial, Color);
+}
+
+void AQPYNodeActor::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	OrbitTime += DeltaSeconds;
+	const FQPYAtomVisual& Atom = Node.AtomVisual;
+	const int32 Shells = FMath::Clamp(Atom.ElectronShells, 1, 3);
+	const int32 PerShell = FMath::Max(1, Atom.ElectronsPerShell);
+	int32 InstanceIndex = 0;
+	const int32 InstanceCount = Electrons->GetInstanceCount();
+	for (int32 Shell = 0; Shell < Shells; ++Shell)
+	{
+		for (int32 Electron = 0; Electron < PerShell; ++Electron, ++InstanceIndex)
+		{
+			FTransform Transform;
+			Transform.SetLocation(ElectronPosition(Shell, Electron));
+			Transform.SetScale3D(FVector(0.32f));
+			if (InstanceIndex < InstanceCount)
+			{
+				Electrons->UpdateInstanceTransform(InstanceIndex, Transform, false, false, true);
+			}
+		}
+	}
+	// Chmura elektronowa (pole wpływu) lekko pulsuje — atom oddycha.
+	if (FieldMesh->IsVisible() && FieldBaseScale > 0.0f)
+	{
+		const float Pulse = 1.0f + Atom.CloudPulse * FMath::Sin(OrbitTime * 1.7f);
+		const FVector Base = FieldMesh->GetRelativeScale3D();
+		FieldMesh->SetRelativeScale3D(FVector(FieldBaseScale * Pulse, FieldBaseScale * Pulse, Base.Z));
+	}
 }
 
 void AQPYNodeActor::SetQPYActive(bool bInActive, float Strength)

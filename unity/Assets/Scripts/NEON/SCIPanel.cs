@@ -26,7 +26,7 @@ namespace LastNeon.NEON
             if (refreshButton != null) refreshButton.onClick.AddListener(Refresh);
         }
 
-        private void OnEnable() { Branding.ApplyMonochrome(transform); Refresh(); }
+        private void OnEnable() { Branding.ApplyMonochrome(transform); Branding.ApplyAtomPattern(transform); Refresh(); }
 
         public void SetVisible(bool visible)
         {

@@ -40,6 +40,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Quest")
 	void FailQuest(FName QuestId);
 
+	/**
+	 * Śmierć NPC-dawcy: jego aktywne zadania przepadają (NEON dostraja
+	 * fabułę zadaniem zastępczym przez OnPlayerKillDeed). Zwraca liczbę
+	 * przepadłych zadań.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Quest")
+	int32 FailQuestsFromNPC(FName NPCId);
+
 	UFUNCTION(BlueprintPure, Category = "Quest")
 	TArray<FQuestProgress> GetActiveQuests() const { return ActiveQuests; }
 

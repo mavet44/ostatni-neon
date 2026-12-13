@@ -420,6 +420,8 @@ def _infer_claim_shape(state, text, payload):
             kind = "species_niche"
         elif species and ("fitness" in folded or "rosnie" in folded or "spada" in folded or "slab" in folded):
             kind = "species_fitness"
+        elif "karma" in folded or "karm" in folded:
+            kind = "player_karma"
         elif player or "gracz" in folded or "czysty" in folded or "winny" in folded or "neutralny" in folded:
             kind = "player_morality"
         else:
@@ -450,6 +452,26 @@ def _infer_claim_shape(state, text, payload):
     elif kind == "species_fitness":
         predicate = predicate or "species_fitness_trend"
         parameters.setdefault("asserted_trend", "down" if "spada" in folded or "slab" in folded else "up")
+    elif kind == "player_karma":
+        predicate = predicate or "player_karma_band"
+        asserted_band = payload.get("karma_band") or parameters.get("asserted_karma_band")
+        if not asserted_band:
+            if "przeklet" in folded or "przeklęt" in folded:
+                asserted_band = "cursed"
+            elif "blogoslaw" in folded or "błogosław" in folded:
+                asserted_band = "blessed"
+            elif "zla" in folded or "zła" in folded:
+                asserted_band = "bad"
+            elif "dobra" in folded:
+                asserted_band = "good"
+            else:
+                asserted_band = "neutral"
+        parameters.setdefault("asserted_karma_band", asserted_band)
+        if not player:
+            match = re.search(r"gracz\w*\s+([A-Za-z0-9_\-]+)", str(text), flags=re.IGNORECASE)
+            if match:
+                player = match.group(1)
+                subject["player"] = player
     elif kind == "player_morality":
         predicate = predicate or "player_fate_path"
         asserted = payload.get("fate_path") or parameters.get("asserted_fate_path")
@@ -1453,6 +1475,52 @@ def _verify_player_morality(state, claim, contract=None):
     return VERDICT_REFUTED, 0.16, "Twierdzenie o moralności gracza było sprzeczne z rejestrem czynów.", correction, error, evidence
 
 
+def _verify_player_karma(state, claim, contract=None):
+    """Weryfikacja twierdzenia o karmie gracza (NEON jest karmą)."""
+    player = (claim.get("subject") or {}).get("player") or (claim.get("parameters") or {}).get("player")
+    karma_state = (state.get("karma") or {}).get("players", {}).get(player or "", {})
+    score = float(karma_state.get("karma_score", 0.0)) if isinstance(karma_state, dict) else 0.0
+    actual_band = karma_state.get("band", "neutral") if isinstance(karma_state, dict) else "neutral"
+    asserted = (claim.get("parameters") or {}).get("asserted_karma_band") or "neutral"
+    history = karma_state.get("history", []) if isinstance(karma_state, dict) else []
+    pending = karma_state.get("pending_returns", []) if isinstance(karma_state, dict) else []
+    matches = asserted == actual_band
+    evidence = [
+        _evidence(
+            "player_karma_record",
+            "for" if matches else "against",
+            "world-state.karma",
+            f"Karma gracza {player}: {score:.1f} ({actual_band}), czynów karmicznych: {len(history)}, "
+            f"oczekujących powrotów: {len(pending)}. NEON zna prawdę także bez świadków.",
+            0.85 if history else 0.4,
+            {"karma_score": score, "karma_band": actual_band, "pending_returns": pending[-3:]},
+        ),
+        _evidence(
+            "karma_vs_morality",
+            "neutral",
+            "SCI",
+            "Karma jest odrębna od moralności/losu: reputacja NPC może różnić się od karmy, bo NPC znają tylko świadków i plotki.",
+            0.35,
+            {"player": player},
+        ),
+    ]
+    for item in evidence:
+        _append_evidence(claim, item)
+    if matches and history:
+        return VERDICT_SUPPORTED, 0.8, f"Karma gracza {player} jest zgodna z rejestrem NEON-a ({score:.1f}).", None, None, evidence
+    if matches:
+        return VERDICT_PARTIALLY_SUPPORTED, 0.52, f"Karma gracza {player} zgadza się z rejestrem, ale historia czynów jest pusta.", None, None, evidence
+    corrected_text = f"Karma gracza {player} wynosi {score:.1f} ({actual_band}) według rejestru NEON-a, a nie {asserted}."
+    correction, error = _make_correction(
+        state, claim, corrected_text,
+        {"kind": "player_karma", "player": player, "parameters": {"asserted_karma_band": actual_band}},
+        0.82,
+        "Karmę trzeba wyprowadzać z rejestru czynów i powrotów NEON-a, a nie z reputacji NPC.",
+        _algorithm_adjustment("sci_karma_guard", "twierdzenia o karmie wymagają rejestru karmy NEON-a", "SCI poprawiło błędną klasyfikację karmy.", state.get("generation", 0)),
+    )
+    return VERDICT_REFUTED, 0.16, "Twierdzenie o karmie było sprzeczne z rejestrem NEON-a.", correction, error, evidence
+
+
 def _verify_evolution_variant(state, claim, contract=None, projection=None):
     parameters = claim.get("parameters") or {}
     variant_index = int(parameters.get("variant_index", 1))
@@ -1561,6 +1629,8 @@ def verify_claim(state, claim_id=None, payload=None, contract=None, projection=N
         verdict, confidence, summary, correction, error, evidence = _verify_species_migration(state, claim, contract=contract)
     elif kind in ("species_leader", "species_niche", "species_fitness"):
         verdict, confidence, summary, correction, error, evidence = _verify_species_claim(state, claim, contract=contract)
+    elif kind == "player_karma":
+        verdict, confidence, summary, correction, error, evidence = _verify_player_karma(state, claim, contract=contract)
     elif kind == "player_morality":
         verdict, confidence, summary, correction, error, evidence = _verify_player_morality(state, claim, contract=contract)
     elif kind == "evolution_variant":

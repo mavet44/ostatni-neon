@@ -18,6 +18,9 @@ class UQuestComponent;
 class UCraftingComponent;
 class UBuildingComponent;
 class UDestructionComponent;
+class UWeaponComponent;
+class UKarmaComponent;
+class UContractComponent;
 
 /**
  * Postać gracza Last Neon.
@@ -72,6 +75,18 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LastNeon")
 	TObjectPtr<UBuildingComponent> BuildingComponent;
 
+	/** Broń: crafting, ulepszanie, amunicja, żywioły, trucizny, skradanie. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LastNeon")
+	TObjectPtr<UWeaponComponent> WeaponComponent;
+
+	/** Karma NEON-a: czyny wracają w czasie (lustro rdzenia). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LastNeon")
+	TObjectPtr<UKarmaComponent> KarmaComponent;
+
+	/** Kariery: łowca nagród i płatny zabójca gildii (kontrakty rdzenia). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LastNeon")
+	TObjectPtr<UContractComponent> ContractComponent;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
 	float WalkSpeed = 167.0f; // ok. 6 km/h — obwód świata 30 km = ok. 5 h pieszo
 
@@ -124,12 +139,17 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SpellAction;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> StealthAction;
+
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
 	void StartSprint();
 	void StopSprint();
 	void Interact();
 	void Attack();
+	/** Skradanie: wolny ruch, ciche ataki bez świadków (karma i tak zna prawdę). */
+	void ToggleStealth();
 
 private:
 	void ApplyCameraMode();

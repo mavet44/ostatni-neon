@@ -60,6 +60,45 @@ namespace LastNeon.Graphics
             return Cache.TryGetValue(name, out m) && m != null;
         }
 
+        // ---------- Mokre powierzchnie (swiat deszczu: gladkosc i odbicia po deszczu) ----------
+
+        private static readonly Dictionary<string, float> BaseSmoothness = new Dictionary<string, float>();
+        private static readonly Dictionary<string, Color> BaseColors = new Dictionary<string, Color>();
+        private static float _wetness;
+
+        public static float Wetness { get { return _wetness; } }
+
+        /// <summary>
+        /// Mokrosc 0..1 (z WeatherSystem): mokry kamien/drewno/beton ciemnieja i odbijaja swiatlo
+        /// (wyzsza gladkosc), mokra trawa blyszczy. Materialy wody/emisyjne bez zmian.
+        /// </summary>
+        public static void SetWetness(float wetness)
+        {
+            _wetness = Mathf.Clamp01(wetness);
+            foreach (KeyValuePair<string, Material> kv in Cache)
+            {
+                if (kv.Value == null) continue;
+                string name = kv.Key;
+                if (name == "Water" || name == "NeonEmissive" || name == "Hologram" || name == "NeonLine") continue;
+                float baseSmooth;
+                if (!BaseSmoothness.TryGetValue(name, out baseSmooth))
+                {
+                    baseSmooth = kv.Value.HasProperty("_Smoothness") ? kv.Value.GetFloat("_Smoothness") : 0.1f;
+                    BaseSmoothness[name] = baseSmooth;
+                    BaseColors[name] = kv.Value.HasProperty("_BaseColor") ? kv.Value.GetColor("_BaseColor") : Color.white;
+                }
+                if (kv.Value.HasProperty("_Smoothness"))
+                    kv.Value.SetFloat("_Smoothness", Mathf.Clamp01(baseSmooth + _wetness * 0.55f));
+                if (kv.Value.HasProperty("_BaseColor"))
+                {
+                    Color dry = BaseColors[name];
+                    Color wet = dry * 0.72f; // mokre powierzchnie ciemnieja
+                    wet.a = dry.a;
+                    kv.Value.SetColor("_BaseColor", Color.Lerp(dry, wet, _wetness));
+                }
+            }
+        }
+
         private static Material Build(string name)
         {
             switch (name)

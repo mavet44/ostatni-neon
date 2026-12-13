@@ -1,6 +1,7 @@
 #include "Creatures/RuneCrowCharacter.h"
 #include "Creatures/RuneCrowAIController.h"
 #include "SurvivalComponent.h"
+#include "FateComponent.h"
 #include "ProgressionComponent.h"
 #include "InventoryComponent.h"
 #include "NeonWorldSubsystem.h"
@@ -115,6 +116,16 @@ void ARuneCrowCharacter::HandleDeath()
 	// Jak przy innych stworzeniach: w becie jednoosobowej nagrodę
 	// dostaje gracz 0, gdy brak instigatora z TakeDamage.
 	AActor* Killer = LastAttacker.Get();
+	// Wolność zabijania: śmierć stworzenia to czyn KilledCreature
+	// (karma -1: świat liczy każdą śmierć, NEON widzi i tę).
+	if (Killer)
+	{
+		if (UFateComponent* Fate = Killer->FindComponentByClass<UFateComponent>())
+		{
+			Fate->RegisterKillDeed(ELastNeonDeed::KilledCreature, TEXT("creature_rune_crow"), TEXT("creature"),
+				false, false, false, TEXT("weapon"));
+		}
+	}
 	if (!Killer)
 	{
 		Killer = UGameplayStatics::GetPlayerCharacter(GetWorld(), 0);

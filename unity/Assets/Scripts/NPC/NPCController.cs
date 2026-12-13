@@ -1,6 +1,9 @@
 // Last Neon — NPCController: drives an NPC through work/talk/help/flee/
-// alarm/confront/defend/hunt/refuse-trade states based on NPCPsychology.
+// alarm/confront/defend/hunt/refuse-trade/captured states based on NPCPsychology.
 // Medics heal clean players for +25 HP. Gestures go through Animator triggers.
+// PELNA WOLNOSC ZABIJANIA: kazdy NPC moze zginac (brak nietykalnych). Smierc ma
+// konsekwencje (NpcDeathConsequences); samoobrona gracza oceniana lagodniej;
+// ciche zabojstwo bez swiadkow nie zostawia plotki, ale NEON (karma) zna prawde.
 using UnityEngine;
 using UnityEngine.AI;
 using LastNeon.NEON;
@@ -9,7 +12,7 @@ namespace LastNeon.NPC
 {
     public enum NpcState
     {
-        Work, Talk, Help, Flee, Alarm, Confront, Defend, Hunt, RefuseTrade
+        Work, Talk, Help, Flee, Alarm, Confront, Defend, Hunt, RefuseTrade, Captured
     }
 
     [RequireComponent(typeof(NPCPsychology))]
@@ -37,6 +40,19 @@ namespace LastNeon.NPC
         public NpcState State { get; private set; } = NpcState.Work;
         public float Health { get; private set; }
         public bool IsAlive => Health > 0f;
+        public bool IsCaptured { get; private set; }
+
+        // Atrybucja smierci: samoobrona, skradanie, trucizna.
+        private float _lastAttackedPlayerAt = -100f;
+        private bool _lastHitWasStealth;
+        private bool _poisonedByPlayer;
+
+        /// <summary>Czy NPC ostatnio atakowal gracza (zabojstwo = samoobrona).</summary>
+        public bool WasHostileToPlayer => Time.time - _lastAttackedPlayerAt < 25f
+            || State == NpcState.Hunt || State == NpcState.Confront;
+
+        public void MarkStealthHit() { _lastHitWasStealth = true; }
+        public void MarkPoisonedByPlayer(bool byPlayer) { _poisonedByPlayer = byPlayer; }
 
         private NPCPsychology _psyche;
         private NavMeshAgent _agent;
@@ -56,6 +72,12 @@ namespace LastNeon.NPC
             Health = maxHealth;
             _homePosition = transform.position;
             if (_agent != null) _agent.speed = walkSpeed;
+            // Martwi/pojmami NPC nie wracaja po wczytaniu zapisu (puste domy zostaja puste).
+            if (_psyche != null && NpcDeathConsequences.Instance != null && NpcDeathConsequences.Instance.IsNpcGone(_psyche.npcId))
+            {
+                Health = 0f;
+                Destroy(gameObject);
+            }
         }
 
         private void Update()
@@ -80,6 +102,7 @@ namespace LastNeon.NPC
                 case NpcState.Defend: TickDefend(); break;
                 case NpcState.Hunt: TickHunt(); break;
                 case NpcState.RefuseTrade: TickRefuseTrade(); break;
+                case NpcState.Captured: TickCaptured(); break;
             }
 
             if (_animator != null && _agent != null)
@@ -91,7 +114,12 @@ namespace LastNeon.NPC
 
         private bool PlayerVisible()
         {
-            if (_player == null || PlayerDistance() > noticeRange) return false;
+            if (_player == null) return false;
+            // Skradanie zmniejsza zasieg wykrycia (kontrakty zabojcow, ciche zabojstwa).
+            float range = noticeRange;
+            LastNeon.Player.PlayerController pc = _player.GetComponent<LastNeon.Player.PlayerController>();
+            if (pc != null) range *= pc.StealthFactor;
+            if (PlayerDistance() > range) return false;
             Vector3 dir = _player.position + Vector3.up - (transform.position + Vector3.up);
             if (Physics.Raycast(transform.position + Vector3.up, dir.normalized, out var hit, dir.magnitude))
                 return hit.transform == _player || hit.transform.IsChildOf(_player);
@@ -100,16 +128,21 @@ namespace LastNeon.NPC
 
         private NpcState DecideState()
         {
+            if (IsCaptured) return NpcState.Captured;
             if (_psyche == null || !PlayerVisible())
                 return State == NpcState.Hunt ? NpcState.Hunt : NpcState.Work;
 
             float dist = PlayerDistance();
             float eval = _psyche.PlayerEvaluation;
 
-            // Bounty hunters hunt players with an active bounty.
+            // Bounty hunters hunt players with an active bounty (gildia chroni swoich w kryjowkach).
             if (_psyche.role == NpcRole.BountyHunter && ReputationSystem.Instance != null
                 && ReputationSystem.Instance.HasBounty("Marcus"))
-                return NpcState.Hunt;
+            {
+                LastNeon.Quests.ContractSystem contracts = LastNeon.Quests.ContractSystem.Instance;
+                bool guildProtected = contracts != null && _player != null && contracts.IsPlayerGuildProtected(_player.position);
+                if (!guildProtected) return NpcState.Hunt;
+            }
 
             if (_psyche.WillFleeFromPlayer()) return NpcState.Flee;
 
@@ -228,7 +261,7 @@ namespace LastNeon.NPC
             if (PlayerDistance() <= attackRange && _attackTimer <= 0f)
             {
                 _attackTimer = attackCooldown;
-                CoreBridge.DamagePlayer(attackDamage);
+                DamagePlayerTracked(attackDamage);
                 Gesture("Strike");
             }
             else if (PlayerDistance() > attackRange)
@@ -246,7 +279,7 @@ namespace LastNeon.NPC
             if (PlayerDistance() <= attackRange && _attackTimer <= 0f)
             {
                 _attackTimer = attackCooldown;
-                CoreBridge.DamagePlayer(attackDamage);
+                DamagePlayerTracked(attackDamage);
                 Gesture("Strike");
             }
         }
@@ -258,7 +291,7 @@ namespace LastNeon.NPC
             if (PlayerDistance() <= attackRange && _attackTimer <= 0f)
             {
                 _attackTimer = attackCooldown;
-                CoreBridge.DamagePlayer(attackDamage * 1.4f);
+                DamagePlayerTracked(attackDamage * 1.4f);
                 Gesture("Strike");
             }
             // Bounty claimed if the player is downed nearby (handled by Core);
@@ -272,6 +305,37 @@ namespace LastNeon.NPC
             FacePlayer();
             if (_agent != null) _agent.isStopped = true;
             Gesture("Refuse");
+        }
+
+        private void TickCaptured()
+        {
+            // Pojmany podaza za lowca (dostarczenie do portu/straz).
+            if (_player == null) return;
+            if (PlayerDistance() > 3f) MoveTo(_player.position);
+            else if (_agent != null) _agent.isStopped = true;
+            FacePlayer();
+        }
+
+        /// <summary>Pojmanie zywcem (kontrakt lowcy): NPC przestaje walczyc i podaza za graczem.</summary>
+        public bool Capture()
+        {
+            if (!IsAlive || IsCaptured) return false;
+            if (Health > maxHealth * 0.35f) return false; // trzeba najpierw oslabic cel
+            IsCaptured = true;
+            SetState(NpcState.Captured);
+            Gesture("Surrender");
+            if (_psyche != null)
+            {
+                _psyche.fear = Mathf.Clamp01(_psyche.fear + 0.5f);
+                _psyche.anger = Mathf.Clamp01(_psyche.anger + 0.3f);
+            }
+            return true;
+        }
+
+        private void DamagePlayerTracked(float damage)
+        {
+            _lastAttackedPlayerAt = Time.time; // atrybucja samoobrony gracza
+            CoreBridge.DamagePlayer(damage);
         }
 
         private void FacePlayer()
@@ -294,6 +358,7 @@ namespace LastNeon.NPC
         public void TakeDamage(float amount, bool fromPlayer = true)
         {
             if (!IsAlive) return;
+            // Pelna wolnosc zabijania: zaden NPC nie jest nietykalny (takze handlarze, medycy, starsi).
             Health -= amount;
             if (_psyche != null && fromPlayer)
             {
@@ -303,20 +368,59 @@ namespace LastNeon.NPC
             }
             if (Health <= 0f)
             {
-                if (fromPlayer)
-                {
-                    CoreBridge.ReportDeedToFate("KillNPC", 1f);
-                    NeonCoreClient.Instance?.ReportDeed("KillNPC", CoreBridge.GetCurrentRegionName(), 1f, "NPC killed: " + (_psyche != null ? _psyche.npcId : "?"));
-                    ReputationSystem.Instance?.ReportDeedWitnessed("KillNPC", -10f, transform.position, CoreBridge.GetCurrentRegionName());
-                }
-                Gesture("Die");
-                if (_agent != null) _agent.enabled = false;
-                // Rozkład ciała: ciało NPC zostaje w świecie; pochówek = czyn czysty, ograbienie przy świadkach = winny.
-                LastNeon.World.CorpseSystem.SpawnCorpse(transform.position, "NPC", fromPlayer ? "Marcus" : null);
-                Destroy(gameObject, 3f);
+                Die(fromPlayer);
                 return;
             }
+            _lastHitWasStealth = false; // przezyty atak z ukrycia przestaje byc cichy (NPC krzyczy)
             SetState(_psyche != null && _psyche.WillConfrontPlayer() ? NpcState.Confront : NpcState.Flee);
+        }
+
+        private void Die(bool fromPlayer)
+        {
+            bool selfDefense = fromPlayer && WasHostileToPlayer;
+            bool poisoned = _poisonedByPlayer;
+            // Ciche zabojstwo: brak swiadkow = brak plotki i nagrody od ludzi (karma NEON-a i tak wraca).
+            bool killerKnown = false;
+            if (fromPlayer && ReputationSystem.Instance != null)
+                killerKnown = ReputationSystem.Instance.HasWitnessNear(transform.position, gameObject);
+            if (_lastHitWasStealth && !killerKnown) killerKnown = false;
+
+            if (fromPlayer)
+            {
+                LastNeon.Player.FateSystem fate = FindObjectOfType<LastNeon.Player.FateSystem>();
+                if (fate != null)
+                {
+                    if (selfDefense) fate.CommitDeed(LastNeon.Core.DeedType.KillInSelfDefense, "Samoobrona: " + (_psyche != null ? _psyche.npcId : "?"));
+                    else if (poisoned) fate.CommitDeed(LastNeon.Core.DeedType.PoisonKill, "Trucizna: " + (_psyche != null ? _psyche.npcId : "?"));
+                    else fate.CommitDeed(LastNeon.Core.DeedType.KillInnocent, "Zabójstwo NPC: " + (_psyche != null ? _psyche.npcId : "?"));
+                }
+                else
+                {
+                    CoreBridge.ReportDeedToFate(selfDefense ? "SelfDefense" : "KillNPC", 1f);
+                }
+                NeonCoreClient.Instance?.ReportDeed(selfDefense ? "KillInSelfDefense" : poisoned ? "PoisonKill" : "KillNPC",
+                    CoreBridge.GetCurrentRegionName(), 1f,
+                    "NPC killed: " + (_psyche != null ? _psyche.npcId : "?") + (killerKnown ? " (świadkowie)" : " (bez świadków)"));
+                // Zadanie Kill na NPC (questy/kontrakty licza osobno w Consequence/ContractSystem).
+                LastNeon.Quests.QuestSystem.Instance?.ReportProgress(LastNeon.Quests.ObjectiveType.Kill, "NPC", 1);
+            }
+
+            Gesture("Die");
+            if (_agent != null) _agent.enabled = false;
+            // Rozklad ciala: cialo NPC zostaje w swiecie 30 min - 3 h; pochowek = czyn czysty, ograbienie przy swiadkach = winny.
+            LastNeon.World.CorpseSystem.SpawnCorpse(transform.position, "NPC", fromPlayer ? "Marcus" : null);
+            // Konsekwencje: puste domy, zamkniete sklepy, zaloba, plotka/nagroda, zadania, kontrakty.
+            if (_psyche != null)
+            {
+                NpcDeathConsequences consequences = NpcDeathConsequences.Instance;
+                if (consequences == null)
+                {
+                    GameObject go = new GameObject("NpcDeathConsequences");
+                    consequences = go.AddComponent<NpcDeathConsequences>();
+                }
+                consequences.OnNpcKilled(_psyche, fromPlayer, killerKnown, selfDefense, poisoned);
+            }
+            Destroy(gameObject, 3f);
         }
 
         /// <summary>Dialogue line for UI interaction prompts.</summary>

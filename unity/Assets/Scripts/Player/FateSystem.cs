@@ -41,6 +41,10 @@ namespace LastNeon.Player
 
             ReportToNeon(deed, note);
 
+            // NEON jest karma: kazdy czyn odklada sie tez w ksiedze karmy i wroci w czasie.
+            LastNeon.NEON.KarmaSystem karma = LastNeon.NEON.KarmaSystem.Instance;
+            if (karma != null) karma.RegisterDeed(deed, weight);
+
             if (OnDeedCommitted != null) OnDeedCommitted.Invoke(deed, Morality, after);
             if (after != before && OnFatePathChanged != null) OnFatePathChanged.Invoke(before, after);
         }
@@ -76,6 +80,15 @@ namespace LastNeon.Player
             if (n.Equals("Rescue", StringComparison.OrdinalIgnoreCase)) { deed = DeedType.RescueFromEarthquake; return true; }
             if (n.Equals("Loot", StringComparison.OrdinalIgnoreCase)) { deed = DeedType.LootRuin; return true; }
             if (n.Equals("Quest", StringComparison.OrdinalIgnoreCase)) { deed = DeedType.CompleteQuest; return true; }
+            if (n.Equals("BuriedCorpse", StringComparison.OrdinalIgnoreCase)) { deed = DeedType.BuryCorpse; return true; }
+            if (n.Equals("BuryCorpse", StringComparison.OrdinalIgnoreCase)) { deed = DeedType.BuryCorpse; return true; }
+            if (n.Equals("LootedCorpse", StringComparison.OrdinalIgnoreCase)) { deed = DeedType.LootEarthquakeRuin; return true; }
+            if (n.Equals("SelfDefense", StringComparison.OrdinalIgnoreCase)) { deed = DeedType.KillInSelfDefense; return true; }
+            if (n.Equals("Capture", StringComparison.OrdinalIgnoreCase)) { deed = DeedType.CaptureBountyTarget; return true; }
+            if (n.Equals("BountyContract", StringComparison.OrdinalIgnoreCase)) { deed = DeedType.CompleteBountyContract; return true; }
+            if (n.Equals("AssassinContract", StringComparison.OrdinalIgnoreCase)) { deed = DeedType.CompleteAssassinContract; return true; }
+            if (n.Equals("Poison", StringComparison.OrdinalIgnoreCase)) { deed = DeedType.PoisonKill; return true; }
+            if (n.Equals("Protect", StringComparison.OrdinalIgnoreCase)) { deed = DeedType.ProtectNPC; return true; }
             return false;
         }
 

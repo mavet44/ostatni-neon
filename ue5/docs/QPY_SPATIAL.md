@@ -82,6 +82,51 @@ Pole wpływu określa, gdzie reguła działa. Siła pola maleje wraz z odległo�
 
 Pole sejsmiczne nad regionem sejsmicznym może zwiększać ryzyko wstrząsu. Pole ochronne nad Bielskiem-Białą i Wrocławiem hamuje niszczące polecenia sejsmiczne, ponieważ te regiony są zawsze bezpieczne.
 
+## Atomowa interpretacja QPY — kod jak wzory atomów
+
+Wizja artystyczna Wiktora: cyfrowy świat natury, deszczu i wody,
+w którym kod NEON-a wygląda jak wzory atomów. Program QPY jest
+**molekułą**, a jego elementy mają atomowe odpowiedniki:
+
+| Element QPY | Atomowy odpowiednik | Wizualizacja w UE5 |
+|---|---|---|
+| Program QPY | molekuła | siatka molekularna atomów i wiązań nad światem |
+| Węzeł polecenia | atom | jądro (typ polecenia) + orbity elektronów (`AQPYNodeActor`) |
+| Pole wpływu | chmura elektronowa | półprzezroczysta, pulsująca bryła pola (`FieldMesh`) |
+| Krawędź | wiązanie molekularne | równoległe linie koralików-elektronów (`AQPYEdgeActor`) |
+| Sygnał na krawędzi | elektron wiązania | koraliki płynące do węzła docelowego |
+
+- **Węzeł = atom**: jądro pokazuje typ polecenia (bramka, pole
+  ochronne, reguła...), a wokół niego krążą elektrony na powłokach
+  (`FQPYAtomVisual`: 1–3 powłoki, elektrony na powłoce, promień
+  i prędkość orbit). Każda powłoka ma własną płaszczyznę orbity —
+  jak klasyczny wzór atomu.
+- **Pole wpływu = chmura elektronowa**: zasięg reguły jest chmurą
+  prawdopodobieństwa atomu — miękka, półprzezroczysta, lekko pulsująca.
+  Siła pola maleje z odległością od jądra, jak gęstość chmury.
+- **Krawędź = wiązanie molekularne**: rząd wiązania zależy od typu
+  krawędzi (`EAtomBondOrder` / `GetBondOrderForEdgeType`):
+  - **pojedyncze** — przepływ danych, ścieżka, hamowanie;
+  - **podwójne** — przepływ decyzji, wzmocnienie;
+  - **potrójne** — wyzwolenie, wymaganie.
+  Wiązanie potrójne jest „najsilniejsze": warunek konieczny albo
+  wyzwalacz, bez którego molekuła programu się rozpada.
+- **Program = molekuła**: graf QPY czyta się jak wzór strukturalny
+  związku chemicznego — atomy-reguły połączone wiązaniami przepływu.
+  Konflikty pól są jak niestabilne konfiguracje elektronowe: NEON
+  rozwiązuje je priorytetem i regułami bezpieczeństwa (pola ochronne
+  nad Bielskiem-Białą i Wrocławiem stabilizują molekułę sejsmiczną).
+- **Panele NEON-a**: panele admina (QPY, METASeed, kontrakty) używają
+  atomowych ornamentów — orbitali jako separatorów i siatek
+  molekularnych — przy zachowaniu przezroczystego, monochromatycznego
+  interfejsu (decyzja Wiktora). Świat gry pozostaje kolorowy: atomy
+  QPY świecą nad deszczowym archipelagiem natury i wody.
+
+Atomowa interpretacja jest warstwą wizualną i pojęciową: nie zmienia
+semantyki wykonania QPY (ewaluacja przestrzenna, propagacja,
+rozstrzyganie konfliktów), tylko sposób, w jaki kod NEON-a jest
+widziany w świecie.
+
 ## Wykonanie przez geometrię
 
 Silnik QPY wykonuje program w czterech krokach.

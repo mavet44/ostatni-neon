@@ -25,7 +25,7 @@ namespace LastNeon.Graphics
         public float cellSize = 6f;          // siatka probek (m)
         public float drawRadius = 220f;      // promien rysowania wokol kamery/gracza
         public float rebuildMoveThreshold = 30f;
-        [Range(0f, 2f)] public float densityMultiplier = 1f; // sterowane przez QualityManager
+        [Range(0f, 2f)] public float densityMultiplier = 1.35f; // natura dominuje (sterowane przez QualityManager)
 
         [Header("Wiatr")]
         [Range(0f, 1f)] public float windStrength = 0.35f;

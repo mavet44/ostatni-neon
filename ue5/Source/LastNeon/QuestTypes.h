@@ -91,6 +91,10 @@ struct FQuestDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Quest")
 	TMap<ELastNeonResource, int32> RewardResources;
 
+	/** NPC-dawca zadania (śmierć dawcy = zadanie przepada/zmienia się). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Quest")
+	FName GiverNPCId = NAME_None;
+
 	/** Czyn rejestrowany u NEON-a po ukończeniu zadania. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Quest")
 	ELastNeonDeed DeedOnComplete = ELastNeonDeed::CompletedQuest;

@@ -35,7 +35,9 @@ Virtual Shadow Maps, Niagara).
 | Budowa schronienia | `UBuildingComponent` + `ABuildingPieceActor` (fundament, ściany, dach, ognisko, skrzynia, stół roboczy) |
 | Rynek NPC | `UMarketComponent` (ceny: region × los gracza, zapasy dzienne) |
 | Ustawienia i ekrany menu | `UI/` — Splash/Title/Login/Settings/Loading (klasy C++ pod Blueprinty WBP_*) |
-| Mapa świata Meta Universum | `World/` — `UWorldMapSubsystem` (19 regionów Polski, ciągły świat 7,5x7,5 km, drogi, portale) + `AProceduralWorldGenerator` (miasta/miasteczka, streaming) + `APortalActor` |
+| Mapa świata Meta Universum | `World/` — `UWorldMapSubsystem` (19 regionów na 7 wyspach archipelagu, morze, porty, trasy morskie, mosty, portale) + `AProceduralWorldGenerator` (miasta/miasteczka, wybrzeża wysp, streaming per wyspa) + `APortalActor` |
+| Broń, wolność zabijania, karma | `UWeaponComponent` (biała/dystansowa/magiczna, crafting, amunicja, żywioły, trucizny, skradanie) + `UKarmaComponent` (lustro karmy rdzenia) + czyny zabójstw w `UFateComponent` ↔ `neon-core-server/karma.py` |
+| Kariery: łowca nagród / zabójca | `UContractComponent` + `ABountyBoardActor` (tablice w miastach/portach) + `AGuildHideoutActor` (gildia) + `UContractWidget` ↔ `neon-core-server/contracts.py` (GET/POST `/contracts*`) |
 | Trzęsienia ziemi | `Seismic/` — `USeismicSubsystem` (tylko regiony sejsmiczne, od pierwszego dnia gry), szczeliny terenu, gruzowiska ratunkowe, wstrząsy wtórne |
 | Trwałość domu gracza | `ABuildingPieceActor` — naprawy (30% kosztu budowy) i wzmocnienia antysejsmiczne 0-3; obrażenia sejsmiczne stopniowe |
 | Multiplayer | `LastNeonServer` target, replikacja komponentów, `ALastNeonGameSession`, `ALastNeonPlayerState` (patrz `docs/MULTIPLAYER.md`) |
@@ -383,6 +385,121 @@ skutków i błędów."
 - Granice uczciwości: „odpowiedzialność" to jawny, audytowalny zapis
   przesłanek i korekt systemu gry, nie podmiotowość prawna NEON-a.
   Szczegóły: `docs/ALGORITHMIC_RESPONSIBILITY.md`.
+
+## Etap 11 (zrealizowany w kodzie): archipelag wysp — decyzja Wiktora
+
+Wymóg Wiktora: wiele wysp, nie jedna wyspa ze wszystkimi miastami.
+19 regionów na 7 wyspach rozdzielonych morzem: Południowa
+(Bielsko-Biała, Katowice, Kraków, Rzeszów), Centralna (Warszawa, Łódź),
+Zachodnia (Wrocław, Poznań, Opole, Gorzów, Zielona Góra), Północna
+(Gdańsk, Szczecin, Bydgoszcz, Toruń), Jezior (Olsztyn), Puszczy
+(Białystok), Wschodnia (Lublin, Kielce). Zwiedzenie archipelagu
+ok. 5 godzin.
+
+- UE5 `World/`: `EIslandId` + `GetIslandForRegion` (`LastNeonTypes.h`),
+  typy `FIslandDefinition`/`FSeaPort`/`FSeaRoute`/`FIslandBridge`/
+  `FTravelLeg` (`WorldMapTypes.h`), `UWorldMapSubsystem::BuildSeaNetwork`
+  (wyspy, 14 portów, 14 tras morskich 20–50 min, 5 mostów, POI portów,
+  tablic łowców, kryjówek gildii, latarni i wodospadów; sąsiedztwa
+  streamingu per wyspa), `FindTravelRoute` (Dijkstra: ląd/morze/most/
+  portal), `IsLocationOnLand`/`IsSeaLocation`,
+  `GetArchipelagoExplorationHours` (ok. 5 h). Drogi istnieją tylko
+  wewnątrz wysp. `AProceduralWorldGenerator`: obiekty tylko na lądzie,
+  wybrzeża wysp (plaże, klify, zatoki, wraki, rekwizyty portowe),
+  streaming per wyspa. `APortalActor` bez zmian funkcjonalnych.
+  Sejsmika per region jak dotąd (Bielsko-Biała i Wrocław zawsze bezpieczne).
+- Rdzeń NEON-a: `archipelago.py` (wyspy, porty, trasy, mosty, morze,
+  `find_route`, `plan_migrations`), regiony z polem `island`,
+  `/world-state` i `/archipelago` zwracają archipelag; ewolucja liczy
+  migracje wyspowe (gatunki lądowe: morze/most/portal; kruki latają),
+  Q-BRAIN prognozy migracji z wyspami i trasami, plotki NPC podróżują
+  statkami (morze 2,2 dnia/hop). Prawdziwy stan NEON-a zaktualizowany
+  o wyspy bez zmiany pokolenia (4).
+
+## Etap 12 (zrealizowany w kodzie): broń, wolność zabijania, karma NEON-a
+
+- **System broni** (`WeaponTypes.h`, `UWeaponComponent`): broń biała
+  (maczeta, miecz, topór, włócznia, neonowe ostrze), dystansowa
+  (łuk, kusza, pistolet/karabin/strzelba postapo), magiczna/runy
+  (różdżka, laska runiczna). Crafting i ulepszanie (poziomy 0–5),
+  amunicja (strzały, bełty, naboje, ładunki runiczne), efekty
+  żywiołów (ogień: palenie; woda: spowolnienie i zmoczenie; neon:
+  obrażenia w czasie + zwrot many), trucizny gildii (crafting,
+  zatruwanie ostrza). Integracja: bonusy klas (Wojownik/Łowca/
+  Runomanta/Technik, Złomiarz tańszy crafting), hotbar = wyekwipowana
+  broń, bonusy artefaktów z `UCraftingComponent`.
+- **Pełna wolność zabijania**: każdy NPC i każde stworzenie może
+  zginąć — brak sztucznych blokad obrażeń. Czyny zabójstw:
+  `KilledInnocent` (-25), `KilledInSelfDefense` (-3), `KilledGuilty`
+  (+6), `KilledCreature` (-1), `CapturedGuiltyAlive` (+10),
+  `KilledBountyTarget` (+8), `PoisonedInnocent` (-26) — wagi zgodne
+  UE5 ↔ rdzeń. `ANPCCharacter::ClassifyKillDeed` rozróżnia niewinnego,
+  samoobronę (NPC atakował gracza), winnego (nagroda/HuntBounty)
+  i cel kontraktu. Konsekwencje śmierci NPC: zamknięty rynek
+  handlarza, żałoba sąsiadów (psychologia), puste domy, zadania
+  dawcy przepadają (`UQuestComponent::FailQuestsFromNPC`), plotka
+  i nagrody przez reputację; NEON dostraja fabułę (zadania zastępcze).
+- **NEON jest karmą** (`karma.py` + `UKarmaComponent`): karma odrębna
+  od losu/moralności wraca do gracza w czasie — powroty planowane
+  o 1–3 pokolenia (Q-BRAIN: projekcje odroczone), aktywne przez
+  2 pokolenia, zanik ×0,92/pokolenie. Zła karma: łowcy nagród,
+  wrogość NPC, zamknięte portale (`IsPortalOpenForPlayer`), gorsze
+  wydarzenia. Dobra karma: błogosławieństwa, bezpieczne podróże
+  morskie, lepsze wydarzenia, zaufanie NPC. Decyzje karmiczne
+  w księdze odpowiedzialności (`karma_consequence`), SCI weryfikuje
+  twierdzenia o karmie (kind `player_karma`). Endpointy:
+  `GET /karma?player=`, karma w `/world-state`, `/deed` i czacie admina.
+
+## Etap 13 (zrealizowany w kodzie): kariery — łowca nagród i płatny zabójca
+
+- **Łowca nagród**: kontrakty na winnych (gracze z moralnością ≤ -30
+  albo aktywną nagrodą) na tablicach ogłoszeń w miastach i portach
+  (`ABountyBoardActor`, POI `BountyBoard`). Nagroda rośnie z winą;
+  pojmanie żywcem (`CaptureGuiltyAlive` przy HP ≤ 25%) = ×1,5 nagrody
+  i lepsza karma (+18 rep.); zabójstwo niewinnego przez pomyłkę =
+  brak nagrody, -25 rep. łowcy i zła karma. Rangi: Nowicjusz tablicy
+  → Tropiciel → Łowca → Mistrz łowów → Legenda tablic.
+- **Płatny zabójca**: tajne zlecenia gildii (ukryte siedziby
+  `AGuildHideoutActor`: Kraków, Szczecin, Warszawa; kontakt gildii
+  `ENPCRole::GuildContact`), ciche zabójstwa (skradanie klawiszem C,
+  brak świadków w 30 m = brak plotki, ale NEON jako karma zna prawdę),
+  trucizny (crafting i kupno w kryjówce), premia za ciszę ×1,3, zła
+  karma i jej powrót (łowcy nagród). Rangi: Cień gildii → Ostrze →
+  Truciciel → Mistrz cienia → Ręka NEON-a (szept). Od 80 rep. gildia
+  chroni swoich: kryjówki i fałszywe tożsamości.
+- **System kontraktów w rdzeniu** (`contracts.py`): generowanie
+  kontraktów łowcy i gildii, przyjmowanie i weryfikacja wykonania
+  prawdą o czynach (historia zabójstw gracza — weryfikacja karmiczna),
+  wypłaty do monet, reputacja kariery; decyzje `contract` w księdze
+  odpowiedzialności. Endpointy: `GET /contracts?player=`,
+  `POST /contracts/accept`, `POST /contracts/complete`; kontrakty
+  i kariery w `/world-state` i czacie admina. UE5: `UContractComponent`
+  (HTTP do rdzenia + fallback offline z nagród reputacji),
+  `UContractWidget` (UI tablicy/gildii).
+
+## Etap 14 (zrealizowany w kodzie): wizja artystyczna — natura, deszcz, woda, atomy
+
+Cyfrowy świat natury, deszczu i wody — kod jak wzory atomów:
+
+- **Natura dominuje**: lasy, puszcza, rzeki, jeziora i morze
+  archipelagu; brutalistyczne ruiny porośnięte roślinnością; miasta
+  jako wyspy cywilizacji w zieleni i wodzie (mapa: `Content/Maps/README.md`).
+- **Częsty deszcz i woda**: `UWeatherSubsystem` — deszcz dominuje
+  (prawdopodobieństwa zgodne z Q-BRAIN: zima 0,42, lato 0,50, reszta
+  0,52), mokre powierzchnie (`GetWetness` 0..1 dla materiałów:
+  odbicia, kałuże; Niagara `SplashFX`), mgła nad wodą (`GetFogDensity`),
+  woda żywiołem przewodnim: morze archipelagu (pływanie/nurkowanie —
+  `IsPlayerInWater`, spowolnienie, energia jako tlen), mokry gracz
+  marznie (`GetPlayerWetness`), rzeki, jeziora i wodospady (POI).
+- **Kod jak wzory atomów**: QPY SPATIAL wizualizowane atomowo —
+  węzeł = atom (jądro polecenia + orbity elektronów: pierścienie
+  powłok i elektrony na orbitach, animacja w `AQPYNodeActor::Tick`),
+  pole wpływu = chmura elektronowa (pulsująca), krawędź = wiązanie
+  molekularne (`EAtomBondOrder`: pojedyncze/podwójne/potrójne —
+  równoległe linie koralików-elektronów w `AQPYEdgeActor`), program
+  = molekuła. Panele NEON-a z atomowymi ornamentami (orbitale jako
+  separatory); UI nadal przezroczysty monochromatyczny. Dokumentacja
+  rdzenia: `docs/QPY_SPATIAL.md` (atomowa interpretacja).
 
 ## NEON jako zewnętrzny rdzeń świata
 

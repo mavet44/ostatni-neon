@@ -1,4 +1,5 @@
 #include "World/WorldMapSubsystem.h"
+#include "Math/NumericLimits.h"
 #include "NeonWorldSubsystem.h"
 #include "WeatherSubsystem.h"
 #include "Kismet/GameplayStatics.h"
@@ -74,6 +75,9 @@ void UWorldMapSubsystem::BuildRegionDefinitions()
 	{
 		FRegionDefinition Definition;
 		Definition.Region = Region;
+		Definition.Island = GetIslandForRegion(Region);
+		Definition.bCoastal = Region != ELastNeonRegion::Katowice
+			&& Region != ELastNeonRegion::Lodz && Region != ELastNeonRegion::Kielce;
 		Definition.DisplayName = GetLastNeonRegionDisplayName(Region);
 		Definition.Center = Center;
 		Definition.Bounds = MakeRegionBounds(Center);
@@ -88,12 +92,11 @@ void UWorldMapSubsystem::BuildRegionDefinitions()
 		return &RegionDefinitions[Region];
 	};
 
-	// Etap 4 (decyzja NEON-a, pokolenie 4): cała Polska — 19 regionów
-	// wojewódzkich po 1,5 x 1,5 km w jednym ciągłym świecie (styl GTA 6).
-	// Skala: świat 7,5 x 7,5 km, obwód 30 km = ok. 5 h pieszo przy 6 km/h.
+	// Archipelag (decyzja Wiktora): 19 regionów na 7 wyspach rozdzielonych
+	// morzem. Skala: świat 7,5 x 7,5 km; zwiedzenie archipelagu ok. 5 h.
 	// Sejsmika startowa: Kraków 5, Warszawa 7, Gdańsk 3, Katowice 4,
 	// Rzeszów 2; Bielsko-Biała i Wrocław zawsze bezpieczne (0).
-	// Sąsiedztwa = sąsiedztwo siatki + połączenia drogowe (streaming ciągły).
+	// Sąsiedztwa przelicza BuildSeaNetwork: wyspa + mosty (streaming per wyspa).
 
 	// --- Bielsko-Biała: wiersz -2, kolumna -1; biom Mountains; sejsmika startowa 0 ---
 	{
@@ -548,6 +551,7 @@ void UWorldMapSubsystem::BuildRegionDefinitions()
 
 	BuildRoadNetwork();
 	BuildPortalNetwork();
+	BuildSeaNetwork();
 }
 
 void UWorldMapSubsystem::BuildRoadNetwork()
@@ -559,6 +563,12 @@ void UWorldMapSubsystem::BuildRoadNetwork()
 		const FRegionDefinition* FromDef = RegionDefinitions.Find(From);
 		const FRegionDefinition* ToDef = RegionDefinitions.Find(To);
 		if (!FromDef || !ToDef)
+		{
+			return;
+		}
+		// Archipelag: drogi istnieją tylko wewnątrz wyspy. Połączenia
+		// między wyspami to trasy morskie, mosty albo portale NEON-a.
+		if (FromDef->Island != ToDef->Island)
 		{
 			return;
 		}
@@ -615,6 +625,7 @@ void UWorldMapSubsystem::BuildRoadNetwork()
 	AddRoad(ELastNeonRegion::ZielonaGora, ELastNeonRegion::Poznan, EWorldRoadType::Regional, TEXT("Droga Zielonogórska"));
 	AddRoad(ELastNeonRegion::BielskoBiala, ELastNeonRegion::Opole, EWorldRoadType::Trail, TEXT("Szlak Beskidzko-Opolski"));
 	AddRoad(ELastNeonRegion::Rzeszow, ELastNeonRegion::Kielce, EWorldRoadType::Trail, TEXT("Szlak Pogórza"));
+	AddRoad(ELastNeonRegion::Szczecin, ELastNeonRegion::Bydgoszcz, EWorldRoadType::Regional, TEXT("Droga Wybrzeża Zachodniego"));
 }
 
 void UWorldMapSubsystem::BuildPortalNetwork()
@@ -646,6 +657,490 @@ void UWorldMapSubsystem::BuildPortalNetwork()
 	AddPortal(TEXT("Portal_Gdansk_Krakow"), ELastNeonRegion::Gdansk, ELastNeonRegion::Krakow, FVector(-30000.0f, -30000.0f, 0.0f), FVector(25000.0f, -25000.0f, 0.0f));
 	AddPortal(TEXT("Portal_Poznan_Lublin"), ELastNeonRegion::Poznan, ELastNeonRegion::Lublin, FVector(30000.0f, -30000.0f, 0.0f), FVector(-30000.0f, -30000.0f, 0.0f));
 	AddPortal(TEXT("Portal_Szczecin_Olsztyn"), ELastNeonRegion::Szczecin, ELastNeonRegion::Olsztyn, FVector(-20000.0f, 30000.0f, 0.0f), FVector(-25000.0f, -25000.0f, 0.0f));
+}
+
+
+void UWorldMapSubsystem::BuildSeaNetwork()
+{
+	Islands.Reset();
+	Ports.Reset();
+	SeaRoutes.Reset();
+	Bridges.Reset();
+
+	// --- Wyspy archipelagu: granice lądu = suma regionów + pas wybrzeża ---
+	struct FIslandSeed
+	{
+		EIslandId Island;
+		const TCHAR* Character;
+		bool bHasCliffs;
+		int32 BayCount;
+	};
+	const TArray<FIslandSeed> IslandSeeds = {
+		{ EIslandId::South, TEXT("Góry południa: Beskidy, Tatry i Bieszczady; miasta w dolinach, klify nad morzem."), true, 3 },
+		{ EIslandId::Central, TEXT("Neonowe serce archipelagu: Warszawa i Łódź, niziny i ruiny przemysłowe."), false, 2 },
+		{ EIslandId::West, TEXT("Dolina Odry i Warty: Wrocław, Poznań, lasy lubuskie; bezpieczne wody zachodu."), false, 4 },
+		{ EIslandId::North, TEXT("Wybrzeże Bałtyku: Gdańsk, Szczecin, Bydgoszcz i Toruń; porty, klify i latarnie."), true, 5 },
+		{ EIslandId::Lakes, TEXT("Mazury: kraina jezior, zatok i świetlików nad wodą; magia wody."), false, 6 },
+		{ EIslandId::Primeval, TEXT("Puszcza Białowieska: prastary las od brzegu do brzegu, strażnicy-golemy."), false, 2 },
+		{ EIslandId::East, TEXT("Wyżyny lubelskie i świętokrzyskie: Lublin i Kielce, trakty wschodu."), true, 2 },
+	};
+	for (const FIslandSeed& Seed : IslandSeeds)
+	{
+		FIslandDefinition Island;
+		Island.Island = Seed.Island;
+		Island.DisplayName = GetIslandDisplayName(Seed.Island);
+		Island.Character = Seed.Character;
+		Island.bHasCliffs = Seed.bHasCliffs;
+		Island.BayCount = Seed.BayCount;
+		FBox LandBounds(ForceInit);
+		for (const ELastNeonRegion Region : AllRegions)
+		{
+			const FRegionDefinition* Definition = RegionDefinitions.Find(Region);
+			if (Definition && Definition->Island == Seed.Island)
+			{
+				Island.Regions.Add(Region);
+				LandBounds += Definition->Bounds;
+			}
+		}
+		// Pas wybrzeża: ląd wyspy wystaje poza regiony o plaże i zatoki;
+		// dalej zaczyna się morze (IsLocationOnLand rozstrzyga przynależność).
+		LandBounds = LandBounds.ExpandBy(FVector(9000.0f, 9000.0f, 0.0f));
+		Island.LandBounds = LandBounds;
+		Island.Center = LandBounds.GetCenter();
+		Islands.Add(Island);
+	}
+
+	// --- Porty: dwa na wyspę (główny + pomocniczy) ---
+	auto AddPort = [this](const TCHAR* Name, const TCHAR* DisplayName, ELastNeonRegion Region,
+		const FVector& Offset, bool bMainPort)
+	{
+		const FRegionDefinition* Definition = RegionDefinitions.Find(Region);
+		if (!Definition)
+		{
+			return;
+		}
+		FSeaPort Port;
+		Port.Name = FName(Name);
+		Port.DisplayName = DisplayName;
+		Port.Region = Region;
+		Port.Island = Definition->Island;
+		Port.Location = Definition->Center + Offset;
+		Port.bMainPort = bMainPort;
+		Ports.Add(Port);
+
+		// Port jako POI regionu: statki, rynek portowy, tablica łowców przy głównym porcie.
+		if (FRegionDefinition* Mutable = RegionDefinitions.Find(Region))
+		{
+			FWorldPOI POI;
+			POI.Name = FName(Name);
+			POI.DisplayName = DisplayName;
+			POI.Type = EPOIType::Port;
+			POI.Region = Region;
+			POI.Location = Port.Location;
+			Mutable->POIs.Add(POI);
+			if (bMainPort)
+			{
+				FWorldPOI Board;
+				Board.Name = FName(*FString::Printf(TEXT("BountyBoard_%s"), *GetLastNeonRegionTagName(Region).ToString()));
+				Board.DisplayName = TEXT("Tablica ogłoszeń łowców nagród");
+				Board.Type = EPOIType::BountyBoard;
+				Board.Region = Region;
+				Board.Location = Port.Location + FVector(1200.0f, 1200.0f, 0.0f);
+				Mutable->POIs.Add(Board);
+			}
+		}
+	};
+	AddPort(TEXT("Port_Krakow"), TEXT("Port Wawelski — Kraków"), ELastNeonRegion::Krakow, FVector(-60000.0f, -30000.0f, 0.0f), true);
+	AddPort(TEXT("Port_Bielsko"), TEXT("Przystań Beskidzka — Bielsko-Biała"), ELastNeonRegion::BielskoBiala, FVector(-65000.0f, 40000.0f, 0.0f), false);
+	AddPort(TEXT("Port_Warszawa"), TEXT("Port Praski — Warszawa"), ELastNeonRegion::Warszawa, FVector(60000.0f, 50000.0f, 0.0f), true);
+	AddPort(TEXT("Port_Lodz"), TEXT("Przystań Fabryczna — Łódź"), ELastNeonRegion::Lodz, FVector(55000.0f, -45000.0f, 0.0f), false);
+	AddPort(TEXT("Port_Wroclaw"), TEXT("Port Odrzański — Wrocław"), ELastNeonRegion::Wroclaw, FVector(50000.0f, -55000.0f, 0.0f), true);
+	AddPort(TEXT("Port_Poznan"), TEXT("Przystań Maltańska — Poznań"), ELastNeonRegion::Poznan, FVector(60000.0f, 40000.0f, 0.0f), false);
+	AddPort(TEXT("Port_Gdansk"), TEXT("Port Bałtycki — Gdańsk"), ELastNeonRegion::Gdansk, FVector(65000.0f, -20000.0f, 0.0f), true);
+	AddPort(TEXT("Port_Szczecin"), TEXT("Port Szczeciński"), ELastNeonRegion::Szczecin, FVector(60000.0f, -50000.0f, 0.0f), false);
+	AddPort(TEXT("Port_Olsztyn"), TEXT("Port Mazurski — Olsztyn"), ELastNeonRegion::Olsztyn, FVector(-50000.0f, -55000.0f, 0.0f), true);
+	AddPort(TEXT("Port_Gizycko"), TEXT("Przystań Giżycka"), ELastNeonRegion::Olsztyn, FVector(30000.0f, 35000.0f, 0.0f), false);
+	AddPort(TEXT("Port_Bialystok"), TEXT("Przystań Puszczańska — Białystok"), ELastNeonRegion::Bialystok, FVector(-55000.0f, -50000.0f, 0.0f), true);
+	AddPort(TEXT("Port_Suwalki"), TEXT("Przystań Suwalska"), ELastNeonRegion::Bialystok, FVector(65000.0f, 15000.0f, 0.0f), false);
+	AddPort(TEXT("Port_Lublin"), TEXT("Port Lubelski"), ELastNeonRegion::Lublin, FVector(50000.0f, 45000.0f, 0.0f), true);
+	AddPort(TEXT("Port_Sandomierz"), TEXT("Przystań Sandomierska — Kielce"), ELastNeonRegion::Kielce, FVector(-15000.0f, 60000.0f, 0.0f), false);
+
+	// Lokacje specjalne archipelagu: latarnie, kryjówki gildii, wodospady.
+	auto AddSpecialPOI = [this](ELastNeonRegion Region, const TCHAR* Name, const TCHAR* DisplayName,
+		EPOIType Type, const FVector& Offset)
+	{
+		if (FRegionDefinition* Definition = RegionDefinitions.Find(Region))
+		{
+			FWorldPOI POI;
+			POI.Name = FName(Name);
+			POI.DisplayName = DisplayName;
+			POI.Type = Type;
+			POI.Region = Region;
+			POI.Location = Definition->Center + Offset;
+			Definition->POIs.Add(POI);
+		}
+	};
+	AddSpecialPOI(ELastNeonRegion::Gdansk, TEXT("Lighthouse_Gdansk"), TEXT("Latarnia Bałtycka"), EPOIType::Lighthouse, FVector(70000.0f, 20000.0f, 0.0f));
+	AddSpecialPOI(ELastNeonRegion::Szczecin, TEXT("Lighthouse_Swinoujscie"), TEXT("Latarnia Świnoujska"), EPOIType::Lighthouse, FVector(65000.0f, -55000.0f, 0.0f));
+	AddSpecialPOI(ELastNeonRegion::Olsztyn, TEXT("Lighthouse_Mazury"), TEXT("Latarnia Jeziorna"), EPOIType::Lighthouse, FVector(-55000.0f, -60000.0f, 0.0f));
+	AddSpecialPOI(ELastNeonRegion::Krakow, TEXT("GuildHideout_Krakow"), TEXT("Kryjówka gildii zabójców — Kraków"), EPOIType::GuildHideout, FVector(-45000.0f, -55000.0f, 0.0f));
+	AddSpecialPOI(ELastNeonRegion::Szczecin, TEXT("GuildHideout_Szczecin"), TEXT("Kryjówka gildii zabójców — Szczecin"), EPOIType::GuildHideout, FVector(-55000.0f, 40000.0f, 0.0f));
+	AddSpecialPOI(ELastNeonRegion::Warszawa, TEXT("GuildHideout_Warszawa"), TEXT("Kryjówka gildii zabójców — Warszawa"), EPOIType::GuildHideout, FVector(-65000.0f, -60000.0f, 0.0f));
+	AddSpecialPOI(ELastNeonRegion::BielskoBiala, TEXT("Waterfall_Beskidy"), TEXT("Wodospad Beskidzki"), EPOIType::Waterfall, FVector(-55000.0f, 50000.0f, 0.0f));
+	AddSpecialPOI(ELastNeonRegion::Rzeszow, TEXT("Waterfall_Bieszczady"), TEXT("Wodospad Bieszczadzki"), EPOIType::Waterfall, FVector(-50000.0f, 35000.0f, 0.0f));
+	// Tablice łowców także w miastach centralnych wysp bez głównego portu w centrum.
+	AddSpecialPOI(ELastNeonRegion::Warszawa, TEXT("BountyBoard_WarszawaCity"), TEXT("Tablica ogłoszeń łowców — Warszawa"), EPOIType::BountyBoard, FVector(2000.0f, -2000.0f, 0.0f));
+	AddSpecialPOI(ELastNeonRegion::Wroclaw, TEXT("BountyBoard_WroclawCity"), TEXT("Tablica ogłoszeń łowców — Wrocław"), EPOIType::BountyBoard, FVector(2000.0f, -2000.0f, 0.0f));
+
+	// --- Trasy morskie między portami ---
+	auto FindPort = [this](FName PortName) -> const FSeaPort*
+	{
+		for (const FSeaPort& Port : Ports)
+		{
+			if (Port.Name == PortName)
+			{
+				return &Port;
+			}
+		}
+		return nullptr;
+	};
+	auto AddSeaRoute = [this, &FindPort](const TCHAR* Name, const TCHAR* DisplayName,
+		const TCHAR* FromPortName, const TCHAR* ToPortName, float TravelMinutes)
+	{
+		const FSeaPort* From = FindPort(FName(FromPortName));
+		const FSeaPort* To = FindPort(FName(ToPortName));
+		if (!From || !To)
+		{
+			return;
+		}
+		FSeaRoute Route;
+		Route.Name = FName(Name);
+		Route.DisplayName = DisplayName;
+		Route.FromPort = From->Name;
+		Route.ToPort = To->Name;
+		Route.FromRegion = From->Region;
+		Route.ToRegion = To->Region;
+		Route.TravelMinutes = TravelMinutes;
+		const FVector A = From->Location;
+		const FVector B = To->Location;
+		const FVector Direction = (B - A).GetSafeNormal2D();
+		const FVector Perpendicular(-Direction.Y, Direction.X, 0.0f);
+		const FVector MidSea = (A + B) * 0.5f + Perpendicular * 22000.0f;
+		Route.Waypoints = { A, MidSea, B };
+		Route.LengthCm = FVector::Dist(A, MidSea) + FVector::Dist(MidSea, B);
+		SeaRoutes.Add(Route);
+	};
+	AddSeaRoute(TEXT("Sea_Krakow_Warszawa"), TEXT("Szlak Wiślany Południe–Centrum"), TEXT("Port_Krakow"), TEXT("Port_Warszawa"), 35.0f);
+	AddSeaRoute(TEXT("Sea_Krakow_Lublin"), TEXT("Szlak Podkarpacki"), TEXT("Port_Krakow"), TEXT("Port_Lublin"), 25.0f);
+	AddSeaRoute(TEXT("Sea_Bielsko_Wroclaw"), TEXT("Szlak Beskidzko-Odrzański"), TEXT("Port_Bielsko"), TEXT("Port_Wroclaw"), 30.0f);
+	AddSeaRoute(TEXT("Sea_Wroclaw_Szczecin"), TEXT("Szlak Odrzański"), TEXT("Port_Wroclaw"), TEXT("Port_Szczecin"), 40.0f);
+	AddSeaRoute(TEXT("Sea_Poznan_Gdansk"), TEXT("Szlak Wielkopolsko-Bałtycki"), TEXT("Port_Poznan"), TEXT("Port_Gdansk"), 45.0f);
+	AddSeaRoute(TEXT("Sea_Gdansk_Warszawa"), TEXT("Szlak Bałtyk–Centrum"), TEXT("Port_Gdansk"), TEXT("Port_Warszawa"), 40.0f);
+	AddSeaRoute(TEXT("Sea_Gdansk_Olsztyn"), TEXT("Szlak Zalewowy"), TEXT("Port_Gdansk"), TEXT("Port_Olsztyn"), 20.0f);
+	AddSeaRoute(TEXT("Sea_Olsztyn_Bialystok"), TEXT("Szlak Jeziorny"), TEXT("Port_Gizycko"), TEXT("Port_Suwalki"), 25.0f);
+	AddSeaRoute(TEXT("Sea_Warszawa_Bialystok"), TEXT("Szlak Podlaski"), TEXT("Port_Warszawa"), TEXT("Port_Bialystok"), 30.0f);
+	AddSeaRoute(TEXT("Sea_Warszawa_Lublin"), TEXT("Szlak Wschodni"), TEXT("Port_Warszawa"), TEXT("Port_Lublin"), 25.0f);
+	AddSeaRoute(TEXT("Sea_Lodz_Wroclaw"), TEXT("Szlak Centralno-Zachodni"), TEXT("Port_Lodz"), TEXT("Port_Wroclaw"), 30.0f);
+	AddSeaRoute(TEXT("Sea_Lodz_Krakow"), TEXT("Szlak Centralno-Południowy"), TEXT("Port_Lodz"), TEXT("Port_Krakow"), 35.0f);
+	AddSeaRoute(TEXT("Sea_Sandomierz_Krakow"), TEXT("Szlak Sandomierski"), TEXT("Port_Sandomierz"), TEXT("Port_Krakow"), 20.0f);
+	AddSeaRoute(TEXT("Sea_Szczecin_Gdansk"), TEXT("Szlak Bałtycki Zachód–Wschód"), TEXT("Port_Szczecin"), TEXT("Port_Gdansk"), 50.0f);
+
+	// --- Mosty między bliskimi wyspami ---
+	auto AddBridge = [this](const TCHAR* Name, const TCHAR* DisplayName,
+		ELastNeonRegion From, ELastNeonRegion To, float TravelMinutes)
+	{
+		const FRegionDefinition* FromDef = RegionDefinitions.Find(From);
+		const FRegionDefinition* ToDef = RegionDefinitions.Find(To);
+		if (!FromDef || !ToDef)
+		{
+			return;
+		}
+		FIslandBridge Bridge;
+		Bridge.Name = FName(Name);
+		Bridge.DisplayName = DisplayName;
+		Bridge.FromRegion = From;
+		Bridge.ToRegion = To;
+		Bridge.TravelMinutes = TravelMinutes;
+		const FVector Mid = (FromDef->Center + ToDef->Center) * 0.5f;
+		Bridge.FromLocation = FMath::Lerp(FromDef->Center, Mid, 0.72f);
+		Bridge.ToLocation = FMath::Lerp(ToDef->Center, Mid, 0.72f);
+		Bridges.Add(Bridge);
+	};
+	AddBridge(TEXT("Bridge_Poznan_Torun"), TEXT("Most Kujawski — Poznań ↔ Toruń"), ELastNeonRegion::Poznan, ELastNeonRegion::Torun, 8.0f);
+	AddBridge(TEXT("Bridge_Lodz_Kielce"), TEXT("Most Świętokrzyski — Łódź ↔ Kielce"), ELastNeonRegion::Lodz, ELastNeonRegion::Kielce, 8.0f);
+	AddBridge(TEXT("Bridge_Krakow_Kielce"), TEXT("Most Małopolski — Kraków ↔ Kielce"), ELastNeonRegion::Krakow, ELastNeonRegion::Kielce, 7.0f);
+	AddBridge(TEXT("Bridge_Gdansk_Olsztyn"), TEXT("Most Zalewowy — Gdańsk ↔ Olsztyn"), ELastNeonRegion::Gdansk, ELastNeonRegion::Olsztyn, 10.0f);
+	AddBridge(TEXT("Bridge_Warszawa_Olsztyn"), TEXT("Most Warmiński — Warszawa ↔ Olsztyn"), ELastNeonRegion::Warszawa, ELastNeonRegion::Olsztyn, 12.0f);
+
+	// Sąsiedztwa streamingu: regiony tej samej wyspy w zasięgu siatki
+	// oraz regiony połączone mostem. Morze nie streamuje regionów lądowych.
+	for (const ELastNeonRegion Region : AllRegions)
+	{
+		FRegionDefinition* Definition = RegionDefinitions.Find(Region);
+		if (!Definition)
+		{
+			continue;
+		}
+		TArray<ELastNeonRegion> NewNeighbors;
+		for (const ELastNeonRegion Other : AllRegions)
+		{
+			if (Other == Region)
+			{
+				continue;
+			}
+			const FRegionDefinition* OtherDef = RegionDefinitions.Find(Other);
+			if (!OtherDef)
+			{
+				continue;
+			}
+			const bool bSameIslandNear = OtherDef->Island == Definition->Island
+				&& FVector::Dist2D(Definition->Center, OtherDef->Center) <= 230000.0f;
+			bool bBridgeLinked = false;
+			for (const FIslandBridge& Bridge : Bridges)
+			{
+				bBridgeLinked |= (Bridge.FromRegion == Region && Bridge.ToRegion == Other)
+					|| (Bridge.ToRegion == Region && Bridge.FromRegion == Other);
+			}
+			if (bSameIslandNear || bBridgeLinked)
+			{
+				NewNeighbors.Add(Other);
+			}
+		}
+		Definition->Neighbors = NewNeighbors;
+	}
+}
+
+bool UWorldMapSubsystem::GetIslandDefinition(EIslandId Island, FIslandDefinition& OutDefinition) const
+{
+	for (const FIslandDefinition& Definition : Islands)
+	{
+		if (Definition.Island == Island)
+		{
+			OutDefinition = Definition;
+			return true;
+		}
+	}
+	return false;
+}
+
+TArray<ELastNeonRegion> UWorldMapSubsystem::GetRegionsOnIsland(EIslandId Island) const
+{
+	FIslandDefinition Definition;
+	return GetIslandDefinition(Island, Definition) ? Definition.Regions : TArray<ELastNeonRegion>();
+}
+
+bool UWorldMapSubsystem::IsLocationOnLand(FVector Location) const
+{
+	for (const FIslandDefinition& Island : Islands)
+	{
+		if (Location.X >= Island.LandBounds.Min.X && Location.X <= Island.LandBounds.Max.X
+			&& Location.Y >= Island.LandBounds.Min.Y && Location.Y <= Island.LandBounds.Max.Y)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+EIslandId UWorldMapSubsystem::GetIslandAtLocation(FVector Location) const
+{
+	EIslandId BestIsland = EIslandId::South;
+	double BestDistanceSq = TNumericLimits<double>::Max();
+	for (const FIslandDefinition& Island : Islands)
+	{
+		const double DistanceSq = FVector::DistSquaredXY(Location, Island.Center);
+		if (DistanceSq < BestDistanceSq)
+		{
+			BestDistanceSq = DistanceSq;
+			BestIsland = Island.Island;
+		}
+	}
+	return BestIsland;
+}
+
+TArray<FSeaPort> UWorldMapSubsystem::GetPortsOnIsland(EIslandId Island) const
+{
+	TArray<FSeaPort> Result;
+	for (const FSeaPort& Port : Ports)
+	{
+		if (Port.Island == Island)
+		{
+			Result.Add(Port);
+		}
+	}
+	return Result;
+}
+
+bool UWorldMapSubsystem::GetNearestPort(FVector Location, FSeaPort& OutPort) const
+{
+	bool bFound = false;
+	double BestDistanceSq = TNumericLimits<double>::Max();
+	for (const FSeaPort& Port : Ports)
+	{
+		const double DistanceSq = FVector::DistSquaredXY(Location, Port.Location);
+		if (DistanceSq < BestDistanceSq)
+		{
+			BestDistanceSq = DistanceSq;
+			OutPort = Port;
+			bFound = true;
+		}
+	}
+	return bFound;
+}
+
+bool UWorldMapSubsystem::FindTravelRoute(ELastNeonRegion From, ELastNeonRegion To, bool bAllowPortals,
+	TArray<FTravelLeg>& OutLegs, float& OutTotalSeconds) const
+{
+	OutLegs.Reset();
+	OutTotalSeconds = 0.0f;
+	if (From == To)
+	{
+		return true;
+	}
+
+	struct FEdge
+	{
+		ELastNeonRegion To;
+		ETravelMode Mode;
+		FString Label;
+		float Seconds;
+	};
+	TMap<ELastNeonRegion, TArray<FEdge>> Graph;
+	auto AddEdge = [&Graph](ELastNeonRegion A, ELastNeonRegion B, ETravelMode Mode, const FString& Label, float Seconds)
+	{
+		Graph.FindOrAdd(A).Add(FEdge{ B, Mode, Label, Seconds });
+		Graph.FindOrAdd(B).Add(FEdge{ A, Mode, Label, Seconds });
+	};
+	// Drogi wyspy: czas pojazdem/sprintem (420 cm/s) — podróż, nie spacer.
+	for (const FWorldRoad& Road : Roads)
+	{
+		AddEdge(Road.FromRegion, Road.ToRegion, ETravelMode::Land, Road.DisplayName, Road.LengthCm / 420.0f);
+	}
+	for (const FSeaRoute& Route : SeaRoutes)
+	{
+		AddEdge(Route.FromRegion, Route.ToRegion, ETravelMode::Sea, Route.DisplayName, Route.TravelMinutes * 60.0f);
+	}
+	for (const FIslandBridge& Bridge : Bridges)
+	{
+		AddEdge(Bridge.FromRegion, Bridge.ToRegion, ETravelMode::Bridge, Bridge.DisplayName, Bridge.TravelMinutes * 60.0f);
+	}
+	if (bAllowPortals)
+	{
+		for (const FPortalRoute& Portal : PortalRoutes)
+		{
+			AddEdge(Portal.FromRegion, Portal.ToRegion, ETravelMode::Portal, Portal.Name.ToString(), 60.0f);
+		}
+	}
+
+	// Dijkstra po czasie podróży.
+	TMap<ELastNeonRegion, float> Distance;
+	TMap<ELastNeonRegion, TPair<ELastNeonRegion, FEdge>> CameFrom;
+	TSet<ELastNeonRegion> Visited;
+	Distance.Add(From, 0.0f);
+	while (true)
+	{
+		ELastNeonRegion Current = From;
+		float Best = TNumericLimits<float>::Max();
+		bool bFound = false;
+		for (const TPair<ELastNeonRegion, float>& Pair : Distance)
+		{
+			if (!Visited.Contains(Pair.Key) && Pair.Value < Best)
+			{
+				Best = Pair.Value;
+				Current = Pair.Key;
+				bFound = true;
+			}
+		}
+		if (!bFound || Current == To)
+		{
+			break;
+		}
+		Visited.Add(Current);
+		const TArray<FEdge>* Edges = Graph.Find(Current);
+		if (!Edges)
+		{
+			continue;
+		}
+		for (const FEdge& Edge : *Edges)
+		{
+			const float NewDistance = Best + Edge.Seconds;
+			const float* Known = Distance.Find(Edge.To);
+			if (!Known || NewDistance < *Known)
+			{
+				Distance.Add(Edge.To, NewDistance);
+				CameFrom.Add(Edge.To, TPair<ELastNeonRegion, FEdge>(Current, Edge));
+			}
+		}
+	}
+	if (!Distance.Contains(To))
+	{
+		return false;
+	}
+	OutTotalSeconds = Distance[To];
+	ELastNeonRegion Step = To;
+	while (Step != From)
+	{
+		const TPair<ELastNeonRegion, FEdge>* Entry = CameFrom.Find(Step);
+		if (!Entry)
+		{
+			OutLegs.Reset();
+			OutTotalSeconds = 0.0f;
+			return false;
+		}
+		FTravelLeg Leg;
+		Leg.FromRegion = Entry->Key;
+		Leg.ToRegion = Step;
+		Leg.Mode = Entry->Value.Mode;
+		Leg.Label = Entry->Value.Label;
+		Leg.TravelSeconds = Entry->Value.Seconds;
+		OutLegs.Insert(Leg, 0);
+		Step = Entry->Key;
+	}
+	return true;
+}
+
+float UWorldMapSubsystem::GetArchipelagoExplorationHours() const
+{
+	// Zwiedzenie archipelagu: drzewo podróży przez wszystkie regiony
+	// (trasy z FindTravelRoute bez portali) + krótkie postoje w regionach.
+	// Cel projektowy Wiktora: ok. 5 godzin.
+	float TravelSeconds = 0.0f;
+	TSet<ELastNeonRegion> Visited;
+	ELastNeonRegion Current = ELastNeonRegion::BielskoBiala;
+	Visited.Add(Current);
+	while (Visited.Num() < AllRegions.Num())
+	{
+		float BestSeconds = TNumericLimits<float>::Max();
+		ELastNeonRegion BestRegion = Current;
+		TArray<FTravelLeg> BestLegs;
+		for (const ELastNeonRegion Region : AllRegions)
+		{
+			if (Visited.Contains(Region))
+			{
+				continue;
+			}
+			TArray<FTravelLeg> Legs;
+			float Seconds = 0.0f;
+			if (FindTravelRoute(Current, Region, false, Legs, Seconds) && Seconds < BestSeconds)
+			{
+				BestSeconds = Seconds;
+				BestRegion = Region;
+				BestLegs = Legs;
+			}
+		}
+		if (BestSeconds == TNumericLimits<float>::Max())
+		{
+			break;
+		}
+		TravelSeconds += BestSeconds;
+		for (const FTravelLeg& Leg : BestLegs)
+		{
+			Visited.Add(Leg.ToRegion);
+		}
+		Current = BestRegion;
+	}
+	const float StopSeconds = AllRegions.Num() * 180.0f; // 3 min postoju na region
+	return (TravelSeconds + StopSeconds) / 3600.0f;
 }
 
 TArray<FWorldRoad> UWorldMapSubsystem::GetRoadsFromRegion(ELastNeonRegion Region) const

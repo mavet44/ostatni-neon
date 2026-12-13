@@ -1,4 +1,6 @@
 #include "WeatherSubsystem.h"
+#include "World/WorldMapSubsystem.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "NeonWorldSubsystem.h"
 #include "QBRAIN/QBRAINSubsystem.h"
 #include "QPY/SpatialProgramSubsystem.h"
@@ -117,8 +119,9 @@ ELastNeonWeather UWeatherSubsystem::ComputeDailyWeather() const
 	// QPY SPATIAL mnoży je przez pola pogodowe regionu gracza.
 	// Wybór pozostaje deterministyczny dla daty, a wydarzenie NEON-a
 	// nadal ma pierwszeństwo (obsłużone powyżej).
-	float ClearProbability = 0.5f;
-	float RainProbability = 0.3f;
+	// Deszcz dominuje (wizja Wiktora; zgodne z Q-BRAIN rdzenia NEON-a).
+	float ClearProbability = 0.28f;
+	float RainProbability = 0.52f;
 	float SnowProbability = 0.05f;
 	float NeonStormProbability = 0.15f;
 
@@ -142,10 +145,11 @@ ELastNeonWeather UWeatherSubsystem::ComputeDailyWeather() const
 		const bool bSummer = Month >= 6 && Month <= 8;
 		if (bWinter)
 		{
-			ClearProbability = 0.40f;
-			RainProbability = 0.15f;
-			SnowProbability = 0.40f;
-			NeonStormProbability = 0.05f;
+			// Zima archipelagu: deszcz nadal najczęstszy, śnieg drugi.
+			ClearProbability = 0.22f;
+			RainProbability = 0.42f;
+			SnowProbability = 0.28f;
+			NeonStormProbability = 0.08f;
 		}
 		else if (bSummer)
 		{
@@ -312,6 +316,9 @@ void UWeatherSubsystem::ApplyWeatherToPlayer(ALastNeonCharacter* Player)
 		}
 	}
 
+	// Woda żywiołem przewodnim: mokry gracz, zimno, pływanie w morzu archipelagu.
+	UpdateWaterState(Player);
+
 	// Burza neonowa / anomalia: dodatkowa mana ponad bazową regenerację.
 	// SurvivalComponent nie ma AddMana — modyfikujemy publiczne pole z clampem.
 	const float ManaMultiplier = GetManaRegenMultiplier();
@@ -319,6 +326,127 @@ void UWeatherSubsystem::ApplyWeatherToPlayer(ALastNeonCharacter* Player)
 	{
 		const float BonusMana = Survival->ManaRegenPerSecond * (ManaMultiplier - 1.0f) * 5.0f;
 		Survival->Mana = FMath::Clamp(Survival->Mana + BonusMana, 0.0f, Survival->MaxMana);
+	}
+}
+
+bool UWeatherSubsystem::IsPlayerInWater(ALastNeonCharacter* Player) const
+{
+	if (!Player)
+	{
+		return false;
+	}
+	if (UWorld* World = GetWorld())
+	{
+		if (UGameInstance* GameInstance = World->GetGameInstance())
+		{
+			if (UWorldMapSubsystem* WorldMap = GameInstance->GetSubsystem<UWorldMapSubsystem>())
+			{
+				// Morze archipelagu: poza lądem wysp gracz pływa/nurkuje.
+				return WorldMap->IsSeaLocation(Player->GetActorLocation());
+			}
+		}
+	}
+	return false;
+}
+
+void UWeatherSubsystem::UpdateWaterState(ALastNeonCharacter* Player)
+{
+	// Mokrość świata: deszcz moczy szybko, bezchmurne niebo suszy wolno —
+	// archipelag natury i wody rzadko wysycha całkowicie.
+	const float OldWetness = Wetness;
+	switch (CurrentWeather)
+	{
+	case ELastNeonWeather::Rain:
+		Wetness = FMath::Clamp(Wetness + 0.18f, 0.0f, 1.0f);
+		break;
+	case ELastNeonWeather::NeonStorm:
+		Wetness = FMath::Clamp(Wetness + 0.12f, 0.0f, 1.0f);
+		break;
+	case ELastNeonWeather::Snow:
+		Wetness = FMath::Clamp(Wetness + 0.04f, 0.0f, 1.0f);
+		break;
+	default:
+		Wetness = FMath::Clamp(Wetness - 0.05f, 0.0f, 1.0f);
+		break;
+	}
+	if (!FMath::IsNearlyEqual(OldWetness, Wetness, 0.001f))
+	{
+		OnWetnessChanged.Broadcast(Wetness);
+	}
+
+	// Mgła nad wodą: deszcz + region nadmorski/jeziorny albo morze.
+	bool bNearWater = IsPlayerInWater(Player);
+	if (!bNearWater)
+	{
+		if (UWorld* World = GetWorld())
+		{
+			if (UGameInstance* GameInstance = World->GetGameInstance())
+			{
+				if (UWorldMapSubsystem* WorldMap = GameInstance->GetSubsystem<UWorldMapSubsystem>())
+				{
+					const FRegionDefinition& Definition = WorldMap->GetRegionDefinitionRef(PlayerRegion);
+					bNearWater = Definition.bCoastal
+						|| Definition.Biome == EWorldBiome::Coast
+						|| Definition.Biome == EWorldBiome::Lakes;
+				}
+			}
+		}
+	}
+	const float FogTarget = (CurrentWeather == ELastNeonWeather::Rain && bNearWater) ? 0.75f
+		: (bNearWater ? 0.35f : (CurrentWeather == ELastNeonWeather::Rain ? 0.3f : 0.05f));
+	FogDensity = FMath::FInterpTo(FogDensity, FogTarget, 1.0f, 0.25f);
+
+	if (!Player || !Player->SurvivalComponent)
+	{
+		return;
+	}
+	USurvivalComponent* Survival = Player->SurvivalComponent;
+	const bool bInWater = IsPlayerInWater(Player);
+	if (bInWater)
+	{
+		PlayerWetness = 1.0f;
+		// Pływanie: wolniejszy ruch; nurkowanie zużywa energię jak tlen.
+		if (UCharacterMovementComponent* Movement = Player->GetCharacterMovement())
+		{
+			if (BaseWalkSpeed <= 0.0f)
+			{
+				BaseWalkSpeed = Movement->MaxWalkSpeed;
+			}
+			Movement->MaxWalkSpeed = BaseWalkSpeed * 0.45f;
+		}
+		if (!Survival->SpendEnergy(0.8f))
+		{
+			Survival->ApplyDamage(0.4f); // brak tlenu pod wodą
+		}
+	}
+	else
+	{
+		if (UCharacterMovementComponent* Movement = Player->GetCharacterMovement())
+		{
+			if (BaseWalkSpeed > 0.0f)
+			{
+				Movement->MaxWalkSpeed = BaseWalkSpeed;
+			}
+		}
+		if (CurrentWeather == ELastNeonWeather::Rain || CurrentWeather == ELastNeonWeather::NeonStorm)
+		{
+			PlayerWetness = FMath::Clamp(PlayerWetness + 0.15f, 0.0f, 1.0f);
+		}
+		else
+		{
+			PlayerWetness = FMath::Clamp(PlayerWetness - 0.08f, 0.0f, 1.0f);
+		}
+	}
+
+	// Mokry gracz marznie: zimno drenuje energię, potem zdrowie.
+	const float Temperature = GetCurrentTemperature();
+	if (PlayerWetness > 0.5f && Temperature < 8.0f)
+	{
+		const float ColdCost = PlayerWetness * (8.0f - Temperature) * 0.06f;
+		if (!Survival->SpendEnergy(ColdCost))
+		{
+			Survival->ApplyDamage(0.3f);
+		}
 	}
 }
 

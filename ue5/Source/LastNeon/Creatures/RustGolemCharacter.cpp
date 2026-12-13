@@ -1,6 +1,7 @@
 #include "Creatures/RustGolemCharacter.h"
 #include "Creatures/RustGolemAIController.h"
 #include "SurvivalComponent.h"
+#include "FateComponent.h"
 #include "ProgressionComponent.h"
 #include "InventoryComponent.h"
 #include "QuestComponent.h"
@@ -152,6 +153,16 @@ void ARustGolemCharacter::HandleDeath()
 	// Jak przy wilku: atak wręcz gracza nie niesie instigatora,
 	// więc w becie jednoosobowej nagrodę dostaje gracz 0.
 	AActor* Killer = LastAttacker.Get();
+	// Wolność zabijania: śmierć stworzenia to czyn KilledCreature
+	// (karma -1: świat liczy każdą śmierć, NEON widzi i tę).
+	if (Killer)
+	{
+		if (UFateComponent* Fate = Killer->FindComponentByClass<UFateComponent>())
+		{
+			Fate->RegisterKillDeed(ELastNeonDeed::KilledCreature, TEXT("creature_rust_golem"), TEXT("creature"),
+				false, false, false, TEXT("weapon"));
+		}
+	}
 	if (!Killer)
 	{
 		Killer = UGameplayStatics::GetPlayerCharacter(GetWorld(), 0);

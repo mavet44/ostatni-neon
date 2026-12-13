@@ -1,5 +1,6 @@
 // Last Neon — RuneCrowAI: flying scout. Alarms wolves when it spots the
 // player, steals Food from careless players, perches on Perch points.
+// Pelna wolnosc zabijania: kruk tez moze zginac (cialo + rozklad; martwy kruk nie alarmuje wilkow).
 using UnityEngine;
 using LastNeon.NEON;
 
@@ -27,6 +28,11 @@ namespace LastNeon.Creatures
         public CrowState State { get; private set; } = CrowState.Perch;
         public bool CarryingFood { get; private set; }
 
+        [Header("Zycie (mozna zabic kazde stworzenie)")]
+        public float maxHealth = 25f;
+        public float Health { get; private set; }
+        public bool IsAlive => Health > 0f;
+
         private Vector3 _target;
         private Transform _currentPerch;
         private float _stateTimer;
@@ -39,10 +45,12 @@ namespace LastNeon.Creatures
             _animator = GetComponentInChildren<Animator>();
             _target = transform.position;
             _stateTimer = Random.Range(perchSecondsMin, perchSecondsMax);
+            Health = maxHealth;
         }
 
         private void Update()
         {
+            if (!IsAlive) return;
             _player = CoreBridge.PlayerTransform;
             _stateTimer -= Time.deltaTime;
             _stealTimer -= Time.deltaTime;
@@ -195,6 +203,23 @@ namespace LastNeon.Creatures
                     return perches[Random.Range(0, perches.Length)].transform;
             }
             return null;
+        }
+
+        /// <summary>Obrazenia: kruk moze zginac jak kazde stworzenie (spada, cialo + rozklad).</summary>
+        public void TakeDamage(float amount)
+        {
+            if (!IsAlive || amount <= 0f) return;
+            Health -= amount;
+            if (Health <= 0f)
+            {
+                Health = 0f;
+                CarryingFood = false;
+                LastNeon.World.CorpseSystem.SpawnCorpse(transform.position, "RunicRaven", "Marcus");
+                LastNeon.Quests.QuestSystem.Instance?.ReportProgress(LastNeon.Quests.ObjectiveType.Kill, "RunicRaven", 1);
+                Destroy(gameObject, 1f);
+                return;
+            }
+            SetState(CrowState.Flee);
         }
 
         /// <summary>Startle the crow (combat nearby, thrown stone...).</summary>

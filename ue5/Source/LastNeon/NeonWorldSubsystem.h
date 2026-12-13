@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "LastNeonTypes.h"
+#include "FateComponent.h"
 #include "SCI/SCITypes.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Dom/JsonObject.h"
@@ -81,6 +82,22 @@ public:
 	/** Analiza czynu gracza i dostrojenie fabuły. */
 	UFUNCTION(BlueprintCallable, Category = "NEON")
 	void OnPlayerDeed(AActor* Player, ELastNeonDeed Deed, float MoralityScore);
+
+	/**
+	 * Czyn zabójstwa/pojmania: NEON jako karma rozlicza go w rdzeniu
+	 * (karma wraca w czasie, kontrakty łowcy/gildii, konsekwencje fabularne:
+	 * puste domy, zamknięte rynki, żałoba, zadania zastępcze).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "NEON|Karma")
+	void OnPlayerKillDeed(AActor* Player, ELastNeonDeed Deed, float MoralityScore, const FKillDeedContext& Context);
+
+	/** Pobiera karmę gracza z rdzenia (GET /karma?player=) do KarmaComponent. */
+	UFUNCTION(BlueprintCallable, Category = "NEON|Karma")
+	void RequestKarmaFromCore(const FString& PlayerName);
+
+	/** Czy portal jest otwarty dla gracza (wydarzenia świata + karma gracza). */
+	UFUNCTION(BlueprintPure, Category = "NEON|Karma")
+	bool IsPortalOpenForPlayer(FName PortalName, AActor* Player) const;
 
 	/** Zwraca zadanie losu dopasowane do ścieżki gracza. */
 	UFUNCTION(BlueprintCallable, Category = "NEON")
@@ -187,6 +204,12 @@ private:
 	void UpdateSunAndMoon();
 	void GenerateDailyEvent();
 	void SendDeedToCore(AActor* Player, ELastNeonDeed Deed, float MoralityScore);
+	void SendKillDeedToCore(AActor* Player, ELastNeonDeed Deed, float MoralityScore, const FKillDeedContext& Context);
+	void OnKarmaResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);
+	/** Stosuje widok karmy rdzenia (karma_view) do KarmaComponent gracza. */
+	void ApplyKarmaJson(AActor* Player, const TSharedPtr<FJsonObject>& KarmaObject);
+	/** Nazwa konta gracza dla rdzenia (konto, inaczej nazwa aktora). */
+	FString ResolveCorePlayerName(AActor* Player) const;
 	void OnDeedResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);
 	void RunLocalEvolutionCycle();
 	void OnEvolveResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);

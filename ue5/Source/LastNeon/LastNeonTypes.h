@@ -64,8 +64,51 @@ enum class ELastNeonDeed : uint8
 	CompletedQuest,
 	FailedQuest,
 	RescuedFromRubble,
-	LootedRuins
+	LootedRuins,
+	/** Zabójstwo niewinnego: ciężki czyn winny (moralność -25, karma -30). */
+	KilledInnocent,
+	/** Zabójstwo w samoobronie: łagodniejsze (moralność -3, karma -4). */
+	KilledInSelfDefense,
+	/** Zabójstwo winnego poza kontraktem (moralność +6). */
+	KilledGuilty,
+	/** Zabójstwo stworzenia: świat liczy każdą śmierć (moralność -1). */
+	KilledCreature,
+	/** Pojmanie winnego żywcem: łowca nagród (moralność +10, karma +12). */
+	CapturedGuiltyAlive,
+	/** Zabójstwo celu kontraktu łowcy nagród (moralność +8). */
+	KilledBountyTarget,
+	/** Otrucie niewinnego: ciche zabójstwo gildii (moralność -26, karma -32). */
+	PoisonedInnocent
 };
+
+/** Wyspy archipelagu Meta Universum (decyzja Wiktora: wiele wysp, nie jedna). */
+UENUM(BlueprintType)
+enum class EIslandId : uint8
+{
+	South		UMETA(DisplayName = "Wyspa Południowa"),
+	Central		UMETA(DisplayName = "Wyspa Centralna"),
+	West		UMETA(DisplayName = "Wyspa Zachodnia"),
+	North		UMETA(DisplayName = "Wyspa Północna"),
+	Lakes		UMETA(DisplayName = "Wyspa Jezior"),
+	Primeval	UMETA(DisplayName = "Wyspa Puszczy"),
+	East		UMETA(DisplayName = "Wyspa Wschodnia")
+};
+
+/** Polska nazwa wyspy do UI i minimapy. */
+inline FString GetIslandDisplayName(EIslandId Island)
+{
+	switch (Island)
+	{
+	case EIslandId::South:		return TEXT("Wyspa Południowa");
+	case EIslandId::Central:	return TEXT("Wyspa Centralna");
+	case EIslandId::West:		return TEXT("Wyspa Zachodnia");
+	case EIslandId::North:		return TEXT("Wyspa Północna");
+	case EIslandId::Lakes:		return TEXT("Wyspa Jezior");
+	case EIslandId::Primeval:	return TEXT("Wyspa Puszczy");
+	case EIslandId::East:		return TEXT("Wyspa Wschodnia");
+	default:					return TEXT("Archipelag Meta Universum");
+	}
+}
 
 /** Regiony Meta Universum (Polska, etap 4: cała Polska — miasta wojewódzkie). */
 UENUM(BlueprintType)
@@ -91,6 +134,50 @@ enum class ELastNeonRegion : uint8
 	GorzowWielkopolski,
 	ZielonaGora
 };
+
+/** Wyspa regionu archipelagu (19 regionów na 7 wyspach rozdzielonych morzem). */
+inline EIslandId GetIslandForRegion(ELastNeonRegion Region)
+{
+	switch (Region)
+	{
+	case ELastNeonRegion::BielskoBiala:
+	case ELastNeonRegion::Katowice:
+	case ELastNeonRegion::Krakow:
+	case ELastNeonRegion::Rzeszow:		return EIslandId::South;
+	case ELastNeonRegion::Warszawa:
+	case ELastNeonRegion::Lodz:			return EIslandId::Central;
+	case ELastNeonRegion::Wroclaw:
+	case ELastNeonRegion::Poznan:
+	case ELastNeonRegion::Opole:
+	case ELastNeonRegion::GorzowWielkopolski:
+	case ELastNeonRegion::ZielonaGora:	return EIslandId::West;
+	case ELastNeonRegion::Gdansk:
+	case ELastNeonRegion::Szczecin:
+	case ELastNeonRegion::Bydgoszcz:
+	case ELastNeonRegion::Torun:		return EIslandId::North;
+	case ELastNeonRegion::Olsztyn:		return EIslandId::Lakes;
+	case ELastNeonRegion::Bialystok:	return EIslandId::Primeval;
+	case ELastNeonRegion::Lublin:
+	case ELastNeonRegion::Kielce:		return EIslandId::East;
+	default:							return EIslandId::South;
+	}
+}
+
+/** Nazwa techniczna wyspy (kontrakt z rdzeniem NEON-a: archipelago.py). */
+inline FName GetIslandTagName(EIslandId Island)
+{
+	switch (Island)
+	{
+	case EIslandId::South:		return FName(TEXT("South"));
+	case EIslandId::Central:	return FName(TEXT("Central"));
+	case EIslandId::West:		return FName(TEXT("West"));
+	case EIslandId::North:		return FName(TEXT("North"));
+	case EIslandId::Lakes:		return FName(TEXT("Lakes"));
+	case EIslandId::Primeval:	return FName(TEXT("Primeval"));
+	case EIslandId::East:		return FName(TEXT("East"));
+	default:					return FName(TEXT("South"));
+	}
+}
 
 USTRUCT(BlueprintType)
 struct FLastNeonItemSlot
@@ -173,6 +260,10 @@ struct FNeonRegionState
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame)
 	int32 SeismicActivity = 0;
+
+	/** Wyspa regionu (archipelag; rdzeń NEON-a zwraca pole island). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame)
+	EIslandId Island = EIslandId::South;
 };
 
 USTRUCT(BlueprintType)

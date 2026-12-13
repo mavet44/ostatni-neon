@@ -151,6 +151,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NPC")
 	float GetHealthPercent() const;
 
+	/** NPC zadał obrażenia celowi (AI): podstawa samoobrony zabójcy. */
+	UFUNCTION(BlueprintCallable, Category = "NPC")
+	void NotifyDealtDamage(AActor* Target);
+
+	/** Czy NPC atakował tego gracza w ostatnich sekundach (samoobrona). */
+	UFUNCTION(BlueprintPure, Category = "NPC")
+	bool WasAttacking(AActor* Target, float WithinSeconds = 8.0f) const;
+
 	/** Ostatni napastnik i czas ataku (AI: stan Defend). */
 	UFUNCTION(BlueprintPure, Category = "NPC")
 	AActor* GetLastAttacker() const { return LastAttacker.Get(); }
@@ -175,6 +183,15 @@ private:
 
 	/** Zgłoszenie czynu HarmedSurvivor napastnika (throttle: raz na 10 s na NPC). */
 	void ReportHarmDeed(AActor* Attacker, bool bLethal);
+
+	/** Klasyfikacja zabójstwa: niewinny / samoobrona / winny / cel kontraktu. */
+	ELastNeonDeed ClassifyKillDeed(AActor* Killer) const;
+
+	/** Konsekwencje śmierci: rynek zamknięty, żałoba sąsiadów, zadania dawcy przepadają. */
+	void ApplyDeathConsequences(AActor* Killer);
+
+	TWeakObjectPtr<AActor> LastDealtDamageTarget;
+	float LastDealtDamageTime = -1000.0f;
 
 	bool bIsDead = false;
 	bool bAlarmed = false;

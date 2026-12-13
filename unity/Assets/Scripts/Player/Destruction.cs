@@ -73,8 +73,14 @@ namespace LastNeon.Player
             if (source == null) return;
             Inventory inventory = source.GetComponent<Inventory>();
             if (inventory == null) return;
-            inventory.AddResource(resourceType, resourceAmount);
-            if (bonusAmount > 0 && UnityEngine.Random.value <= bonusChance)
+            // Karma NEON-a: dobra karma = lepszy loot, zla = pech (mniejsza szansa bonusu).
+            float luck = 1f;
+            LastNeon.NEON.KarmaSystem karma = LastNeon.NEON.KarmaSystem.Instance;
+            if (karma != null) luck = karma.LootLuckMultiplier;
+            int amount = resourceAmount;
+            if (luck > 1f && UnityEngine.Random.value <= (luck - 1f)) amount += 1; // blogoslawienstwo: +1 zasobu
+            inventory.AddResource(resourceType, amount);
+            if (bonusAmount > 0 && UnityEngine.Random.value <= bonusChance * luck)
                 inventory.AddResource(bonusResourceType, bonusAmount);
         }
 

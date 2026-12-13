@@ -16,6 +16,13 @@
  * czwartą współrzędną z Q-BRAIN 4D: czas t (pokolenie, godzina,
  * horyzont projekcji i prognoza). Krawędzie są ścieżkami przepływu
  * danych i decyzji w przestrzeni świata.
+ *
+ * WIZJA ARTYSTYCZNA WIKTORA — KOD JAK WZORY ATOMÓW: program QPY jest
+ * molekułą, węzeł atomem (jądro polecenia + orbity elektronów), pole
+ * wpływu chmurą elektronową atomu, a krawędź wiązaniem molekularnym
+ * (pojedynczym, podwójnym albo potrójnym). Panele NEON-a pokazują
+ * orbitale i siatki molekularne; UI pozostaje przezroczyste
+ * monochromatyczne, z atomowymi ornamentami.
  */
 
 UENUM(BlueprintType)
@@ -56,6 +63,45 @@ enum class EQPYFieldShape : uint8
 	PathCorridor	UMETA(DisplayName = "Korytarz ścieżki")
 };
 
+/** Rząd wiązania molekularnego krawędzi QPY (kod jak wzory atomów). */
+UENUM(BlueprintType)
+enum class EAtomBondOrder : uint8
+{
+	Single	UMETA(DisplayName = "Wiązanie pojedyncze"),
+	Double	UMETA(DisplayName = "Wiązanie podwójne"),
+	Triple	UMETA(DisplayName = "Wiązanie potrójne")
+};
+
+/**
+ * Atomowa wizualizacja węzła QPY: węzeł = atom, jądro = polecenie,
+ * orbity = powłoki elektronowe, pole wpływu = chmura elektronowa.
+ */
+USTRUCT(BlueprintType)
+struct FQPYAtomVisual
+{
+	GENERATED_BODY()
+
+	/** Liczba powłok elektronowych (orbit) atomu-węzła (1..3). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ElectronShells = 2;
+
+	/** Elektronów na powłoce (małe kule na orbitach). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ElectronsPerShell = 3;
+
+	/** Promień pierwszej orbity (cm); kolejne rosną o 45%. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float OrbitRadiusCm = 260.0f;
+
+	/** Prędkość obrotu elektronów (stopnie/s). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float OrbitSpeedDegPerSec = 55.0f;
+
+	/** Pulsowanie chmury elektronowej (pole wpływu) 0..1. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float CloudPulse = 0.06f;
+};
+
 UENUM(BlueprintType)
 enum class EQPYEdgeType : uint8
 {
@@ -67,6 +113,33 @@ enum class EQPYEdgeType : uint8
 	Triggers		UMETA(DisplayName = "Wyzwolenie"),
 	Requires		UMETA(DisplayName = "Wymaganie")
 };
+
+/** Rząd wiązania molekularnego dla typu krawędzi QPY. */
+inline EAtomBondOrder GetBondOrderForEdgeType(EQPYEdgeType Type)
+{
+	switch (Type)
+	{
+	case EQPYEdgeType::Triggers:
+	case EQPYEdgeType::Requires:		return EAtomBondOrder::Triple;
+	case EQPYEdgeType::DecisionFlow:
+	case EQPYEdgeType::Amplifies:	return EAtomBondOrder::Double;
+	case EQPYEdgeType::DataFlow:
+	case EQPYEdgeType::Path:
+	case EQPYEdgeType::Inhibits:
+	default:						return EAtomBondOrder::Single;
+	}
+}
+
+/** Liczba linii wiązania (1/2/3) do wizualizacji krawędzi. */
+inline int32 GetBondLineCount(EAtomBondOrder Order)
+{
+	switch (Order)
+	{
+	case EAtomBondOrder::Double:	return 2;
+	case EAtomBondOrder::Triple:	return 3;
+	default:						return 1;
+	}
+}
 
 USTRUCT(BlueprintType)
 struct FQPYTimeWindow
@@ -127,6 +200,10 @@ struct FQPYNode
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	EQPYFieldShape FieldShape = EQPYFieldShape::Cylinder;
+
+	/** Atomowa wizualizacja węzła (jądro + orbity + chmura elektronowa). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FQPYAtomVisual AtomVisual;
 
 	/** Punkty ścieżki dla węzłów Path / PathCorridor (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)

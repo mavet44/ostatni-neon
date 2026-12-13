@@ -76,7 +76,19 @@ namespace LastNeon.Core
         {
             if (dayNightCycle != null) dayNightCycle.OnNewDay += HandleNewDay;
             if (seismicSystem != null && worldMap != null) seismicSystem.Initialize(worldMap, this);
+            EnsureWorldSystems();
             TryAutoStartFromPlayerPrefs();
+        }
+
+        /// <summary>Systemy swiata (karma, kontrakty, konsekwencje smierci) istnieja nawet bez prefabu w scenie.</summary>
+        private void EnsureWorldSystems()
+        {
+            if (LastNeon.NEON.KarmaSystem.Instance == null)
+                new GameObject("KarmaSystem").AddComponent<LastNeon.NEON.KarmaSystem>();
+            if (LastNeon.NPC.NpcDeathConsequences.Instance == null)
+                new GameObject("NpcDeathConsequences").AddComponent<LastNeon.NPC.NpcDeathConsequences>();
+            if (LastNeon.Quests.ContractSystem.Instance == null)
+                new GameObject("ContractSystem").AddComponent<LastNeon.Quests.ContractSystem>();
         }
 
         /// <summary>
@@ -259,6 +271,25 @@ namespace LastNeon.Core
 
             Inventory inventory = player.GetComponent<Inventory>();
             if (inventory != null) inventory.LoadFromSave(save);
+
+            // Systemy gracza: bron, trucizny, lodz (dodajemy, jesli prefab ich nie ma).
+            WeaponSystem weapons = player.GetComponent<WeaponSystem>();
+            if (weapons == null) weapons = player.AddComponent<WeaponSystem>();
+            weapons.LoadFromSave(save);
+
+            PoisonSystem poison = player.GetComponent<PoisonSystem>();
+            if (poison == null) poison = player.AddComponent<PoisonSystem>();
+            poison.LoadFromSave(save);
+
+            BoatTravel boat = player.GetComponent<BoatTravel>();
+            if (boat == null) boat = player.AddComponent<BoatTravel>();
+            boat.LoadFromSave(save);
+
+            // Systemy swiata: karma, kontrakty, smierci NPC.
+            EnsureWorldSystems();
+            if (LastNeon.NEON.KarmaSystem.Instance != null) LastNeon.NEON.KarmaSystem.Instance.LoadFromSave(save);
+            if (LastNeon.Quests.ContractSystem.Instance != null) LastNeon.Quests.ContractSystem.Instance.LoadFromSave(save);
+            if (LastNeon.NPC.NpcDeathConsequences.Instance != null) LastNeon.NPC.NpcDeathConsequences.Instance.LoadFromSave(save);
         }
 
         private void SpawnEcho(Transform followTarget)
@@ -298,6 +329,16 @@ namespace LastNeon.Core
 
             Inventory inventory = PlayerObject.GetComponent<Inventory>();
             if (inventory != null) inventory.SaveTo(CurrentSave);
+
+            WeaponSystem weapons = PlayerObject.GetComponent<WeaponSystem>();
+            if (weapons != null) weapons.SaveTo(CurrentSave);
+            PoisonSystem poison = PlayerObject.GetComponent<PoisonSystem>();
+            if (poison != null) poison.SaveTo(CurrentSave);
+            BoatTravel boat = PlayerObject.GetComponent<BoatTravel>();
+            if (boat != null) boat.SaveTo(CurrentSave);
+            if (LastNeon.NEON.KarmaSystem.Instance != null) LastNeon.NEON.KarmaSystem.Instance.SaveTo(CurrentSave);
+            if (LastNeon.Quests.ContractSystem.Instance != null) LastNeon.Quests.ContractSystem.Instance.SaveTo(CurrentSave);
+            if (LastNeon.NPC.NpcDeathConsequences.Instance != null) LastNeon.NPC.NpcDeathConsequences.Instance.SaveTo(CurrentSave);
 
             saveSystem.Save(CurrentSave);
         }

@@ -84,10 +84,25 @@ curl http://127.0.0.1:8777/world-state
 Nazwy regionów są zgodne z enumem UE5 `ELastNeonRegion`:
 `BielskoBiala`, `Krakow`, `Wroclaw`, `Warszawa`, `Gdansk`.
 
+Każdy region ma pole `island` (archipelag), a odpowiedź zawiera sekcje
+`archipelago` (wyspy, porty, trasy morskie, mosty, morze), `migrations`
+(migracje gatunków zgodne z wyspami), `karma` (podsumowanie karmy
+graczy) i `contracts` (podsumowanie kontraktów i karier).
+
 ### `POST /deed`
 
 Rejestruje czyn gracza. Format zgodny z klientem UE5
-(`UNeonWorldSubsystem::SendDeedToCore`); akceptowane są też pola alternatywne
+(`UNeonWorldSubsystem::SendDeedToCore` / `SendKillDeedToCore`); akceptowane są też pola alternatywne.
+
+Czyny zabójstw i karier (wolność zabijania): `KilledInnocent` (-25),
+`KilledInSelfDefense` (-3), `KilledGuilty` (+6), `KilledCreature` (-1),
+`CapturedGuiltyAlive` (+10), `KilledBountyTarget` (+8),
+`PoisonedInnocent` (-26). Pola kontekstu zabójstwa: `target_id`
+(`npc_trader_krakow`, `player:Nazwa`), `target_kind`, `self_defense`,
+`silent`, `captured_alive`, `method`, `witnesses`. Odpowiedź zawiera
+`karma` (waga, stan przed/po, zaplanowany powrót, komentarz NEON-a).
+Czyn bez świadków (`witnesses: 0`) nie zmienia reputacji NPC, ale
+karma NEON-a zapisuje prawdę.
 `deed_type`/`type` (zamiast `deed`) oraz opcjonalne `region` i `timestamp`.
 
 Serwer utrzymuje moralność per gracz (start 0, zakres −100..100) i stosuje
@@ -276,6 +291,122 @@ curl -X POST http://127.0.0.1:8777/admin/messages \
   -H 'Content-Type: application/json' \
   -d '{"from": "Marcus", "text": "NEON, status świata"}'
 ```
+
+## Archipelag Meta Universum (`archipelago.py`)
+
+Decyzja Wiktora: wiele wysp, nie jedna wyspa ze wszystkimi miastami.
+19 regionów na 7 wyspach rozdzielonych morzem:
+
+| Wyspa | Regiony |
+|---|---|
+| South — Wyspa Południowa | BielskoBiala, Katowice, Krakow, Rzeszow |
+| Central — Wyspa Centralna | Warszawa, Lodz |
+| West — Wyspa Zachodnia | Wroclaw, Poznan, Opole, GorzowWielkopolski, ZielonaGora |
+| North — Wyspa Północna | Gdansk, Szczecin, Bydgoszcz, Torun |
+| Lakes — Wyspa Jezior | Olsztyn |
+| Primeval — Wyspa Puszczy | Bialystok |
+| East — Wyspa Wschodnia | Lublin, Kielce |
+
+- **Porty** (14, dwa na wyspę): `Port_Krakow`, `Port_Bielsko`,
+  `Port_Warszawa`, `Port_Lodz`, `Port_Wroclaw`, `Port_Poznan`,
+  `Port_Gdansk`, `Port_Szczecin`, `Port_Olsztyn`, `Port_Gizycko`,
+  `Port_Bialystok`, `Port_Suwalki`, `Port_Lublin`, `Port_Sandomierz`.
+- **Trasy morskie** (14, 20–50 min statkiem portowym) i **mosty** (5:
+  Poznan–Torun, Lodz–Kielce, Krakow–Kielce, Gdansk–Olsztyn,
+  Warszawa–Olsztyn). `find_route` (Dijkstra) liczy pełną trasę
+  ląd/morze/most/portal/lot; zwiedzenie archipelagu ok. 5 h.
+- **Migracje gatunków** (`plan_migrations`, wywoływane w `/evolve`):
+  gatunki lądowe między wyspami tylko trasą morską, mostem albo
+  portalem (portal jako rzadka alternatywa); kruki latają nad morzem.
+  Q-BRAIN prognozy migracji zawierają wyspy, tryb i trasę.
+- **Plotki NPC** podróżują statkami: opóźnienie hopa ląd 1,0 dnia,
+  most 1,2 dnia, morze 2,2 dnia (maks. 3 hopy bez zmian).
+- **Sejsmika bez zmian**: Bielsko-Biała i Wrocław 0 (zawsze bezpieczne),
+  mniejszość regionów sejsmiczna.
+
+### `GET /archipelago`
+
+Widok archipelagu: wyspy z regionami i wybrzeżami, porty, trasy
+morskie, mosty, morze (pływanie/nurkowanie/mokry gracz), reguła
+migracji i `exploration_hours` (5).
+
+```bash
+curl http://127.0.0.1:8777/archipelago
+```
+
+## Karma NEON-a (`karma.py`) — NEON jest karmą
+
+Karma jest odrębna od losu/moralności: los mówi, kim gracz jest teraz;
+karma mówi, co do gracza **wróci w czasie**. Każdy czyn ma wagę
+karmiczną (np. `KilledInnocent` -30, `PoisonedInnocent` -32,
+`SavedLife` +16, `CapturedGuiltyAlive` +12, `KilledInSelfDefense` -4).
+Powrót karmy jest planowany o 1–3 pokolenia świata (Q-BRAIN: projekcje
+konsekwencji odroczonych), działa 2 pokolenia, a karma zanika
+×0,92/pokolenie. Zabójstwo niewinnego wraca jako `bounty_hunters`
+po 1 pokoleniu.
+
+- **Zła karma**: łowcy nagród (`bounty_hunters`), wrogość NPC
+  (`npc_hostility`), zamknięte portale (`portal_closed`), gorsze
+  wydarzenia (`worse_events`).
+- **Dobra karma**: błogosławieństwa (`blessing`), bezpieczne podróże
+  (`safe_travel`), lepsze wydarzenia (`better_events`), zaufanie NPC
+  (`npc_trust`). Pasma: `blessed` ≥ 40, `good` ≥ 15, `bad` ≤ -15,
+  `cursed` ≤ -40.
+- Decyzje karmiczne zapisywane są w księdze odpowiedzialności
+  (`karma_consequence` z przesłankami i oczekiwanymi skutkami);
+  SCI weryfikuje twierdzenia o karmie gracza (kind `player_karma` —
+  korekta `sci_karma_guard` wyprowadza karmę z rejestru NEON-a,
+  nie z reputacji NPC). NEON komentuje karmę (`neon_comment`).
+
+### `GET /karma?player=Marcus`
+
+Pełny widok karmy gracza: wynik, pasmo, oczekujące powroty, aktywne
+efekty, projekcja Q-BRAIN (5 pokoleń), komentarz NEON-a i
+`effects_summary` (m.in. `portals_closed_for_player`).
+
+```bash
+curl "http://127.0.0.1:8777/karma?player=Marcus"
+```
+
+## Kontrakty i kariery (`contracts.py`)
+
+Dwie ścieżki kariery gracza:
+
+- **Łowca nagród**: kontrakty tablicy (`bounty_board`) generowane
+  z prawdy NEON-a o winnych (moralność ≤ -30 albo aktywna nagroda
+  reputacji). Nagroda = 80 + |moralność|×2 + 25×regiony nagrody;
+  pojmanie żywcem ×1,5 (`alive_reward`) i +18 rep.; zabójstwo winnego
+  +12 rep.; zabójstwo niewinnego przez pomyłkę = 0 monet i -25 rep.
+  Rangi: Nowicjusz tablicy (0) → Tropiciel (30) → Łowca (80) →
+  Mistrz łowów (160) → Legenda tablic (300).
+- **Płatny zabójca**: tajne zlecenia gildii (`guild_offers`) na cele
+  NPC (m.in. `npc_trader_krakow` — niewinny, 120 monet). Ciche
+  zabójstwo (0 świadków/`silent`) = premia ×1,3 (`silent_reward`)
+  i +16 rep.; ze świadkami +8 rep. Rangi: Cień gildii → Ostrze →
+  Truciciel → Mistrz cienia → Ręka NEON-a (szept). Od 80 rep. gildia
+  chroni swoich: `hideout_access` i `false_identity`.
+
+Weryfikacja wykonania jest karmiczna: NEON szuka w historii czynów
+gracza czynu zabójstwa/pojmania z pasującym `target_id` — ciche
+zabójstwo bez świadków weryfikuje się tak samo jak głośne, bo NEON
+zna prawdę; reputacja NPC zmienia się dopiero od świadków i plotki.
+Wypłaty trafiają do monet gracza i księgi kariery; decyzje `contract`
+zapisywane są w księdze odpowiedzialności.
+
+### `GET /contracts?player=Marcus`
+
+Tablica łowców, oferty gildii i kariera gracza (rangi, reputacje,
+monety, ochrona gildii).
+
+### `POST /contracts/accept` / `POST /contracts/complete`
+
+```bash
+curl -X POST http://127.0.0.1:8777/contracts/accept   -H "Content-Type: application/json"   -d '{"player":"Marcus","contract_id":"HUNT-0001"}'
+curl -X POST http://127.0.0.1:8777/contracts/complete   -H "Content-Type: application/json"   -d '{"player":"Marcus","contract_id":"HUNT-0001"}'
+```
+
+Czat admina rozumie tematy: „karma", „kontrakty"/„łowca"/„gildia",
+„wyspy"/„archipelag"/„porty"/„morze".
 
 ## Q-BRAIN 4D — model obliczeniowy NEON-a
 

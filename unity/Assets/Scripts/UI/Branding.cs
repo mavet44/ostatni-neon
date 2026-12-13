@@ -85,5 +85,111 @@ namespace LastNeon.UI
             float v = Mathf.Clamp01(value);
             return new Color(v, v, v, alpha);
         }
+
+        // ---- Kod jak wzory atomow: atomowe ornamenty paneli NEON-a (monochromatyczne) ----
+
+        private static Sprite _atomPatternSprite;
+
+        /// <summary>
+        /// Sprite tla atomowego: jadra, orbity elektronow i siatka molekularna w szarosciach.
+        /// Panele NEON-a (Q-BRAIN/SCI/METASeed/karma/kontrakty) uzywaja go jako ornamentu
+        /// na przezroczystym monochromatycznym tle.
+        /// </summary>
+        public static Sprite GetAtomPatternSprite()
+        {
+            if (_atomPatternSprite != null) return _atomPatternSprite;
+            int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            Color clear = new Color(0f, 0f, 0f, 0f);
+            Color orbit = new Color(1f, 1f, 1f, 0.16f);
+            Color nucleus = new Color(1f, 1f, 1f, 0.35f);
+            Color bond = new Color(1f, 1f, 1f, 0.10f);
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                    tex.SetPixel(x, y, clear);
+
+            // Siatka molekularna: linie wiazan miedzy jadrami siatki.
+            int[] centers = { 64, 128, 192 };
+            for (int i = 0; i < centers.Length; i++)
+            {
+                for (int j = 0; j < centers.Length; j++)
+                {
+                    int cx = centers[i];
+                    int cy = centers[j];
+                    // Wiazania do sasiadow.
+                    if (i + 1 < centers.Length) DrawLine(tex, cx, cy, centers[i + 1], cy, bond);
+                    if (j + 1 < centers.Length) DrawLine(tex, cx, cy, cx, centers[j + 1], bond);
+                    // Orbity: 3 elipsy pod katami (jak atomowy model Bohra).
+                    DrawEllipse(tex, cx, cy, 26, 10, 0f, orbit);
+                    DrawEllipse(tex, cx, cy, 26, 10, 60f, orbit);
+                    DrawEllipse(tex, cx, cy, 26, 10, 120f, orbit);
+                    // Jadro.
+                    DrawDisc(tex, cx, cy, 4, nucleus);
+                    // Elektrony na orbitach.
+                    DrawDisc(tex, cx + 26, cy, 2, nucleus);
+                    DrawDisc(tex, cx - 13, cy + 9, 2, nucleus);
+                }
+            }
+            tex.Apply();
+            _atomPatternSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            return _atomPatternSprite;
+        }
+
+        private static void DrawDisc(Texture2D tex, int cx, int cy, int radius, Color color)
+        {
+            for (int y = cy - radius; y <= cy + radius; y++)
+                for (int x = cx - radius; x <= cx + radius; x++)
+                {
+                    if (x < 0 || y < 0 || x >= tex.width || y >= tex.height) continue;
+                    if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= radius * radius) tex.SetPixel(x, y, color);
+                }
+        }
+
+        private static void DrawLine(Texture2D tex, int x0, int y0, int x1, int y1, Color color)
+        {
+            int steps = Mathf.Max(Mathf.Abs(x1 - x0), Mathf.Abs(y1 - y0));
+            if (steps <= 0) return;
+            for (int s = 0; s <= steps; s++)
+            {
+                int x = Mathf.RoundToInt(Mathf.Lerp(x0, x1, (float)s / steps));
+                int y = Mathf.RoundToInt(Mathf.Lerp(y0, y1, (float)s / steps));
+                if (x >= 0 && y >= 0 && x < tex.width && y < tex.height) tex.SetPixel(x, y, color);
+            }
+        }
+
+        private static void DrawEllipse(Texture2D tex, int cx, int cy, float rx, float ry, float angleDeg, Color color)
+        {
+            float rad = angleDeg * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(rad);
+            float sin = Mathf.Sin(rad);
+            int steps = 90;
+            for (int s = 0; s < steps; s++)
+            {
+                float t = (float)s / steps * Mathf.PI * 2f;
+                float ex = Mathf.Cos(t) * rx;
+                float ey = Mathf.Sin(t) * ry;
+                int x = Mathf.RoundToInt(cx + ex * cos - ey * sin);
+                int y = Mathf.RoundToInt(cy + ex * sin + ey * cos);
+                if (x >= 0 && y >= 0 && x < tex.width && y < tex.height) tex.SetPixel(x, y, color);
+            }
+        }
+
+        /// <summary>Zastosuj atomowe tlo do obrazow paneli pod korzeniem (ornament, nadal monochromatyczny).</summary>
+        public static void ApplyAtomPattern(Transform root)
+        {
+            if (root == null) return;
+            Sprite sprite = GetAtomPatternSprite();
+            foreach (var image in root.GetComponentsInChildren<Image>(true))
+            {
+                if (image == null) continue;
+                string n = image.gameObject.name;
+                bool isPanel = n.IndexOf("Panel", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Background", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!isPanel) continue;
+                image.sprite = sprite;
+                image.type = Image.Type.Tiled;
+                image.color = new Color(1f, 1f, 1f, 0.5f);
+            }
+        }
     }
 }

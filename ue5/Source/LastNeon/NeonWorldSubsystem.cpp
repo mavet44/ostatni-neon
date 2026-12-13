@@ -1,4 +1,7 @@
 #include "NeonWorldSubsystem.h"
+
+#include "KarmaComponent.h"
+#include "World/WorldMapSubsystem.h"
 #include "Engine/DirectionalLight.h"
 #include "Kismet/GameplayStatics.h"
 #include "QuestComponent.h"
@@ -402,6 +405,188 @@ void UNeonWorldSubsystem::ShiftSeismicActivity(FRandomStream& Stream)
 bool UNeonWorldSubsystem::IsPortalOpen(FName PortalName) const
 {
 	return GetPortalClosedReason(PortalName).IsEmpty();
+}
+
+bool UNeonWorldSubsystem::IsPortalOpenForPlayer(FName PortalName, AActor* Player) const
+{
+	if (!IsPortalOpen(PortalName))
+	{
+		return false;
+	}
+	// Karma NEON-a: zła karma zamyka portale przed graczem (powrót karmy).
+	if (Player)
+	{
+		if (const UKarmaComponent* Karma = Player->FindComponentByClass<UKarmaComponent>())
+		{
+			return !Karma->ArePortalsClosed();
+		}
+	}
+	return true;
+}
+
+FString UNeonWorldSubsystem::ResolveCorePlayerName(AActor* Player) const
+{
+	if (UPlayerAccountSubsystem* Accounts = GetGameInstance()->GetSubsystem<UPlayerAccountSubsystem>())
+	{
+		if (Accounts->IsLoggedIn())
+		{
+			return Accounts->GetCurrentAccount().Username;
+		}
+	}
+	return Player ? Player->GetName() : TEXT("unknown");
+}
+
+void UNeonWorldSubsystem::OnPlayerKillDeed(AActor* Player, ELastNeonDeed Deed, float MoralityScore, const FKillDeedContext& Context)
+{
+	// Lokalna reakcja fabularna jak dla zwykłego czynu (zadania losu, QPY, Q-BRAIN).
+	OnPlayerDeed(Player, Deed, MoralityScore);
+	// Rdzeń dostaje pełny kontekst zabójstwa: karma, kontrakty, plotka.
+	SendKillDeedToCore(Player, Deed, MoralityScore, Context);
+	// NEON komentuje karmę po czynie zabójstwa.
+	RequestKarmaFromCore(ResolveCorePlayerName(Player));
+}
+
+void UNeonWorldSubsystem::SendKillDeedToCore(AActor* Player, ELastNeonDeed Deed, float MoralityScore, const FKillDeedContext& Context)
+{
+	if (NeonCoreEndpoint.IsEmpty())
+	{
+		return; // tryb offline: lokalna reakcja fabularna już zadziałała
+	}
+	TSharedPtr<FJsonObject> Payload = MakeShareable(new FJsonObject());
+	Payload->SetStringField(TEXT("deed"), StaticEnum<ELastNeonDeed>()->GetNameStringByValue(static_cast<int64>(Deed)));
+	Payload->SetNumberField(TEXT("morality"), MoralityScore);
+	Payload->SetStringField(TEXT("player"), ResolveCorePlayerName(Player));
+	Payload->SetStringField(TEXT("target_id"), Context.TargetId);
+	Payload->SetStringField(TEXT("target_kind"), Context.TargetKind);
+	Payload->SetBoolField(TEXT("self_defense"), Context.bSelfDefense);
+	Payload->SetBoolField(TEXT("silent"), Context.bSilent);
+	Payload->SetBoolField(TEXT("captured_alive"), Context.bCapturedAlive);
+	Payload->SetStringField(TEXT("method"), Context.Method);
+	Payload->SetNumberField(TEXT("witnesses"), Context.Witnesses);
+	if (UWorldMapSubsystem* WorldMap = GetGameInstance()->GetSubsystem<UWorldMapSubsystem>())
+	{
+		Payload->SetStringField(TEXT("region"),
+			GetLastNeonRegionTagName(WorldMap->GetCurrentPlayerRegion()).ToString());
+	}
+	Payload->SetStringField(TEXT("timestamp"), FDateTime::UtcNow().ToIso8601());
+
+	FString Body;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Body);
+	FJsonSerializer::Serialize(Payload.ToSharedRef(), Writer);
+
+	LastDeedPlayer = Player;
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(NeonCoreEndpoint + TEXT("/deed"));
+	Request->SetVerb(TEXT("POST"));
+	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Request->SetContentAsString(Body);
+	Request->OnProcessRequestComplete().BindUObject(this, &UNeonWorldSubsystem::OnDeedResponse);
+	Request->ProcessRequest();
+}
+
+void UNeonWorldSubsystem::RequestKarmaFromCore(const FString& PlayerName)
+{
+	if (NeonCoreEndpoint.IsEmpty() || PlayerName.IsEmpty())
+	{
+		return;
+	}
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(NeonCoreEndpoint + FString::Printf(TEXT("/karma?player=%s"), *PlayerName));
+	Request->SetVerb(TEXT("GET"));
+	Request->OnProcessRequestComplete().BindUObject(this, &UNeonWorldSubsystem::OnKarmaResponse);
+	Request->ProcessRequest();
+}
+
+void UNeonWorldSubsystem::OnKarmaResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful)
+{
+	if (!bWasSuccessful || !Response.IsValid() || Response->GetResponseCode() != 200)
+	{
+		return;
+	}
+	TSharedPtr<FJsonObject> Json;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+	if (!FJsonSerializer::Deserialize(Reader, Json) || !Json.IsValid())
+	{
+		return;
+	}
+	if (AActor* Player = LastDeedPlayer.Get())
+	{
+		ApplyKarmaJson(Player, Json);
+	}
+}
+
+void UNeonWorldSubsystem::ApplyKarmaJson(AActor* Player, const TSharedPtr<FJsonObject>& KarmaObject)
+{
+	if (!Player || !KarmaObject.IsValid())
+	{
+		return;
+	}
+	UKarmaComponent* Karma = Player->FindComponentByClass<UKarmaComponent>();
+	if (!Karma)
+	{
+		return;
+	}
+	double Score = 0.0;
+	// Dwa kształty rdzenia: karma_view (karma_score) i odpowiedź /deed (karma_after).
+	if (!KarmaObject->TryGetNumberField(TEXT("karma_score"), Score))
+	{
+		KarmaObject->TryGetNumberField(TEXT("karma_after"), Score);
+	}
+	TArray<FKarmaPendingReturn> Pending;
+	const TSharedPtr<FJsonObject>* SinglePending = nullptr;
+	if (KarmaObject->TryGetObjectField(TEXT("pending_return"), SinglePending) && SinglePending && (*SinglePending).IsValid())
+	{
+		FKarmaPendingReturn Return;
+		(*SinglePending)->TryGetStringField(TEXT("effect"), Return.Effect);
+		(*SinglePending)->TryGetStringField(TEXT("cause"), Return.Cause);
+		double Due = 0.0;
+		(*SinglePending)->TryGetNumberField(TEXT("due_generation"), Due);
+		Return.DueGeneration = static_cast<int32>(Due);
+		Pending.Add(Return);
+	}
+	const TArray<TSharedPtr<FJsonValue>>* PendingArray = nullptr;
+	if (KarmaObject->TryGetArrayField(TEXT("pending_returns"), PendingArray))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *PendingArray)
+		{
+			const TSharedPtr<FJsonObject>* Obj = nullptr;
+			if (Value->TryGetObject(Obj) && Obj && (*Obj).IsValid())
+			{
+				FKarmaPendingReturn Return;
+				(*Obj)->TryGetStringField(TEXT("effect"), Return.Effect);
+				(*Obj)->TryGetStringField(TEXT("cause"), Return.Cause);
+				double Due = 0.0;
+				(*Obj)->TryGetNumberField(TEXT("due_generation"), Due);
+				Return.DueGeneration = static_cast<int32>(Due);
+				Pending.Add(Return);
+			}
+		}
+	}
+	TArray<FKarmaActiveEffect> Active;
+	const TArray<TSharedPtr<FJsonValue>>* ActiveArray = nullptr;
+	if (KarmaObject->TryGetArrayField(TEXT("active_effects"), ActiveArray))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *ActiveArray)
+		{
+			const TSharedPtr<FJsonObject>* Obj = nullptr;
+			if (Value->TryGetObject(Obj) && Obj && (*Obj).IsValid())
+			{
+				FKarmaActiveEffect Effect;
+				(*Obj)->TryGetStringField(TEXT("effect"), Effect.Effect);
+				double Until = 0.0;
+				(*Obj)->TryGetNumberField(TEXT("until_generation"), Until);
+				Effect.UntilGeneration = static_cast<int32>(Until);
+				Active.Add(Effect);
+			}
+		}
+	}
+	FString Comment;
+	KarmaObject->TryGetStringField(TEXT("neon_comment"), Comment);
+	Karma->ApplyKarmaFromCore(static_cast<float>(Score), Pending, Active, Comment);
+	if (!Comment.IsEmpty())
+	{
+		OnNeonMessage.Broadcast(TEXT("NEON — karma"), Comment);
+	}
 }
 
 FString UNeonWorldSubsystem::GetPortalClosedReason(FName PortalName) const
@@ -1440,6 +1625,16 @@ void UNeonWorldSubsystem::OnDeedResponse(FHttpRequestPtr Request, FHttpResponseP
 		OnNeonMessage.Broadcast(TEXT("NEON"), NeonMessage);
 	}
 
+	// Karma z odpowiedzi rdzenia (NEON jest karmą): lustro do KarmaComponent.
+	const TSharedPtr<FJsonObject>* KarmaObj = nullptr;
+	if (Json->TryGetObjectField(TEXT("karma"), KarmaObj) && KarmaObj && (*KarmaObj).IsValid())
+	{
+		if (AActor* Player = LastDeedPlayer.Get())
+		{
+			ApplyKarmaJson(Player, *KarmaObj);
+		}
+	}
+
 	// Zadanie losu przydzielone przez rdzeń — trafia do QuestComponent gracza.
 	const TSharedPtr<FJsonObject>* FateQuestObj = nullptr;
 	if (Json->TryGetObjectField(TEXT("fate_quest"), FateQuestObj) && FateQuestObj && (*FateQuestObj).IsValid())
@@ -1491,6 +1686,13 @@ void UNeonWorldSubsystem::OnCoreWorldStateResponse(FHttpRequestPtr Request, FHtt
 	if (Json->TryGetNumberField(TEXT("generation"), Generation))
 	{
 		WorldGeneration = static_cast<int32>(Generation);
+	}
+
+	// Karma w /world-state (podsumowanie): pełny widok karmy lokalnego
+	// gracza pobieramy z GET /karma (powroty karmy aktywują się w ewolucji).
+	if (AActor* Player = LastDeedPlayer.Get())
+	{
+		RequestKarmaFromCore(ResolveCorePlayerName(Player));
 	}
 
 	const TSharedPtr<FJsonObject>* SCIObj = nullptr;

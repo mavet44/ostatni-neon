@@ -244,6 +244,10 @@ namespace LastNeon.World
                 BuildingPiece piece = _buildings[i];
                 if (piece == null) { _buildings.RemoveAt(i); continue; }
                 if (piece.region != region.id) continue;
+                // Archipelag: sejsmika jest per region, nie per wyspa. Domy w regionach bezpiecznych
+                // (Bielsko-Biala na Wyspie Poludniowej, Wroclaw na Zachodniej) sa w pelni bezpieczne,
+                // nawet gdy inne regiony tej samej wyspy drza.
+                if (_worldMap != null && _worldMap.IsSafeRegion(piece.region)) continue;
                 bool wasCollapsed = piece.IsCollapsed;
                 float dealt = piece.ApplySeismicDamage(requested, magnitude);
                 if (dealt > 0f) evt.buildingsDamaged++;

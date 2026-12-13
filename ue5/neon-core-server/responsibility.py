@@ -57,6 +57,8 @@ DECISION_TYPES = (
     "portal_closure",
     "algorithm_correction",
     "metaseed_plan",
+    "karma_consequence",
+    "contract",
     "admin_command",
     "game_report",
 )

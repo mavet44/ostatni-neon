@@ -15,11 +15,18 @@
  * obwód ok. 30 km — przy prędkości chodzenia ok. 6 km/h (167 cm/s)
  * obejście świata dookoła pieszo zajmuje ok. 5 godzin; sprint
  * (ok. 15 km/h) skraca to do ok. 2 godzin.
- * Świat jest JEDNYM CIĄGŁYM otwartym światem w stylu GTA 6: regiony
- * łączą się terenem (drogi, lasy, rzeki, wybrzeże Bałtyku), miasta są
- * gęstymi centrami, a między nimi leżą miasteczka powiatowe, wioski,
- * dzicz i ruiny. Nie ma ekranów ładowania między regionami — World
- * Partition strumieniuje komórki świata wokół gracza. Układ osi:
+ * Świat jest ARCHIPELAGIEM (decyzja Wiktora): 19 regionów na 7 wyspach
+ * rozdzielonych morzem — Wyspa Południowa (Bielsko-Biała, Katowice,
+ * Kraków, Rzeszów), Centralna (Warszawa, Łódź), Zachodnia (Wrocław,
+ * Poznań, Opole, Gorzów, Zielona Góra), Północna (Gdańsk, Szczecin,
+ * Bydgoszcz, Toruń), Jezior (Olsztyn), Puszczy (Białystok) i Wschodnia
+ * (Lublin, Kielce). Miasta są wyspami cywilizacji w zieleni i wodzie:
+ * natura dominuje (lasy, puszcza, rzeki, jeziora, morze), a brutalistyczne
+ * ruiny porasta roślinność. Podróże między wyspami: statki z portów
+ * (trasy morskie), mosty między bliskimi wyspami i portale NEON-a jako
+ * rzadka alternatywa. World Partition strumieniuje komórki per wyspa;
+ * morze jest otwartą wodą bez ekranów ładowania. Zwiedzenie całego
+ * archipelagu zajmuje ok. 5 godzin. Układ osi:
  * +X = północ, +Y = wschód, +Z = góra (konwencja UE). Definicje regionów
  * buduje UWorldMapSubsystem; ten nagłówek zawiera wyłącznie typy danych.
  *
@@ -67,7 +74,14 @@ enum class EPOIType : uint8
 	Viewpoint		UMETA(DisplayName = "Punkt widokowy"),
 	LakeShore		UMETA(DisplayName = "Brzeg jeziora"),
 	RiverCrossing	UMETA(DisplayName = "Przeprawa rzeczna"),
-	MountainPeak	UMETA(DisplayName = "Szczyt górski")
+	MountainPeak	UMETA(DisplayName = "Szczyt górski"),
+	Port			UMETA(DisplayName = "Port"),
+	BountyBoard		UMETA(DisplayName = "Tablica ogłoszeń łowców"),
+	GuildHideout	UMETA(DisplayName = "Kryjówka gildii zabójców"),
+	Lighthouse		UMETA(DisplayName = "Latarnia morska"),
+	Shipyard		UMETA(DisplayName = "Stocznia"),
+	SeaShrine		UMETA(DisplayName = "Kapliczka morska"),
+	Waterfall		UMETA(DisplayName = "Wodospad")
 };
 
 /**
@@ -94,6 +108,14 @@ struct FWorldPOI
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	ELastNeonRegion Region = ELastNeonRegion::BielskoBiala;
+
+	/** Wyspa regionu (archipelag Meta Universum). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EIslandId Island = EIslandId::South;
+
+	/** Region nadmorski wyspy (plaże, klify, porty, latarnie). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bCoastal = true;
 
 	/** Pozycja w świecie (cm). Z = wysokość terenu odniesienia regionu. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
@@ -161,6 +183,18 @@ struct FRegionSpawnSettings
 	/** Kruki runiczne — Gdańsk albo regiony o wysokiej magii (MagicLevel >= 4). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawn")
 	int32 CrowCount = 3;
+
+	/** Skały plażowe i klify wybrzeża wyspy (archipelag). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawn|Coast")
+	int32 CoastalRockCount = 26;
+
+	/** Wraki statków przy brzegu i w zatokach. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawn|Coast")
+	int32 BeachWreckCount = 8;
+
+	/** Skrzynie i beczki portowe przy portach wyspy. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawn|Coast")
+	int32 PortPropCount = 16;
 };
 
 
@@ -246,6 +280,166 @@ struct FPortalRoute
 	float CooldownSeconds = 120.0f;
 };
 
+/** Sposób podróży w archipelagu. */
+UENUM(BlueprintType)
+enum class ETravelMode : uint8
+{
+	Land	UMETA(DisplayName = "Ląd (droga wyspy)"),
+	Sea		UMETA(DisplayName = "Morze (statek/łódź)"),
+	Bridge	UMETA(DisplayName = "Most"),
+	Portal	UMETA(DisplayName = "Portal NEON-a"),
+	Flight	UMETA(DisplayName = "Lot (kruki)")
+};
+
+/** Definicja wyspy archipelagu: regiony, granice lądu, wybrzeże i porty. */
+USTRUCT(BlueprintType)
+struct FIslandDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EIslandId Island = EIslandId::South;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString Character;
+
+	/** Granice lądu wyspy (suma regionów + pas wybrzeża); poza nimi jest morze. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FBox LandBounds = FBox(FVector(-75000.0f, -75000.0f, -5000.0f), FVector(75000.0f, 75000.0f, 30000.0f));
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FVector Center = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<ELastNeonRegion> Regions;
+
+	/** Szerokość pasa plaży przy brzegu (cm) — generator stawia tam skały plażowe. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float BeachWidthCm = 12000.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bHasCliffs = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 BayCount = 2;
+};
+
+/** Port wyspy: przystań statków, tablica ogłoszeń łowców, rynek portowy. */
+USTRUCT(BlueprintType)
+struct FSeaPort
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName Name = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	ELastNeonRegion Region = ELastNeonRegion::Gdansk;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EIslandId Island = EIslandId::North;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FVector Location = FVector::ZeroVector;
+
+	/** Port główny wyspy (statki dalekie); pomocniczy obsługuje trasy krótkie. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bMainPort = false;
+};
+
+/** Trasa morska między portami (statek portowy; łódź gracza jest wolniejsza). */
+USTRUCT(BlueprintType)
+struct FSeaRoute
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName Name = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName FromPort = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName ToPort = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	ELastNeonRegion FromRegion = ELastNeonRegion::Gdansk;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	ELastNeonRegion ToRegion = ELastNeonRegion::Warszawa;
+
+	/** Punkty trasy na morzu (port -> otwarte morze -> port). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<FVector> Waypoints;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float LengthCm = 0.0f;
+
+	/** Czas podróży statkiem portowym (minuty gry). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float TravelMinutes = 30.0f;
+};
+
+/** Most między bliskimi wyspami (przejście piesze/pojazdem nad cieśniną). */
+USTRUCT(BlueprintType)
+struct FIslandBridge
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName Name = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	ELastNeonRegion FromRegion = ELastNeonRegion::Poznan;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	ELastNeonRegion ToRegion = ELastNeonRegion::Torun;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FVector FromLocation = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FVector ToLocation = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float TravelMinutes = 8.0f;
+};
+
+/** Jeden odcinek trasy podróży w archipelagu (wynik FindTravelRoute). */
+USTRUCT(BlueprintType)
+struct FTravelLeg
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	ELastNeonRegion FromRegion = ELastNeonRegion::BielskoBiala;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	ELastNeonRegion ToRegion = ELastNeonRegion::Warszawa;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	ETravelMode Mode = ETravelMode::Land;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString Label;
+
+	/** Czas odcinka (sekundy gry). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float TravelSeconds = 0.0f;
+};
+
 /**
  * Definicja regionu mapy: granice, biom, stan startowy, POI i sąsiedzi.
  * Wartości Base* odzwierciedlają startowy stan świata z UNeonWorldSubsystem
@@ -258,6 +452,14 @@ struct FRegionDefinition
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	ELastNeonRegion Region = ELastNeonRegion::BielskoBiala;
+
+	/** Wyspa regionu (archipelag Meta Universum). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EIslandId Island = EIslandId::South;
+
+	/** Region nadmorski wyspy (plaże, klify, porty, latarnie). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bCoastal = true;
 
 	/** Polska nazwa regionu do UI. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
@@ -332,8 +534,6 @@ inline FString GetWorldBiomeDisplayName(EWorldBiome Biome)
 	case EWorldBiome::IndustrialRuins:	return TEXT("Ruiny przemysłowe");
 	case EWorldBiome::Highlands:		return TEXT("Wyżyny");
 	case EWorldBiome::PrimevalForest:	return TEXT("Puszcza");
-	case EWorldBiome::Highlands:		return TEXT("Wyżyny");
-	case EWorldBiome::PrimevalForest:	return TEXT("Puszcza");
 	default:							return TEXT("Meta Universum");
 	}
 }
@@ -357,8 +557,13 @@ inline FString GetPOITypeDisplayName(EPOIType Type)
 	case EPOIType::LakeShore:		return TEXT("Brzeg jeziora");
 	case EPOIType::RiverCrossing:	return TEXT("Przeprawa rzeczna");
 	case EPOIType::MountainPeak:	return TEXT("Szczyt górski");
-	case EPOIType::RiverCrossing:	return TEXT("Przeprawa rzeczna");
-	case EPOIType::MountainPeak:	return TEXT("Szczyt górski");
+	case EPOIType::Port:			return TEXT("Port");
+	case EPOIType::BountyBoard:		return TEXT("Tablica ogłoszeń łowców");
+	case EPOIType::GuildHideout:	return TEXT("Kryjówka gildii zabójców");
+	case EPOIType::Lighthouse:		return TEXT("Latarnia morska");
+	case EPOIType::Shipyard:		return TEXT("Stocznia");
+	case EPOIType::SeaShrine:		return TEXT("Kapliczka morska");
+	case EPOIType::Waterfall:		return TEXT("Wodospad");
 	default:						return TEXT("Punkt zainteresowania");
 	}
 }
@@ -391,5 +596,19 @@ inline FName GetLastNeonRegionTagName(ELastNeonRegion Region)
 	case ELastNeonRegion::GorzowWielkopolski:	return FName(TEXT("GorzowWielkopolski"));
 	case ELastNeonRegion::ZielonaGora:	return FName(TEXT("ZielonaGora"));
 	default:							return FName(TEXT("BielskoBiala"));
+	}
+}
+
+/** Polska nazwa sposobu podróży w archipelagu. */
+inline FString GetTravelModeDisplayName(ETravelMode Mode)
+{
+	switch (Mode)
+	{
+	case ETravelMode::Land:		return TEXT("Ląd (droga wyspy)");
+	case ETravelMode::Sea:		return TEXT("Morze (statek/łódź)");
+	case ETravelMode::Bridge:	return TEXT("Most");
+	case ETravelMode::Portal:	return TEXT("Portal NEON-a");
+	case ETravelMode::Flight:	return TEXT("Lot (kruki)");
+	default:					return TEXT("Podróż");
 	}
 }

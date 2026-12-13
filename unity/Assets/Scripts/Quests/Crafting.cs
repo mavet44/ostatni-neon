@@ -1,5 +1,6 @@
-// Last Neon — Crafting: 6 artifact recipes from scrap + runes, upgrades
-// and bonuses. Crafting feeds QuestSystem (Craft objectives).
+// Last Neon — Crafting: artifact recipes from scrap + runes, WEAPON recipes
+// (melee/ranged/magic), ammo and poisons, upgrades and bonuses.
+// Weapon/ammo results route to WeaponSystem/PoisonSystem. Feeds QuestSystem (Craft objectives).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -82,6 +83,21 @@ namespace LastNeon.Quests
                 }
             };
 
+            CraftRecipe MakeEx(string id, string name, string desc, string result, int resultAmount, int level, string bonus,
+                params (string resource, int amount)[] ingredients) => new CraftRecipe
+            {
+                id = id,
+                displayName = name,
+                description = desc,
+                resultItem = result,
+                resultAmount = resultAmount,
+                requiredLevel = level,
+                bonusDescription = bonus,
+                xpReward = 15 + level * 5,
+                ingredients = new List<CraftIngredient>(System.Linq.Enumerable.Select(ingredients,
+                    i => new CraftIngredient { resource = i.resource, amount = i.amount }))
+            };
+
             return new List<CraftRecipe>
             {
                 Make("neon_lantern", "Neonowa latarnia",
@@ -101,7 +117,46 @@ namespace LastNeon.Quests
                     2, 1, 0, "CrowWhistle", 4, "Szansa na odwołanie alarmu kruka"),
                 Make("neon_core_cell", "Ogniwo neonowe",
                     "Zasilanie z odłamków neonu. Zasila latarnie i pułapki.",
-                    4, 1, 3, "NeonCell", 5, "Podwaja czas działania latarni")
+                    4, 1, 3, "NeonCell", 5, "Podwaja czas działania latarni"),
+                // --- Bron biala ---
+                MakeEx("craft_axe", "Topór z ruin", "Ciężki topór ze złomu (Wojownik).", "axe_ruin", 1, 1, "Broń biała",
+                    ("Wood", 3), ("Scrap", 2)),
+                MakeEx("craft_machete", "Maczeta złomiarza", "Szybka maczeta do ruin i puszczy.", "machete_scrap", 1, 1, "Broń biała",
+                    ("Wood", 2), ("Scrap", 2)),
+                MakeEx("craft_spear", "Włócznia myśliwska", "Długa włócznia Łowcy.", "spear_hunter", 1, 2, "Broń biała, zasięg",
+                    ("Wood", 4), ("Stone", 1)),
+                MakeEx("craft_hammer", "Młot kowalski", "Miażdżący młot Technika, iskrzy ogniem.", "hammer_forge", 1, 3, "Broń biała, ogień",
+                    ("Wood", 3), ("Scrap", 5), ("Stone", 2)),
+                // --- Bron dystansowa ---
+                MakeEx("craft_bow", "Łuk myśliwski", "Cichy łuk Łowcy (strzały).", "bow_hunter", 1, 1, "Broń dystansowa, cicha",
+                    ("Wood", 5), ("Cloth", 1)),
+                MakeEx("craft_crossbow", "Kusza złomowa", "Przebija pancerz golemów (bełty).", "crossbow_scrap", 1, 3, "Broń dystansowa",
+                    ("Wood", 4), ("Scrap", 4)),
+                MakeEx("craft_pistol", "Pistolet postapo", "Broń palna ze złomu (naboje). Głośna!", "pistol_postapo", 1, 4, "Broń palna",
+                    ("Scrap", 6), ("NeonShard", 1)),
+                MakeEx("craft_rifle", "Karabin złomowy", "Karabin z neonowym zapalnikiem (naboje, ogień).", "rifle_scrap", 1, 6, "Broń palna, ogień",
+                    ("Scrap", 10), ("Wood", 4), ("NeonShard", 2)),
+                // --- Bron magiczna / runy ---
+                MakeEx("craft_staff_rune", "Kostur runiczny", "Pociski neonu Runomanty.", "staff_rune", 1, 2, "Magia neonu",
+                    ("Wood", 4), ("Rune", 2)),
+                MakeEx("craft_staff_fire", "Kostur ognia", "Podpala cele żywiołem ognia.", "staff_fire", 1, 4, "Magia ognia",
+                    ("Wood", 4), ("Rune", 2), ("NeonShard", 1)),
+                MakeEx("craft_staff_water", "Kostur wody", "Spowalnia i moczy wrogów.", "staff_water", 1, 3, "Magia wody",
+                    ("Wood", 4), ("Rune", 1), ("Herbs", 2)),
+                MakeEx("craft_neon_heart", "Serce Neonu (artefakt)", "Fala neonowej magii dla Runomantów.", "artifact_neon_heart", 1, 8, "Artefakt",
+                    ("NeonShard", 5), ("Rune", 3), ("Scrap", 4)),
+                // --- Amunicja ---
+                MakeEx("craft_arrows", "Strzały (x5)", "Strzały do łuku.", "Arrow", 5, 1, "Amunicja",
+                    ("Wood", 1), ("Stone", 1)),
+                MakeEx("craft_bolts", "Bełty (x4)", "Bełty do kuszy.", "Bolt", 4, 1, "Amunicja",
+                    ("Wood", 1), ("Scrap", 1)),
+                MakeEx("craft_bullets", "Naboje postapo (x3)", "Naboje ze złomu i neonu.", "Bullet", 3, 3, "Amunicja",
+                    ("Scrap", 2), ("NeonShard", 1)),
+                // --- Trucizny (gildia zabojcow) ---
+                MakeEx("craft_poison_herb", "Trucizna ziołowa", "Trucizna na broń i jedzenie (3 ładunki).", "PoisonHerb", 3, 2, "Trucizna",
+                    ("Herbs", 2)),
+                MakeEx("craft_poison_neon", "Jad neonowy", "Silniejsza trucizna z neonu (3 ładunki).", "PoisonNeon", 3, 4, "Trucizna",
+                    ("Herbs", 1), ("NeonShard", 1))
             };
         }
 
@@ -143,7 +198,7 @@ namespace LastNeon.Quests
                 if (!CoreBridge.SpendResource(ing.resource, ing.amount)) return false;
             }
 
-            CoreBridge.AddResource(recipe.resultItem, recipe.resultAmount);
+            DeliverCraftResult(recipe);
             CoreBridge.AddPlayerXp(recipe.xpReward);
             if (!_crafted.ContainsKey(recipe.resultItem))
                 _crafted[recipe.resultItem] = new CraftedItem { itemId = recipe.resultItem, upgradeLevel = 0, bonusValue = 0f };
@@ -151,6 +206,38 @@ namespace LastNeon.Quests
             QuestSystem.Instance?.ReportProgress(ObjectiveType.Craft, recipe.resultItem, 1);
             OnCrafted?.Invoke(recipe);
             return true;
+        }
+
+        /// <summary>Wynik craftingu: bron -> WeaponSystem, amunicja -> WeaponSystem, trucizna -> PoisonSystem, reszta -> zasoby/artefakty.</summary>
+        private void DeliverCraftResult(CraftRecipe recipe)
+        {
+            LastNeon.Player.WeaponSystem weapons = FindObjectOfType<LastNeon.Player.WeaponSystem>();
+            if (weapons != null)
+            {
+                if (LastNeon.Player.WeaponSystem.FindDefinition(recipe.resultItem) != null)
+                {
+                    weapons.GrantWeapon(recipe.resultItem);
+                    return;
+                }
+                if (recipe.resultItem == "Arrow") { weapons.AddAmmo(LastNeon.Core.AmmoType.Arrow, recipe.resultAmount); return; }
+                if (recipe.resultItem == "Bolt") { weapons.AddAmmo(LastNeon.Core.AmmoType.Bolt, recipe.resultAmount); return; }
+                if (recipe.resultItem == "Bullet") { weapons.AddAmmo(LastNeon.Core.AmmoType.Bullet, recipe.resultAmount); return; }
+                if (recipe.resultItem == "RuneBlade") { weapons.GrantWeapon("rune_blade"); return; }
+            }
+            LastNeon.Player.PoisonSystem poison = FindObjectOfType<LastNeon.Player.PoisonSystem>();
+            if (poison != null)
+            {
+                if (recipe.resultItem == "PoisonHerb") { poison.GrantPoison(LastNeon.Player.PoisonType.HerbPoison, recipe.resultAmount); return; }
+                if (recipe.resultItem == "PoisonNeon") { poison.GrantPoison(LastNeon.Player.PoisonType.NeonVenom, recipe.resultAmount); return; }
+            }
+            CoreBridge.AddResource(recipe.resultItem, recipe.resultAmount);
+        }
+
+        /// <summary>Ulepszenie broni przez crafting (poziomy, zywiol od poziomu 3).</summary>
+        public bool UpgradeWeapon(string weaponId, LastNeon.Core.ElementType infuse = LastNeon.Core.ElementType.None)
+        {
+            LastNeon.Player.WeaponSystem weapons = FindObjectOfType<LastNeon.Player.WeaponSystem>();
+            return weapons != null && weapons.TryUpgradeWeapon(weaponId, infuse);
         }
 
         // ------------------------------------------------ upgrades

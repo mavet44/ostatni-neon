@@ -11,13 +11,15 @@ class UStaticMeshComponent;
 class UMaterialInterface;
 
 /**
- * Wizualizacja krawędzi QPY SPATIAL: świecąca ścieżka przepływu
- * danych/decyzji między węzłami programu NEON-a.
+ * Wizualizacja krawędzi QPY SPATIAL — wiązanie molekularne między
+ * atomami-węzłami programu NEON-a (kod jak wzory atomów).
  *
- * Krawędź jest geometrią programu: spline prowadzi sygnał przez
- * przestrzeń świata, a koraliki instancji pokazują kierunek do
- * węzła docelowego. Ścieżki migracji używają tego samego aktora
- * z punktami trasy gatunku.
+ * Krawędź jest wiązaniem: spline prowadzi sygnał przez przestrzeń
+ * świata, a koraliki-elektrony płyną do węzła docelowego. Rząd
+ * wiązania zależy od typu krawędzi: pojedyncze (dane), podwójne
+ * (decyzje) albo potrójne (wyzwolenie/wymaganie) — linie koralików
+ * układają się równolegle jak kreski wiązania chemicznego.
+ * Ścieżki migracji używają tego samego aktora z punktami trasy.
  */
 UCLASS()
 class LASTNEON_API AQPYEdgeActor : public AActor
@@ -45,6 +47,10 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "QPY")
 	void SetQPYActive(bool bInActive, float Signal);
+
+	/** Rząd wiązania molekularnego tej krawędzi. */
+	UFUNCTION(BlueprintPure, Category = "QPY")
+	EAtomBondOrder GetBondOrder() const { return GetBondOrderForEdgeType(Edge.Type); }
 
 private:
 	UPROPERTY(VisibleAnywhere, Category = "QPY|Components")

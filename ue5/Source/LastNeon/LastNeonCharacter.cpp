@@ -1,4 +1,9 @@
 #include "LastNeonCharacter.h"
+#include "World/GuildHideoutActor.h"
+#include "World/BountyBoardActor.h"
+#include "ContractComponent.h"
+#include "KarmaComponent.h"
+#include "WeaponComponent.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -70,6 +75,9 @@ ALastNeonCharacter::ALastNeonCharacter()
 	QuestComponent = CreateDefaultSubobject<UQuestComponent>(TEXT("QuestComponent"));
 	CraftingComponent = CreateDefaultSubobject<UCraftingComponent>(TEXT("CraftingComponent"));
 	BuildingComponent = CreateDefaultSubobject<UBuildingComponent>(TEXT("BuildingComponent"));
+	WeaponComponent = CreateDefaultSubobject<UWeaponComponent>(TEXT("WeaponComponent"));
+	KarmaComponent = CreateDefaultSubobject<UKarmaComponent>(TEXT("KarmaComponent"));
+	ContractComponent = CreateDefaultSubobject<UContractComponent>(TEXT("ContractComponent"));
 
 	// --- Enhanced Input: akcje i mapowania tworzone w kodzie ---
 	MoveAction = CreateDefaultSubobject<UInputAction>(TEXT("MoveAction"));
@@ -88,6 +96,8 @@ ALastNeonCharacter::ALastNeonCharacter()
 	AttackAction->ValueType = EInputActionValueType::Boolean;
 	SpellAction = CreateDefaultSubobject<UInputAction>(TEXT("SpellAction"));
 	SpellAction->ValueType = EInputActionValueType::Boolean;
+	StealthAction = CreateDefaultSubobject<UInputAction>(TEXT("StealthAction"));
+	StealthAction->ValueType = EInputActionValueType::Boolean;
 
 	DefaultMappingContext = CreateDefaultSubobject<UInputMappingContext>(TEXT("DefaultMappingContext"));
 
@@ -127,6 +137,8 @@ ALastNeonCharacter::ALastNeonCharacter()
 	DefaultMappingContext->MapKey(CameraAction, EKeys::Gamepad_RightThumbstick);
 	DefaultMappingContext->MapKey(InteractAction, EKeys::E);
 	DefaultMappingContext->MapKey(InteractAction, EKeys::Gamepad_FaceButton_Left);
+	DefaultMappingContext->MapKey(StealthAction, EKeys::C);
+	DefaultMappingContext->MapKey(StealthAction, EKeys::Gamepad_RightThumbstick);
 	DefaultMappingContext->MapKey(AttackAction, EKeys::LeftMouseButton);
 	DefaultMappingContext->MapKey(AttackAction, EKeys::F);
 	DefaultMappingContext->MapKey(AttackAction, EKeys::Gamepad_RightTrigger);
@@ -168,6 +180,17 @@ void ALastNeonCharacter::HandleInventoryChanged()
 		}
 	}
 	LastKnownResources = InventoryComponent->Resources;
+
+	// Hotbar = broń: wybrany slot ekwipuje broń o tym indeksie (WeaponComponent).
+	if (WeaponComponent)
+	{
+		const TArray<FOwnedWeapon> Owned = WeaponComponent->GetOwnedWeapons();
+		const int32 Slot = InventoryComponent->SelectedHotbarIndex;
+		if (Owned.IsValidIndex(Slot))
+		{
+			WeaponComponent->EquipWeapon(Owned[Slot].WeaponId);
+		}
+	}
 }
 
 void ALastNeonCharacter::DamageDestructible(UDestructionComponent* Destruction, float Damage, AActor* HitActor)
@@ -201,6 +224,7 @@ void ALastNeonCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 		EIC->BindAction(SprintAction, ETriggerEvent::Completed, this, &ALastNeonCharacter::StopSprint);
 		EIC->BindAction(CameraAction, ETriggerEvent::Started, this, &ALastNeonCharacter::CycleCamera);
 		EIC->BindAction(InteractAction, ETriggerEvent::Started, this, &ALastNeonCharacter::Interact);
+		EIC->BindAction(StealthAction, ETriggerEvent::Started, this, &ALastNeonCharacter::ToggleStealth);
 		EIC->BindAction(AttackAction, ETriggerEvent::Started, this, &ALastNeonCharacter::Attack);
 		EIC->BindAction(SpellAction, ETriggerEvent::Started, this, &ALastNeonCharacter::CastSpell);
 	}
@@ -324,6 +348,26 @@ void ALastNeonCharacter::Interact()
 		return;
 	}
 
+	// Tablica ogłoszeń łowców: E otwiera kontrakty kariery.
+	if (ABountyBoardActor* Board = Cast<ABountyBoardActor>(Hit.GetActor()))
+	{
+		Board->Interact(this);
+		return;
+	}
+
+	// Kryjówka gildii zabójców: E otwiera tajne zlecenia i trucizny.
+	if (AGuildHideoutActor* Hideout = Cast<AGuildHideoutActor>(Hit.GetActor()))
+	{
+		Hideout->Interact(this);
+		return;
+	}
+
+	// Pojmanie winnego żywcem (łowca nagród): E przy obezwładnionym celu kontraktu.
+	if (ContractComponent && ContractComponent->CaptureGuiltyAlive(Hit.GetActor()))
+	{
+		return;
+	}
+
 	// Runiczna szczelina terenu: E zbiera pył runiczny.
 	if (ATerrainCrackActor* Crack = Cast<ATerrainCrackActor>(Hit.GetActor()))
 	{
@@ -346,6 +390,28 @@ void ALastNeonCharacter::Attack()
 		return;
 	}
 
+	// Broń wyekwipowana (hotbar): atak bronią — zasięg, amunicja, żywioł,
+	// trucizna i skradanie rozlicza WeaponComponent (TakeDamage celu).
+	if (WeaponComponent && WeaponComponent->GetEquippedWeaponId() != NAME_None)
+	{
+		const FWeaponAttackResult Result = WeaponComponent->TryAttack(Hit.GetActor());
+		if (Result.bHit)
+		{
+			if (UDestructionComponent* Destruction = Hit.GetActor()->FindComponentByClass<UDestructionComponent>())
+			{
+				if (Destruction->IsDestroyed() && QuestComponent)
+				{
+					const FName TargetName = Destruction->QuestTargetName != NAME_None
+						? Destruction->QuestTargetName
+						: FName(*Hit.GetActor()->GetClass()->GetName());
+					QuestComponent->NotifyObjectDestroyed(TargetName);
+				}
+			}
+			return;
+		}
+		// Broń nie dosięgła celu (zasięg/amunicja): fallback wręcz poniżej.
+	}
+
 	const float ArtifactBonus = CraftingComponent ? CraftingComponent->GetMeleeDamageBonus() : 0.0f;
 	const float Damage = (MeleeDamage + ArtifactBonus) * ProgressionComponent->GetPhysicalPowerMultiplier();
 	if (UDestructionComponent* Destruction = Hit.GetActor()->FindComponentByClass<UDestructionComponent>())
@@ -356,6 +422,19 @@ void ALastNeonCharacter::Attack()
 	{
 		TargetSurvival->ApplyDamage(Damage);
 	}
+}
+
+void ALastNeonCharacter::ToggleStealth()
+{
+	if (!WeaponComponent)
+	{
+		return;
+	}
+	const bool bNewStealth = !WeaponComponent->IsStealth();
+	WeaponComponent->SetStealth(bNewStealth);
+	// Skradanie: wolny, cichy ruch (ataki bez świadków są ciche,
+	// ale NEON jako karma zna prawdę o każdym zabójstwie).
+	GetCharacterMovement()->MaxWalkSpeed = bNewStealth ? WalkSpeed * 0.45f : WalkSpeed;
 }
 
 void ALastNeonCharacter::CastSpell()

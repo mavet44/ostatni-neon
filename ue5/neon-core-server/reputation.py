@@ -81,6 +81,15 @@ DEED_WEIGHTS = {
     "FailedQuest": -2.0,
     "RescuedFromRubble": 10.0,
     "LootedRuins": -8.0,
+    # Czyny zabójstw i karier (wolność zabijania, karma, kontrakty):
+    # wagi moralne zgodne z neon_core_server.py i UE5 FateComponent.
+    "KilledInnocent": -25.0,
+    "KilledInSelfDefense": -3.0,
+    "KilledGuilty": 6.0,
+    "KilledCreature": -1.0,
+    "CapturedGuiltyAlive": 10.0,
+    "KilledBountyTarget": 8.0,
+    "PoisonedInnocent": -26.0,
 }
 FATE_PURE_THRESHOLD = 30.0
 FATE_GUILTY_THRESHOLD = -30.0
@@ -198,6 +207,52 @@ def _build_distances():
 
 REGION_DISTANCES = _build_distances()
 
+# Archipelag: plotka płynie statkiem między wyspami wolniej niż idzie lądem.
+try:
+    import archipelago as _archipelago
+    _REGION_ISLAND = dict(_archipelago.REGION_ISLAND)
+    _BRIDGE_PAIRS = {frozenset((b["from_region"], b["to_region"])) for b in _archipelago.BRIDGES}
+except Exception:  # pragma: no cover - archipelag zawsze obecny w rdzeniu
+    _REGION_ISLAND = {}
+    _BRIDGE_PAIRS = set()
+
+RUMOR_HOP_DELAY_DAYS = 1.0
+RUMOR_SEA_DELAY_DAYS = 2.2
+RUMOR_BRIDGE_DELAY_DAYS = 1.2
+
+
+def _edge_delay_days(a, b):
+    if _REGION_ISLAND.get(a) and _REGION_ISLAND.get(a) == _REGION_ISLAND.get(b):
+        return RUMOR_HOP_DELAY_DAYS
+    if frozenset((a, b)) in _BRIDGE_PAIRS:
+        return RUMOR_BRIDGE_DELAY_DAYS
+    return RUMOR_SEA_DELAY_DAYS
+
+
+def _build_rumor_paths():
+    """Najszybsze czasy dotarcia plotki (Dijkstra): {src: {dst: (hop, days)}}."""
+    import heapq
+    paths = {}
+    for source in REGION_ORDER:
+        best = {source: (0, 0.0)}
+        heap = [(0.0, 0, source)]
+        while heap:
+            days, hop, node = heapq.heappop(heap)
+            if best.get(node) != (hop, days):
+                continue
+            for neighbor in REGION_NEIGHBORS.get(node, []):
+                nhop = hop + 1
+                ndays = days + _edge_delay_days(node, neighbor)
+                current = best.get(neighbor)
+                if current is None or ndays < current[1] or (ndays == current[1] and nhop < current[0]):
+                    best[neighbor] = (nhop, ndays)
+                    heapq.heappush(heap, (ndays, nhop, neighbor))
+        paths[source] = best
+    return paths
+
+
+RUMOR_PATHS = _build_rumor_paths()
+
 # Parametry modelu reputacji/plotki (patrz docstring modułu).
 SECONDS_PER_DAY = 86400.0
 PERSONAL_MULTIPLIER = 2.2
@@ -206,7 +261,6 @@ RUMOR_MULTIPLIER = 1.3
 RUMOR_INITIAL_STRENGTH = 0.6
 RUMOR_HOP_STRENGTH_FACTOR = 0.55
 RUMOR_ORIGIN_DELAY_DAYS = 0.25
-RUMOR_HOP_DELAY_DAYS = 1.0
 RUMOR_MAX_HOPS = 3
 RUMOR_DECAY_TAU_DAYS = 30.0
 RUMOR_DISTORTION_NEGATIVE = 1.15
@@ -488,13 +542,15 @@ def _rumor_arrivals(origin_region, weight, created_t_days):
     """Plan propagacji plotki: dotarcie do regionów w zasięgu 3 hopów."""
     distortion = _distortion(weight)
     arrivals = {}
-    for region, hop in REGION_DISTANCES.get(origin_region, {}).items():
+    for region, (hop, travel_days) in RUMOR_PATHS.get(origin_region, {}).items():
         if hop > RUMOR_MAX_HOPS:
             continue
         strength = RUMOR_INITIAL_STRENGTH * (RUMOR_HOP_STRENGTH_FACTOR ** hop)
         arrivals[region] = {
             "hop": hop,
-            "arrival_t_days": float(created_t_days + RUMOR_ORIGIN_DELAY_DAYS + hop * RUMOR_HOP_DELAY_DAYS),
+            "travel_days": travel_days,
+            "island_crossing": _REGION_ISLAND.get(region) != _REGION_ISLAND.get(origin_region),
+            "arrival_t_days": float(created_t_days + RUMOR_ORIGIN_DELAY_DAYS + travel_days),
             "strength": _round(strength, 6),
             "base_value": _round(weight * RUMOR_MULTIPLIER * strength * distortion, 6),
         }

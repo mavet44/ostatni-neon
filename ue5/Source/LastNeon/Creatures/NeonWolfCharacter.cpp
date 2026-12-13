@@ -1,6 +1,7 @@
 #include "Creatures/NeonWolfCharacter.h"
 #include "Creatures/NeonWolfAIController.h"
 #include "SurvivalComponent.h"
+#include "FateComponent.h"
 #include "ProgressionComponent.h"
 #include "InventoryComponent.h"
 #include "QuestComponent.h"
@@ -135,6 +136,16 @@ void ANeonWolfCharacter::HandleDeath()
 	// SurvivalComponent bez instigatora, więc w becie jednoosobowej
 	// nagrodę dostaje gracz 0. Multiplayer: przekazywać instigatora.
 	AActor* Killer = LastAttacker.Get();
+	// Wolność zabijania: śmierć stworzenia to czyn KilledCreature
+	// (karma -1: świat liczy każdą śmierć, NEON widzi i tę).
+	if (Killer)
+	{
+		if (UFateComponent* Fate = Killer->FindComponentByClass<UFateComponent>())
+		{
+			Fate->RegisterKillDeed(ELastNeonDeed::KilledCreature, TEXT("creature_neon_wolf"), TEXT("creature"),
+				false, false, false, TEXT("weapon"));
+		}
+	}
 	if (!Killer)
 	{
 		Killer = UGameplayStatics::GetPlayerCharacter(GetWorld(), 0);

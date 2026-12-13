@@ -1,5 +1,6 @@
 // Last Neon — RuneFirefly: drifting point light with a mana aura.
 // Hides (dims and shelters) in rain, drifts toward rune circles.
+// Pelna wolnosc zabijania: swietlik tez moze zginac (cialo + rozklad + krysztal neonu).
 using UnityEngine;
 using LastNeon.NEON;
 
@@ -25,6 +26,11 @@ namespace LastNeon.Creatures
         public float hoverHeight = 1.4f;
         public float circleAttraction = 0.6f;   // 0..1 pull toward rune circles
 
+        [Header("Zycie (mozna zabic kazde stworzenie)")]
+        public float maxHealth = 10f;
+        public float Health { get; private set; }
+        public bool IsAlive => Health > 0f;
+
         private Vector3 _anchor;
         private Vector3 _target;
         private float _phase;
@@ -43,6 +49,7 @@ namespace LastNeon.Creatures
             pointLight.type = LightType.Point;
             pointLight.color = glowColor;
             pointLight.range = lightRange;
+            Health = maxHealth;
             _anchor = transform.position;
             _phase = Random.Range(0f, Mathf.PI * 2f);
             _target = _anchor;
@@ -50,6 +57,7 @@ namespace LastNeon.Creatures
 
         private void Update()
         {
+            if (!IsAlive) return;
             bool raining = CoreBridge.IsRaining();
             float severity = CoreBridge.GetWeatherSeverity();
 
@@ -119,6 +127,24 @@ namespace LastNeon.Creatures
                 if (d < bestDist) { bestDist = d; best = c.transform; }
             }
             return best;
+        }
+
+        /// <summary>Obrazenia: swietlik moze zginac jak kazde stworzenie (cialo + rozklad).</summary>
+        public void TakeDamage(float amount)
+        {
+            if (!IsAlive || amount <= 0f) return;
+            Health -= amount;
+            Scatter();
+            if (Health <= 0f) Die();
+        }
+
+        private void Die()
+        {
+            Health = 0f;
+            if (pointLight != null) pointLight.intensity = 0f;
+            LastNeon.World.CorpseSystem.SpawnCorpse(transform.position, "RuneFirefly", "Marcus");
+            LastNeon.Quests.QuestSystem.Instance?.ReportProgress(LastNeon.Quests.ObjectiveType.Kill, "RuneFirefly", 1);
+            Destroy(gameObject, 0.5f);
         }
 
         /// <summary>Fireflies scatter briefly when startled (e.g. wolf attack nearby).</summary>

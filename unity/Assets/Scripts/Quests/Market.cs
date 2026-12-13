@@ -34,6 +34,25 @@ namespace LastNeon.Quests
         public event Action<string, int> OnBought;   // itemId, price
         public event Action<string, int> OnSold;
         public event Action OnTradeRefused;
+        public event Action<string> OnShopClosed;
+
+        /// <summary>Czy sklep dziala. Martwy/pojmany handlarz = zamkniety sklep (brak rynku w miejscu).</summary>
+        public bool IsOpen { get; private set; } = true;
+        public string ClosedReason { get; private set; } = string.Empty;
+
+        public void CloseShop(string reason)
+        {
+            if (!IsOpen) return;
+            IsOpen = false;
+            ClosedReason = reason ?? "Sklep zamknięty.";
+            OnShopClosed?.Invoke(ClosedReason);
+        }
+
+        public void ReopenShop()
+        {
+            IsOpen = true;
+            ClosedReason = string.Empty;
+        }
 
         // Regional price modifiers: scarcity and seismic risk raise prices.
         private static readonly Dictionary<string, float> RegionModifiers = new Dictionary<string, float>
@@ -63,7 +82,10 @@ namespace LastNeon.Quests
                 new MarketGood { itemId = "NeonShard", displayName = "Odłamek neonu", basePrice = 60, stock = 3 },
                 new MarketGood { itemId = "Wood", displayName = "Drewno", basePrice = 4, stock = 25 },
                 new MarketGood { itemId = "Stone", displayName = "Kamień", basePrice = 4, stock = 25 },
-                new MarketGood { itemId = "Medicine", displayName = "Lekarstwo", basePrice = 35, stock = 6 }
+                new MarketGood { itemId = "Medicine", displayName = "Lekarstwo", basePrice = 35, stock = 6 },
+                new MarketGood { itemId = "Arrow", displayName = "Strzały", basePrice = 2, stock = 30 },
+                new MarketGood { itemId = "Bolt", displayName = "Bełty", basePrice = 3, stock = 20 },
+                new MarketGood { itemId = "Bullet", displayName = "Naboje postapo", basePrice = 6, stock = 12 }
             };
         }
 
@@ -99,12 +121,16 @@ namespace LastNeon.Quests
 
         public bool RefusesTrade()
         {
-            if (trader == null) return false;
+            if (!IsOpen) return true;
+            if (trader == null) return true; // brak handlarza = brak rynku
+            LastNeon.NPC.NPCController controller = trader.GetComponent<LastNeon.NPC.NPCController>();
+            if (controller != null && !controller.IsAlive) return true;
             return trader.RefusesTrade();
         }
 
         public string RefusalLine()
         {
+            if (!IsOpen) return ClosedReason;
             return trader != null ? trader.GetDialogueLine() : "Nie handluję z tobą.";
         }
 
@@ -121,9 +147,22 @@ namespace LastNeon.Quests
             if (!CoreBridge.SpendResource("Scrap", total)) return false;
 
             good.stock -= amount;
-            CoreBridge.AddResource(itemId, amount);
+            DeliverGood(itemId, amount);
             OnBought?.Invoke(itemId, total);
             return true;
+        }
+
+        /// <summary>Amunicja trafia do WeaponSystem, zasoby do Inventory (przez CoreBridge).</summary>
+        private void DeliverGood(string itemId, int amount)
+        {
+            LastNeon.Player.WeaponSystem weapons = FindObjectOfType<LastNeon.Player.WeaponSystem>();
+            if (weapons != null)
+            {
+                if (itemId == "Arrow") { weapons.AddAmmo(LastNeon.Core.AmmoType.Arrow, amount); return; }
+                if (itemId == "Bolt") { weapons.AddAmmo(LastNeon.Core.AmmoType.Bolt, amount); return; }
+                if (itemId == "Bullet") { weapons.AddAmmo(LastNeon.Core.AmmoType.Bullet, amount); return; }
+            }
+            CoreBridge.AddResource(itemId, amount);
         }
 
         public bool Sell(string itemId, int amount = 1)
@@ -152,6 +191,7 @@ namespace LastNeon.Quests
 
         public void Restock()
         {
+            if (!IsOpen) return; // zamkniety sklep nie uzupelnia towaru
             foreach (var g in goods)
                 if (g != null) g.stock += restockAmount;
         }

@@ -194,6 +194,8 @@ void ANPCAIController::TryStrike(AActor* Target)
 	if (USurvivalComponent* TargetSurvival = Target->FindComponentByClass<USurvivalComponent>())
 	{
 		TargetSurvival->ApplyDamage(NPC->MeleeDamage);
+		// NPC atakuje: zabicie go w tej walce to samoobrona gracza.
+		NPC->NotifyDealtDamage(Target);
 	}
 }
 

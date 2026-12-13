@@ -119,13 +119,27 @@ void AQPYEdgeActor::RebuildBeads()
 		return;
 	}
 	const float Step = FMath::Clamp(Length / 40.0f, 2500.0f, 15000.0f);
+	// Wiązanie molekularne: koraliki-elektrony w 1/2/3 równoległych liniach.
+	const int32 BondLines = GetBondLineCount(GetBondOrder());
+	const float BondSpacing = 260.0f;
 	for (float Distance = 0.0f; Distance <= Length; Distance += Step)
 	{
 		const FVector Location = Spline->GetLocationAtDistanceAlongSpline(Distance, ESplineCoordinateSpace::World);
-		FTransform Transform;
-		Transform.SetLocation(Location);
-		Transform.SetScale3D(FVector(0.85f));
-		Beads->AddInstance(Transform);
+		const FVector Direction = Spline->GetDirectionAtDistanceAlongSpline(Distance, ESplineCoordinateSpace::World);
+		FVector Side = FVector::CrossProduct(Direction, FVector::UpVector);
+		if (Side.IsNearlyZero())
+		{
+			Side = FVector::RightVector;
+		}
+		Side.Normalize();
+		for (int32 Line = 0; Line < BondLines; ++Line)
+		{
+			const float Offset = (Line - (BondLines - 1) * 0.5f) * BondSpacing;
+			FTransform Transform;
+			Transform.SetLocation(Location + Side * Offset);
+			Transform.SetScale3D(FVector(0.85f));
+			Beads->AddInstance(Transform);
+		}
 	}
 }
 

@@ -174,11 +174,15 @@ namespace LastNeon.Player
             }
         }
 
-        /// <summary>Buduj element przed graczem (przyciagniety do siatki). Pobiera koszt z Inventory.</summary>
+        /// <summary>Buduj element przed graczem (przyciagniety do siatki). Pobiera koszt z Inventory. Na morzu budowac nie wolno.</summary>
         public bool TryBuild(BuildingPieceType type)
         {
             Inventory inventory = GetComponent<Inventory>();
             if (inventory == null) return false;
+            // Archipelag: domy tylko na ladzie wysp (morze nie utrzyma fundamentu).
+            WorldMap map = GameManager.Instance != null ? GameManager.Instance.worldMap : FindObjectOfType<WorldMap>();
+            if (map != null && map.IsSeaAtPosition(GetBuildPosition())) return false;
+            if (map != null && map.GetLandRegionAtPosition(GetBuildPosition()) == null) return false;
             BuildingCost cost = GetBuildCost(type);
             if (!inventory.TryPayCost(cost.types, cost.amounts)) return false;
 

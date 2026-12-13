@@ -84,6 +84,25 @@ namespace LastNeon.NEON
             else Speak("NEON: Zapisałem twój czyn. Los nie zapomina, nawet gdy ludzie nie widzieli.");
         }
 
+        /// <summary>NEON zapowiada powrot karmy (karma wraca w czasie, proporcjonalnie do czynu).</summary>
+        public void AnnounceKarmaReturn(bool good, string deedType)
+        {
+            if (good)
+                Speak("NEON: Karma wraca do ciebie dobrem. Twoje czyny (" + deedType + ") nie poszły w zapomnienie.");
+            else
+                Speak("NEON: Karma wraca. Zapłata za czyn (" + deedType + ") nadchodzi — nie przed nią uciekniesz.");
+        }
+
+        /// <summary>NEON komentuje biezaca karme gracza (zapowiedzi powrotu).</summary>
+        public void CommentKarma(int karmaScore)
+        {
+            if (karmaScore <= -55) Speak("NEON: Twoja karma jest ciężka jak kamień. Łowcy już węszą twój trop.");
+            else if (karmaScore <= -25) Speak("NEON: Portale milczą dla ciebie. Odkupienie zaczyna się od pomocy innym.");
+            else if (karmaScore >= 55) Speak("NEON: Błogosławię twoje drogi. Morze będzie ci łagodne.");
+            else if (karmaScore >= 25) Speak("NEON: Dobra karma rośnie w tobie. Ludzie to czują.");
+            else Speak("NEON: Twoja karma jest w równowadze. Każdy czyn przechyli szalę.");
+        }
+
         public void AnnounceGeneration(int generation, string eventName)
         {
             Speak("NEON: Pokolenie " + generation + ". Wydarzenie świata: " + eventName + ".");

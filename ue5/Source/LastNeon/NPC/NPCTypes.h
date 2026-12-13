@@ -28,7 +28,8 @@ enum class ENPCRole : uint8
 	Guard			UMETA(DisplayName = "Strażnik"),
 	BountyHunter	UMETA(DisplayName = "Łowca nagród"),
 	Healer			UMETA(DisplayName = "Medyk"),
-	Elder			UMETA(DisplayName = "Starszy")
+	Elder			UMETA(DisplayName = "Starszy"),
+	GuildContact	UMETA(DisplayName = "Kontakt gildii zabójców")
 };
 
 /** Stan zachowania NPC (AI: NPCAIController). */
@@ -330,6 +331,7 @@ inline FString GetNPCRoleDisplayName(ENPCRole Role)
 	case ENPCRole::Trader:			return TEXT("Handlarz");
 	case ENPCRole::Guard:			return TEXT("Strażnik");
 	case ENPCRole::BountyHunter:	return TEXT("Łowca nagród");
+	case ENPCRole::GuildContact:	return TEXT("Kontakt gildii zabójców");
 	case ENPCRole::Healer:			return TEXT("Medyk");
 	case ENPCRole::Elder:			return TEXT("Starszy");
 	default:						return TEXT("Ocalały");

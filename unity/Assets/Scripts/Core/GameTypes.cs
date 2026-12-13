@@ -67,7 +67,54 @@ namespace LastNeon.Core
         DestroyPlayerBuilding = 13,
         DestroyNature = 14,
         RepairBuilding = 15,
-        CompleteQuest = 16
+        CompleteQuest = 16,
+        KillInSelfDefense = 17,      // zabojstwo w samoobronie - lagodniej niz niewinny
+        CaptureBountyTarget = 18,    // pojmanie zywcem celu z listu gonczego
+        CompleteBountyContract = 19, // kontrakt lowcy nagrod na winnego
+        CompleteAssassinContract = 20,// kontrakt gildii zabojcow (NEON widzi prawde)
+        PoisonKill = 21,             // zabojstwo trucizna - ciezszy czyn winny
+        BuryCorpse = 22,             // pochowek ciala
+        ProtectNPC = 23,             // ochrona NPC przed zagrozeniem
+        RedeemPath = 24,             // odkupienie: porzucenie sciezki zabojcy
+        BetrayGuild = 25             // zdrada gildii (zlamanie przysiegi)
+    }
+
+    /// <summary>7 wysp archipelagu Meta Universum. Regiony zyja na wyspach, miedzy nimi morze.</summary>
+    public enum IslandId
+    {
+        Poludniowa = 0,  // Bielsko-Biala, Katowice, Krakow, Rzeszow (gory)
+        Centralna = 1,   // Lodz, Warszawa
+        Zachodnia = 2,   // Opole, Wroclaw, Zielona Gora, Poznan, Gorzow
+        Polnocna = 3,    // Szczecin, Bydgoszcz, Torun, Gdansk (wybrzeze)
+        Jezior = 4,      // Olsztyn / Mazury
+        Puszczy = 5,     // Bialystok / Puszcza Bialowieska
+        Wschodnia = 6    // Kielce, Lublin
+    }
+
+    /// <summary>Kategorie broni (WeaponSystem).</summary>
+    public enum WeaponCategory
+    {
+        Melee = 0,   // biala: topory, maczety, wlocznie, mloty
+        Ranged = 1,  // dystansowa: luki, kusze, bron palna postapo
+        Magic = 2    // magiczna: kostury runiczne, artefakty
+    }
+
+    /// <summary>Amunicja broni dystansowej (crafting + zuzycie).</summary>
+    public enum AmmoType
+    {
+        None = 0,
+        Arrow = 1,   // strzaly (luk)
+        Bolt = 2,    // belty (kusza)
+        Bullet = 3   // naboje postapo (pistolet / karabin)
+    }
+
+    /// <summary>Zywiol broni: ogien podpala, woda spowalnia/moczy, neon rani magicznie i swieci.</summary>
+    public enum ElementType
+    {
+        None = 0,
+        Fire = 1,
+        Water = 2,
+        Neon = 3
     }
 
     /// <summary>19 regionow Meta Universum (Polska).</summary>
@@ -99,7 +146,8 @@ namespace LastNeon.Core
         Clear = 0,
         Rain = 1,
         Snow = 2,
-        NeonStorm = 3
+        NeonStorm = 3,
+        Drizzle = 4   // mzawka - czesty deszcz archipelagu (art direction: swiat deszczu)
     }
 
     public enum BiomeType
@@ -159,6 +207,15 @@ namespace LastNeon.Core
         public const int MaxLevel = 100;
         public const float BuildingRepairCostRatio = 0.30f;  // naprawa = 30% kosztu budowy
         public const int MaxAntiSeismicLevel = 3;
+
+        // --- Archipelag ---
+        public const int IslandCount = 7;
+        public const float SeaLevelMeters = 0f;              // poziom morza miedzy wyspami
+        public const float ArchipelagoExploreHours = 5f;     // zwiedzenie calego archipelagu ~5 h
+        public const float RaftSpeedMps = 3.5f;              // tratwa
+        public const float SailboatSpeedMps = 6f;            // lodz zaglowa
+        public const float NeonBoatSpeedMps = 9.5f;          // lodz neonowa
+        public const int MaxWeaponUpgradeLevel = 5;
     }
 
     /// <summary>Wagi moralne czynow. Dodatnie = czyste, ujemne = winne.</summary>
@@ -181,7 +238,16 @@ namespace LastNeon.Core
             { DeedType.DestroyPlayerBuilding, -15 },
             { DeedType.DestroyNature, -5 },
             { DeedType.RepairBuilding, 3 },
-            { DeedType.CompleteQuest, 5 }
+            { DeedType.CompleteQuest, 5 },
+            { DeedType.KillInSelfDefense, -3 },
+            { DeedType.CaptureBountyTarget, 10 },
+            { DeedType.CompleteBountyContract, 8 },
+            { DeedType.CompleteAssassinContract, -20 },
+            { DeedType.PoisonKill, -22 },
+            { DeedType.BuryCorpse, 6 },
+            { DeedType.ProtectNPC, 6 },
+            { DeedType.RedeemPath, 10 },
+            { DeedType.BetrayGuild, -2 }
         };
 
         public static int GetWeight(DeedType deed)
@@ -247,6 +313,7 @@ namespace LastNeon.Core
     {
         public RegionId id;
         public string displayName;
+        public IslandId island;         // wyspa archipelagu, na ktorej lezy region
         public BiomeType biome;
         public Vector2 center;          // srodek w metrach swiata (x,z)
         public Vector2 size;            // rozmiar prostokata granicznego
@@ -328,6 +395,43 @@ namespace LastNeon.Core
                 case FatePath.Clean: return "Czysty";
                 case FatePath.Guilty: return "Winny";
                 default: return "Neutralny";
+            }
+        }
+
+        public static string ForIsland(IslandId island)
+        {
+            switch (island)
+            {
+                case IslandId.Poludniowa: return "Wyspa Południowa";
+                case IslandId.Centralna: return "Wyspa Centralna";
+                case IslandId.Zachodnia: return "Wyspa Zachodnia";
+                case IslandId.Polnocna: return "Wyspa Północna";
+                case IslandId.Jezior: return "Wyspa Jezior";
+                case IslandId.Puszczy: return "Wyspa Puszczy";
+                case IslandId.Wschodnia: return "Wyspa Wschodnia";
+                default: return island.ToString();
+            }
+        }
+
+        public static string ForElement(ElementType element)
+        {
+            switch (element)
+            {
+                case ElementType.Fire: return "Ogień";
+                case ElementType.Water: return "Woda";
+                case ElementType.Neon: return "Neon";
+                default: return "Brak żywiołu";
+            }
+        }
+
+        public static string ForAmmo(AmmoType ammo)
+        {
+            switch (ammo)
+            {
+                case AmmoType.Arrow: return "Strzały";
+                case AmmoType.Bolt: return "Bełty";
+                case AmmoType.Bullet: return "Naboje";
+                default: return "Brak amunicji";
             }
         }
     }

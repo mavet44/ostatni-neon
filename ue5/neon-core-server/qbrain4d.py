@@ -50,6 +50,13 @@ DEFAULT_CONTRACT = {
         "FailedQuest": -2.0,
         "RescuedFromRubble": 10.0,
         "LootedRuins": -8.0,
+        "KilledInnocent": -25.0,
+        "KilledInSelfDefense": -3.0,
+        "KilledGuilty": 6.0,
+        "KilledCreature": -1.0,
+        "CapturedGuiltyAlive": 10.0,
+        "KilledBountyTarget": 8.0,
+        "PoisonedInnocent": -26.0,
     },
     "fate_pure_threshold": 30.0,
     "fate_guilty_threshold": -30.0,
@@ -88,6 +95,11 @@ EVENT_POOL = [
     ("Anomalia magiczna", "Magia gęstnieje w powietrzu. Zaklęcia są silniejsze, ale mniej stabilne."),
     ("Cisza po upadku", "Spokojny dzień. Dobry czas na zbieranie i budowę."),
 ]
+try:
+    import archipelago as _archipelago
+except Exception:  # pragma: no cover
+    _archipelago = None
+
 TRAIT_POOL = [
     "odporność na mróz",
     "cichy krok",
@@ -267,6 +279,11 @@ def snapshot_world(state, reason="snapshot", timestamp=None):
             "event": copy.deepcopy(state.get("event")),
             "portals": copy.deepcopy(state.get("portals", [])),
             "seismic_regions": [r["region"] for r in _seismic_regions(regions)],
+            "archipelago": {
+                "islands": {i["id"]: list(i["regions"]) for i in (_archipelago.ISLANDS if _archipelago else [])},
+                "region_island": dict(_archipelago.REGION_ISLAND) if _archipelago else {},
+                "migration_rule": "lądowe: morze/most/portal; latające: lot nad morzem",
+            },
         },
         "metrics": calculate_metrics(species, regions),
     }
@@ -906,6 +923,12 @@ def _species_region_affinity(species, region):
 
 
 def _migration_forecast(state, projection, contract):
+    """Prognoza migracji z regułami archipelagu (wyspy, morze, mosty, portale).
+
+    Gatunki lądowe przemieszczają się między wyspami tylko trasą morską,
+    mostem albo portalem NEON-a; kruki runiczne latają nad morzem.
+    Projekcja Q-BRAIN uwzględnia czas podróży i rzadkość portali.
+    """
     recommended_index = projection["recommended_variant"]["index"]
     variant = next(v for v in projection["variants"] if v["index"] == recommended_index)
     current_regions = state.get("regions", [])
@@ -915,8 +938,33 @@ def _migration_forecast(state, projection, contract):
     for species in state.get("species", []):
         current_best = max(current_regions, key=lambda r: _species_region_affinity(species, r), default=None)
         projected_species = final_species.get(species["name"], species)
-        projected_best = max(final_regions, key=lambda r: _species_region_affinity(projected_species, r), default=None)
-        if not current_best or not projected_best:
+        if not current_best:
+            continue
+        can_fly = bool(_archipelago and _archipelago.species_can_fly(species))
+        ranked = sorted(final_regions, key=lambda r: _species_region_affinity(projected_species, r), reverse=True)
+        projected_best = None
+        route = None
+        for candidate in ranked:
+            if _archipelago is None:
+                projected_best = candidate
+                route = {"feasible": True, "mode": "land", "legs": [], "total_minutes": 0, "islands": []}
+                break
+            candidate_route = _archipelago.find_route(
+                current_best["region"], candidate["region"], allow_portal=False, can_fly=can_fly)
+            if candidate_route["feasible"]:
+                projected_best = candidate
+                route = candidate_route
+                break
+        if projected_best is None:
+            # Tylko portal NEON-a łączy te wyspy: migracja możliwa, ale rzadka.
+            for candidate in ranked:
+                candidate_route = _archipelago.find_route(
+                    current_best["region"], candidate["region"], allow_portal=True, can_fly=can_fly)
+                if candidate_route["feasible"]:
+                    projected_best = candidate
+                    route = candidate_route
+                    break
+        if projected_best is None:
             continue
         current_score = _species_region_affinity(species, current_best)
         projected_score = _species_region_affinity(projected_species, projected_best)
@@ -924,16 +972,28 @@ def _migration_forecast(state, projection, contract):
         movement_pressure = _clamp(abs(projected_score - current_score) / 6.0 + abs(fitness_delta), 0.0, 0.85)
         if projected_best["region"] != current_best["region"]:
             movement_pressure = _clamp(movement_pressure + 0.18, 0.0, 0.85)
+        if route["mode"] == "portal":
+            movement_pressure = _clamp(movement_pressure * 0.5, 0.0, 0.85)
+        elif route["mode"] in ("sea", "mixed"):
+            movement_pressure = _clamp(movement_pressure * 0.8, 0.0, 0.85)
         migrations.append({
             "species": species["name"],
             "model_inferred_current_region": current_best["region"],
             "model_inferred_current_region_pl": _region_display(current_best["region"], contract),
             "projected_region": projected_best["region"],
             "projected_region_pl": _region_display(projected_best["region"], contract),
+            "from_island": _archipelago.island_of(current_best["region"]) if _archipelago else None,
+            "to_island": _archipelago.island_of(projected_best["region"]) if _archipelago else None,
+            "from_island_pl": _archipelago.island_display(current_best["region"]) if _archipelago else None,
+            "to_island_pl": _archipelago.island_display(projected_best["region"]) if _archipelago else None,
+            "migration_mode": route["mode"],
+            "route": route["legs"],
+            "travel_minutes": route["total_minutes"],
+            "can_fly": can_fly,
             "movement_likelihood": _round(movement_pressure),
             "fitness_before": species.get("fitness"),
             "fitness_projected": projected_species.get("fitness"),
-            "basis": "cechy gatunku, fitness oraz poziomy neon/magia/zagrożenie/roślinność regionów",
+            "basis": "cechy gatunku, fitness, poziomy regionów oraz reguły archipelagu (morze/most/portal; lot dla kruków)",
             "observation_status": "wniosek modelu, nie bezpośrednia obserwacja pozycji stworzeń",
         })
     return migrations
@@ -942,12 +1002,13 @@ def _migration_forecast(state, projection, contract):
 def _weather_probabilities(month, avg_neon, avg_magic, avg_vegetation, event_title):
     if event_title == "Burza neonowa":
         return {"Clear": 0.0, "Rain": 0.0, "Snow": 0.0, "NeonStorm": 1.0}
+    # Wizja artystyczna: cyfrowy świat deszczu i wody — deszcz dominuje.
     if month in (12, 1, 2):
-        probs = {"Clear": 0.40, "Rain": 0.15, "Snow": 0.40, "NeonStorm": 0.05}
+        probs = {"Clear": 0.18, "Rain": 0.42, "Snow": 0.32, "NeonStorm": 0.08}
     elif month in (6, 7, 8):
-        probs = {"Clear": 0.55, "Rain": 0.30, "Snow": 0.0, "NeonStorm": 0.15}
+        probs = {"Clear": 0.25, "Rain": 0.50, "Snow": 0.0, "NeonStorm": 0.25}
     else:
-        probs = {"Clear": 0.50, "Rain": 0.30, "Snow": 0.05, "NeonStorm": 0.15}
+        probs = {"Clear": 0.22, "Rain": 0.52, "Snow": 0.04, "NeonStorm": 0.22}
     probs["NeonStorm"] += max(0.0, (avg_magic - 2.0) * 0.02 + (avg_neon - 2.0) * 0.01)
     probs["Rain"] += max(0.0, (avg_vegetation - 2.0) * 0.008)
     if month in (12, 1, 2):

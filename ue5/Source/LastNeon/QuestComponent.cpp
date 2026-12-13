@@ -331,6 +331,34 @@ bool UQuestComponent::AcceptQuest(FName QuestId)
 	return true;
 }
 
+int32 UQuestComponent::FailQuestsFromNPC(FName NPCId)
+{
+	if (NPCId == NAME_None)
+	{
+		return 0;
+	}
+	TArray<FName> ToFail;
+	for (const FQuestProgress& Progress : ActiveQuests)
+	{
+		if (Progress.bCompleted || Progress.bFailed)
+		{
+			continue;
+		}
+		FQuestDefinition Definition;
+		const bool bFromNPC = (GetQuestDefinition(Progress.QuestId, Definition) && Definition.GiverNPCId == NPCId)
+			|| Progress.QuestId.ToString().Contains(NPCId.ToString());
+		if (bFromNPC)
+		{
+			ToFail.Add(Progress.QuestId);
+		}
+	}
+	for (const FName QuestId : ToFail)
+	{
+		FailQuest(QuestId);
+	}
+	return ToFail.Num();
+}
+
 void UQuestComponent::FailQuest(FName QuestId)
 {
 	FQuestProgress* Progress = FindActiveQuest(QuestId);

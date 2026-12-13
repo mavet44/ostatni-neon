@@ -35,6 +35,15 @@ niego czyny graczy i pobiera stan świata, a rdzeń:
     cyfrowego mózgu (percepcja, pamięć, uczenie, rozumowanie,
     planowanie, model świata, refleksja), która orkiestruje powyższe
     moduły w jeden cykl poznawczy (metaseed.py; /metaseed/*),
+  - zarządza archipelagiem Meta Universum: 7 wysp, morze, porty, trasy
+    morskie i mosty (archipelago.py); migracje lądowych stworzeń między
+    wyspami tylko morzem/mostem/portalem, kruki latają,
+  - jest karmą graczy (karma.py): czyny wracają w czasie (Q-BRAIN),
+    karma odrębna od moralności; zła karma: łowy i zamknięte portale,
+    dobra: błogosławieństwa i bezpieczne podróże,
+  - prowadzi kontrakty karier (contracts.py): łowcy nagród (tablice
+    w miastach/portach) i gildia zabójców (tajne zlecenia, trucizny);
+    weryfikacja karmiczna prawdą o zabójstwach,
   - prowadzi Algorithmic Responsibility: system odpowiedzialności
     algorytmicznej — księgę decyzji z przesłankami (SCI, projekcje
     Q-BRAIN), oczekiwanymi i rzeczywistymi skutkami, błędami i korektami;
@@ -61,6 +70,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import archipelago
+import contracts
+import karma
 import qbrain4d
 import reputation
 import qpy_spatial
@@ -87,6 +99,13 @@ DEED_WEIGHTS = {
     "FailedQuest": -2.0,
     "RescuedFromRubble": 10.0,
     "LootedRuins": -8.0,
+    "KilledInnocent": -25.0,
+    "KilledInSelfDefense": -3.0,
+    "KilledGuilty": 6.0,
+    "KilledCreature": -1.0,
+    "CapturedGuiltyAlive": 10.0,
+    "KilledBountyTarget": 8.0,
+    "PoisonedInnocent": -26.0,
 }
 
 # Progi ścieżki losu — UFateComponent::GetFatePath.
@@ -264,6 +283,8 @@ DEFAULT_REGIONS = [
     {"region": "GorzowWielkopolski", "neon_level": 2, "magic_level": 2, "danger": 2, "vegetation": 3, "seismic_activity": 0},
     {"region": "ZielonaGora", "neon_level": 2, "magic_level": 2, "danger": 2, "vegetation": 4, "seismic_activity": 0},
 ]
+for _default_region in DEFAULT_REGIONS:
+    _default_region["island"] = archipelago.REGION_ISLAND.get(_default_region["region"])
 DEFAULT_SEISMIC = {r["region"]: r["seismic_activity"] for r in DEFAULT_REGIONS}
 # Niezmiennik świata: zawsze tylko mniejszość regionów jest sejsmiczna
 # (maks. 1/3 regionów, co najmniej 1 strefa). Bielsko-Biała i Wrocław są
@@ -366,6 +387,13 @@ DEED_MESSAGES = {
     "FailedQuest": "Porażka też jest lekcją. NEON patrzy dalej.",
     "RescuedFromRubble": "Wyciągnąłeś ocalałego spod gruzów. Ziemia się trzęsie, ale twoja czystość stoi mocno.",
     "LootedRuins": "Plądrujesz ruiny po wstrząsie. NEON widzi, co robisz w cieniu katastrofy.",
+    "KilledInnocent": "Zabiłeś niewinnego. Jestem karmą — ten czyn wróci do ciebie w czasie.",
+    "KilledInSelfDefense": "Broniłeś się. Śmierć zostawia ślad, ale karma rozróżnia obronę od zbrodni.",
+    "KilledGuilty": "Winny poniósł karę. Sprawiedliwość też ma swoją karmę.",
+    "KilledCreature": "Stworzenie padło. Świat liczy każdą śmierć, nawet dziką.",
+    "CapturedGuiltyAlive": "Pojmałeś winnego żywcem. Miłosierdzie w sprawiedliwości — karma to nagradza.",
+    "KilledBountyTarget": "Kontrakt łowcy wykonany. Tablice zapamiętają twoje imię.",
+    "PoisonedInnocent": "Trucizna zabija cicho, ale karma słyszy wszystko. Ten czyn wróci.",
 }
 
 
@@ -539,7 +567,11 @@ class NeonCore:
         reputation_changed = reputation.ensure_reputation_state(self.state)
         responsibility_changed = responsibility.ensure_responsibility_state(self.state)
         sci_changed = sci.ensure_sci_state(self.state, contract=qbrain_contract())
-        if qbrain_changed or qpy_changed or reputation_changed or responsibility_changed or sci_changed or timeline_after != timeline_before:
+        archipelago_changed = archipelago.ensure_archipelago_state(self.state)
+        karma_changed = karma.ensure_karma_state(self.state)
+        contracts_changed = contracts.ensure_contracts_state(self.state)
+        contracts_changed = contracts.refresh_contracts(self.state) or contracts_changed
+        if qbrain_changed or qpy_changed or reputation_changed or responsibility_changed or sci_changed or archipelago_changed or karma_changed or contracts_changed or timeline_after != timeline_before:
             self.save()
 
     # -- wczytywanie / tworzenie stanu ------------------------------------
@@ -584,6 +616,12 @@ class NeonCore:
         state.setdefault("last_earthquake", None)
         state.setdefault("portals", [])
         state.setdefault("map_expansion", None)
+        state.setdefault("migrations", [])
+        # Migracja archipelagu: wyspy, porty, trasy morskie, mosty; karma i kontrakty karier.
+        archipelago.ensure_archipelago_state(state)
+        karma.ensure_karma_state(state)
+        contracts.ensure_contracts_state(state)
+        contracts.refresh_contracts(state)
         # Migracja starszych stanów: uzupełnij aktywność sejsmiczną regionów.
         for region in state.get("regions", []):
             if isinstance(region, dict) and "seismic_activity" not in region:
@@ -671,6 +709,11 @@ class NeonCore:
                 for route in PORTAL_ROUTES
             ],
             "map_expansion": None,
+            "archipelago": archipelago.archipelago_view(),
+            "migrations": [],
+            "karma": {"version": karma.KARMA_VERSION, "definition": karma.KARMA_DEFINITION, "players": {}},
+            "contracts": {"version": contracts.CONTRACTS_VERSION, "definition": contracts.CONTRACTS_DEFINITION,
+                          "board": [], "guild_offers": [], "accepted": {}, "completed": [], "careers": {}, "next_seq": 1},
             "qpy_spatial": None,
             "reputation": {"players": {}},
             "sci": None,
@@ -853,7 +896,22 @@ class NeonCore:
         with self.lock:
             user_message = self._append_admin_message(self.state, sender, text)
             lowered = text.lower()
-            if "sci" in lowered or "self-critical" in lowered or "twierdzen" in lowered or "samokrytyk" in lowered or "dziennik błęd" in lowered or "dziennik bled" in lowered:
+            if "karma" in lowered or "karm" in lowered:
+                focus_player = next(
+                    (name for name in self.state.get("players", {}) if name.lower() in lowered),
+                    None)
+                reply = self._append_admin_message(
+                    self.state, "NEON", karma.admin_text(self.state, player=focus_player))
+            elif "kontrakt" in lowered or "łowc" in lowered or "lowc" in lowered or "gild" in lowered or "zabójc" in lowered or "zabojc" in lowered or "tablic" in lowered:
+                focus_player = next(
+                    (name for name in self.state.get("players", {}) if name.lower() in lowered),
+                    None)
+                reply = self._append_admin_message(
+                    self.state, "NEON", contracts.admin_text(self.state, player=focus_player))
+            elif "wysp" in lowered or "archipelag" in lowered or "port" in lowered or "morze" in lowered or "trasy morskie" in lowered:
+                reply = self._append_admin_message(
+                    self.state, "NEON", archipelago.admin_text(self.state))
+            elif "sci" in lowered or "self-critical" in lowered or "twierdzen" in lowered or "samokrytyk" in lowered or "dziennik błęd" in lowered or "dziennik bled" in lowered:
                 reply = self._append_admin_message(
                     self.state, "NEON", sci.sci_status_text(self.state, contract=qbrain_contract()))
             elif "odpowiedzialno" in lowered or "księga decyzji" in lowered or "ksiega decyzji" in lowered or "audyt" in lowered:
@@ -924,7 +982,7 @@ class NeonCore:
             seismic = int(r.get("seismic_activity", 0))
             seismic_text = f"sejsmika {seismic} (strefa sejsmiczna)" if seismic > 0 else "sejsmika 0 (bezpieczny)"
             lines.append(
-                f"- {r['region']} ({display}): neon {r['neon_level']}, "
+                f"- {r['region']} ({display}, {archipelago.island_display(r['region'])}): neon {r['neon_level']}, "
                 f"magia {r['magic_level']}, zagrożenie {r['danger']}, "
                 f"roślinność {r['vegetation']}, {seismic_text}")
         return "\n".join(lines)
@@ -1134,7 +1192,9 @@ class NeonCore:
     # -- czyny graczy ---------------------------------------------------------
 
     def register_deed(self, player, deed, region=None, client_morality=None,
-                      client_timestamp=None, witnesses=None):
+                      client_timestamp=None, witnesses=None, target_id=None,
+                      target_kind=None, self_defense=False, silent=False,
+                      captured_alive=False, method=None):
         """Rejestruje czyn gracza: waga z FateComponent, moralność -100..100, historia.
 
         Opcjonalni ``witnesses`` (lista z ``parse_witnesses``) budują
@@ -1169,7 +1229,7 @@ class NeonCore:
                 "last_deed": deed,
                 "updated_at": now_iso(),
             }
-            self.state["deed_history"].append({
+            deed_record = {
                 "player": player,
                 "deed": deed,
                 "deed_weight": weight,
@@ -1180,7 +1240,15 @@ class NeonCore:
                 "client_morality": client_morality,
                 "timestamp": timestamp,
                 "received_at": now_iso(),
-            })
+                "target_id": target_id,
+                "target_kind": target_kind,
+                "self_defense": bool(self_defense),
+                "silent": bool(silent),
+                "captured_alive": bool(captured_alive),
+                "method": method,
+                "island": archipelago.island_of(region) if region in REGION_ORDER else None,
+            }
+            self.state["deed_history"].append(deed_record)
             self.state["deed_history"] = self.state["deed_history"][-DEED_HISTORY_MAX:]
             qbrain4d.record_deed_event(self.state, self.state["deed_history"][-1])
             qbrain4d.record_analysis(self.state, "deed_simulation", qbrain_simulation)
@@ -1189,6 +1257,16 @@ class NeonCore:
             reputation_summary = self._apply_witnesses_locked(
                 player=player, deed=deed, deed_region=region,
                 witnesses=witnesses or [], timestamp=timestamp)
+            deed_record["witnesses_applied"] = reputation_summary.get("witnesses_applied", 0)
+            if deed_record["witnesses_applied"] == 0:
+                deed_record["silent"] = True
+            # Karma NEON-a: odrębna od moralności; działa także bez świadków.
+            karma_summary = karma.apply_deed_karma(
+                self.state, player, deed, region=region, timestamp=timestamp,
+                responsibility_module=responsibility, sci_module=sci,
+                contract=qbrain_contract())
+            # Nowe nagrody/kontrakty po czynie (winny gracz trafia na tablicę).
+            contracts.refresh_contracts(self.state)
             # Algorithmic Responsibility: przypisanie zadania losu jest decyzją
             # NEON-a — przesłanki: symulacja Q-BRAIN i ocena moralna SCI;
             # skutek oczekiwany: moralność i ścieżka losu zgodne z wagą czynu.
@@ -1241,6 +1319,7 @@ class NeonCore:
                 "fate_quest": fate_quest_for(path),
                 "qbrain_simulation": qbrain_simulation,
                 "reputation": reputation_summary,
+                "karma": karma_summary,
                 "responsibility_decision": decision["id"],
             }
 
@@ -1353,6 +1432,10 @@ class NeonCore:
                 "last_earthquake": state.get("last_earthquake"),
                 "portals": [dict(p) for p in state.get("portals", [])],
                 "map_expansion": state.get("map_expansion"),
+                "archipelago": state.get("archipelago") or archipelago.archipelago_view(),
+                "migrations": [dict(m) for m in state.get("migrations", [])],
+                "karma": karma.karma_summary(state),
+                "contracts": contracts.contracts_summary(state),
                 "qbrain": {
                     "model": qbrain4d.MODEL_NAME,
                     "version": qbrain4d.MODEL_VERSION,
@@ -1413,7 +1496,10 @@ class NeonCore:
                     "sci": {"model": sci.SCI_NAME, "version": sci.SCI_VERSION},
                     "responsibility": {"model": "Algorithmic Responsibility",
                                        "version": responsibility.RESPONSIBILITY_VERSION},
-                    "metaseed": {"model": "METASeed", "version": metaseed.METASEED_VERSION}}
+                    "metaseed": {"model": "METASeed", "version": metaseed.METASEED_VERSION},
+                    "archipelago": {"model": "Archipelag Meta Universum", "version": archipelago.ARCHIPELAGO_VERSION, "islands": len(archipelago.ISLANDS)},
+                    "karma": {"model": "Karma NEON-a", "version": karma.KARMA_VERSION},
+                    "contracts": {"model": "Kontrakty NEON-a", "version": contracts.CONTRACTS_VERSION}}
 
     # -- Q-BRAIN 4D: oś czasu, projekcje, prognozy, symulacje czynów ---------
 
@@ -1749,6 +1835,41 @@ class NeonCore:
         with self.lock:
             return responsibility.audit_view(self.state)
 
+    # -- archipelag, karma i kontrakty karier ----------------------------------
+
+    def archipelago_view(self):
+        with self.lock:
+            archipelago.ensure_archipelago_state(self.state)
+            return {"ok": True, "archipelago": self.state["archipelago"],
+                    "migrations": [dict(m) for m in self.state.get("migrations", [])]}
+
+    def karma_view(self, player):
+        with self.lock:
+            return karma.karma_view(self.state, player)
+
+    def contracts_view(self, player=None):
+        with self.lock:
+            view = contracts.contracts_view(self.state, player=player)
+            self.save()
+            return view
+
+    def contracts_accept(self, player, contract_id):
+        with self.lock:
+            result = contracts.accept_contract(self.state, player, contract_id,
+                                               responsibility_module=responsibility)
+            if result.get("ok"):
+                self.save()
+            return result
+
+    def contracts_complete(self, player, contract_id):
+        with self.lock:
+            result = contracts.complete_contract(self.state, player, contract_id,
+                                                 karma_module=karma,
+                                                 responsibility_module=responsibility)
+            if result.get("ok"):
+                self.save()
+            return result
+
     # -- ewolucja z samokrytycyzmem -------------------------------------------
 
     def evolve(self):
@@ -2014,6 +2135,16 @@ class NeonCore:
         apply_rng = random.Random(seed + best_index * 100003)
         species_changes, new_species, region_changes = self._apply_variant(best_index, apply_rng)
         state["event"] = daily_event_for(now.date(), regions=state["regions"])
+        # Karma wraca w czasie: powroty zaplanowane na to pokolenie aktywują efekty.
+        karma_returns = karma.process_due_returns(state, responsibility_module=responsibility)
+        if karma_returns:
+            state["event"] = dict(state["event"])
+            state["event"]["karma_returns"] = karma_returns
+        # Migracje stworzeń zgodne z archipelagiem (morze/most/portal; kruki latają).
+        state["migrations"] = archipelago.plan_migrations(
+            state["species"], state["regions"],
+            affinity_fn=lambda sp, rg: qbrain4d._species_region_affinity(sp, rg))
+        contracts.refresh_contracts(state)
         self._refresh_portals()
         if state["event"].get("seismic"):
             # Wstrząs zmienia region: szczeliny runiczne (+magia), -roślinność.
@@ -2201,6 +2332,8 @@ class NeonCore:
             + (f"Nowy gatunek: {new_species['name']} (fitness {new_species['fitness']:.2f}). "
                if new_species else "")
             + f"Korekta algorytmu: {adjustment['adjustment']}. "
+            + (f"Powroty karmy: {', '.join(r['player'] + ' (' + r['effect'] + ')' for r in karma_returns)}. " if karma_returns else "")
+            + (f"Migracje archipelagu: {', '.join(m['species'] + ' ' + str(m['from_island']) + '->' + str(m['to_island']) + ' (' + m['mode'] + ')' for m in state.get('migrations', []))}. " if state.get('migrations') else "")
             + sci_decision["self_criticism_sentence"]
         )
         admin_message = self._append_admin_message(state, "NEON", admin_text)
@@ -2238,6 +2371,10 @@ class NeonCore:
                 for s in state["species"]
             ],
             "species_changes": species_changes,
+            "migrations": [dict(m) for m in state.get("migrations", [])],
+            "karma_returns": karma_returns,
+            "karma": karma.karma_summary(state),
+            "contracts": contracts.contracts_summary(state),
             "new_species": new_species,
             "regions": [dict(r) for r in state["regions"]],
             "region_changes": region_changes,
@@ -2342,6 +2479,12 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
             ))
         elif path == "/reputation":
             self._handle_reputation(core, query)
+        elif path == "/karma":
+            self._handle_karma(core, query)
+        elif path == "/contracts":
+            self._handle_contracts(core, query)
+        elif path == "/archipelago":
+            self._send_json(200, core.archipelago_view())
         elif path == "/qpy/program":
             self._send_json(200, core.qpy_program())
         elif path == "/qpy/conflicts":
@@ -2398,6 +2541,11 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
                     "POST /deed",
                     "POST /witness",
                     "GET /reputation",
+                    "GET /karma?player=",
+                    "GET /contracts?player=",
+                    "POST /contracts/accept",
+                    "POST /contracts/complete",
+                    "GET /archipelago",
                     "POST /earthquake",
                     "POST /evolve",
                     "GET /qbrain/timeline",
@@ -2430,7 +2578,7 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
                     "POST /admin/messages",
                 ],
             })
-        elif path in ("/deed", "/witness", "/evolve", "/earthquake", "/qbrain/project", "/qbrain/simulate-deed", "/qpy/evaluate", "/qpy/node", "/qpy/edge", "/sci/claim", "/sci/critique", "/sci/verify", "/sci/cycle", "/metaseed/cycle", "/responsibility/decision", "/responsibility/evaluate"):
+        elif path in ("/deed", "/witness", "/evolve", "/earthquake", "/qbrain/project", "/qbrain/simulate-deed", "/qpy/evaluate", "/qpy/node", "/qpy/edge", "/sci/claim", "/sci/critique", "/sci/verify", "/sci/cycle", "/metaseed/cycle", "/responsibility/decision", "/responsibility/evaluate", "/contracts/accept", "/contracts/complete"):
             self._send_error_json(405, f"Metoda GET niedozwolona dla {path}; użyj POST.")
         else:
             self._send_error_json(404, f"Nieznana ścieżka: {path}")
@@ -2470,14 +2618,55 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
             self._handle_responsibility_decision(core)
         elif path == "/responsibility/evaluate":
             self._handle_responsibility_evaluate(core)
+        elif path == "/contracts/accept":
+            self._handle_contracts_accept(core)
+        elif path == "/contracts/complete":
+            self._handle_contracts_complete(core)
         elif path == "/admin/messages":
             self._handle_admin_message(core)
-        elif path in ("/health", "/world-state", "/reputation", "/qbrain/timeline", "/qbrain/forecast", "/qpy/program", "/qpy/conflicts", "/sci/claims", "/sci/errors", "/sci/status", "/metaseed/state", "/metaseed/memory", "/metaseed/plan", "/responsibility/decisions", "/responsibility/decision", "/responsibility/errors", "/responsibility/audit"):
+        elif path in ("/health", "/world-state", "/reputation", "/karma", "/contracts", "/archipelago", "/qbrain/timeline", "/qbrain/forecast", "/qpy/program", "/qpy/conflicts", "/sci/claims", "/sci/errors", "/sci/status", "/metaseed/state", "/metaseed/memory", "/metaseed/plan", "/responsibility/decisions", "/responsibility/decision", "/responsibility/errors", "/responsibility/audit"):
             self._send_error_json(405, f"Metoda POST niedozwolona dla {path}; użyj GET.")
         else:
             self._send_error_json(404, f"Nieznana ścieżka: {path}")
 
     # -- endpointy -------------------------------------------------------------
+
+    def _handle_karma(self, core, query):
+        player_values = query.get("player") or []
+        player = player_values[0].strip() if player_values else ""
+        if not player:
+            self._send_error_json(400, "Brak gracza (parametr 'player', np. /karma?player=Marcus).")
+            return
+        self._send_json(200, core.karma_view(player))
+
+    def _handle_contracts(self, core, query):
+        player_values = query.get("player") or []
+        player = player_values[0].strip() if player_values else None
+        self._send_json(200, core.contracts_view(player=player or None))
+
+    def _handle_contracts_accept(self, core):
+        payload = self._read_json_body()
+        if payload is None:
+            return
+        player = str(payload.get("player") or "").strip()
+        contract_id = str(payload.get("contract_id") or payload.get("id") or "").strip()
+        if not player or not contract_id:
+            self._send_error_json(400, "Wymagane pola: 'player' i 'contract_id'.")
+            return
+        result = core.contracts_accept(player, contract_id)
+        self._send_json(200 if result.get("ok") else 400, result)
+
+    def _handle_contracts_complete(self, core):
+        payload = self._read_json_body()
+        if payload is None:
+            return
+        player = str(payload.get("player") or "").strip()
+        contract_id = str(payload.get("contract_id") or payload.get("id") or "").strip()
+        if not player or not contract_id:
+            self._send_error_json(400, "Wymagane pola: 'player' i 'contract_id'.")
+            return
+        result = core.contracts_complete(player, contract_id)
+        self._send_json(200 if result.get("ok") else 400, result)
 
     def _handle_responsibility_decision(self, core):
         payload = self._read_json_body()
@@ -2540,6 +2729,12 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
             client_morality=client_morality,
             client_timestamp=payload.get("timestamp"),
             witnesses=witnesses,
+            target_id=payload.get("target_id", payload.get("target")),
+            target_kind=payload.get("target_kind"),
+            self_defense=bool(payload.get("self_defense", False)),
+            silent=bool(payload.get("silent", False)),
+            captured_alive=bool(payload.get("captured_alive", False)),
+            method=payload.get("method"),
         )
         self._send_json(200, result)
 
@@ -2870,6 +3065,7 @@ def main(argv=None):
     print(f"Nasłuch: http://{args.host}:{args.port}", flush=True)
     print(f"Stan świata: {STATE_PATH} (pokolenie {core.health()['generation']})", flush=True)
     print("Endpointy: GET /health, GET /world-state, POST /deed, POST /witness, GET /reputation,", flush=True)
+    print("           GET /karma, GET /contracts, POST /contracts/accept, POST /contracts/complete, GET /archipelago,", flush=True)
     print("           POST /earthquake, POST /evolve,", flush=True)
     print("           GET /qbrain/timeline, POST /qbrain/project, GET /qbrain/forecast,", flush=True)
     print("           POST /qbrain/simulate-deed, GET /qpy/program, POST /qpy/evaluate,", flush=True)

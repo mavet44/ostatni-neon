@@ -138,6 +138,14 @@ AProceduralWorldGenerator::FEffectiveCounts AProceduralWorldGenerator::ComputeCo
 	// Kruki runiczne: wybrzeże Gdańska i regiony o wysokiej magii.
 	Counts.Crows = (Definition.Biome == EWorldBiome::Coast || Definition.Biome == EWorldBiome::Lakes || State.MagicLevel >= 4)
 		? FMath::RoundToInt(Settings.CrowCount * CreatureDensityMultiplier) : 0;
+	// Archipelag: wybrzeża wysp — plaże, klify, zatoki, wraki i porty.
+	// Regiony śródlądowe wyspy (Katowice, Łódź, Kielce) mają mniej wybrzeża.
+	Counts.CoastalRocks = Definition.bCoastal
+		? FMath::RoundToInt(Settings.CoastalRockCount * AreaScale * RockDensityMultiplier) : 0;
+	Counts.BeachWrecks = Definition.bCoastal
+		? FMath::RoundToInt(Settings.BeachWreckCount * AreaScale * RuinDensityMultiplier) : 0;
+	Counts.PortProps = Definition.bCoastal
+		? FMath::RoundToInt(Settings.PortPropCount * RuinDensityMultiplier) : 0;
 
 	return Counts;
 }
@@ -224,6 +232,11 @@ bool AProceduralWorldGenerator::FindPlacementPoint(const FRegionDefinition& Defi
 				Stream.FRandRange(Definition.Bounds.Min.Y, Definition.Bounds.Max.Y), Definition.Center.Z);
 
 		if (!IsFarFromPOIs(Definition, Candidate))
+		{
+			continue;
+		}
+		// Archipelag: obiekty lądowe nigdy nie spawnują się na morzu.
+		if (WorldMap && !WorldMap->IsLocationOnLand(Candidate))
 		{
 			continue;
 		}
@@ -334,6 +347,9 @@ const TCHAR* AProceduralWorldGenerator::GetKindTag(EGeneratedKind Kind)
 	case EGeneratedKind::TownBuilding:	return TEXT("TownBuilding");
 	case EGeneratedKind::RoadsideWreck:	return TEXT("RoadsideWreck");
 	case EGeneratedKind::ViewpointRock:	return TEXT("ViewpointRock");
+	case EGeneratedKind::CoastalRock:	return TEXT("CoastalRock");
+	case EGeneratedKind::BeachWreck:	return TEXT("BeachWreck");
+	case EGeneratedKind::PortProp:		return TEXT("PortProp");
 	default:							return TEXT("Generated");
 	}
 }
@@ -395,9 +411,20 @@ void AProceduralWorldGenerator::ConfigureDestructible(AActor* Actor, EGeneratedK
 		Destruction->MaxDurability = 150.0f;
 		break;
 	case EGeneratedKind::ViewpointRock:
+	case EGeneratedKind::CoastalRock:
 		Destruction->YieldResource = ELastNeonResource::Stone;
 		Destruction->YieldAmount = 4;
 		Destruction->MaxDurability = 140.0f;
+		break;
+	case EGeneratedKind::BeachWreck:
+		Destruction->YieldResource = ELastNeonResource::Scrap;
+		Destruction->YieldAmount = 5;
+		Destruction->MaxDurability = 160.0f;
+		break;
+	case EGeneratedKind::PortProp:
+		Destruction->YieldResource = ELastNeonResource::Scrap;
+		Destruction->YieldAmount = 2;
+		Destruction->MaxDurability = 60.0f;
 		break;
 	}
 	Destruction->Durability = Destruction->MaxDurability;
@@ -519,6 +546,10 @@ void AProceduralWorldGenerator::GenerateRegion(ELastNeonRegion Region)
 	SpawnKind(EGeneratedKind::Wreck, Counts.Wrecks, WreckClass);
 	SpawnKind(EGeneratedKind::RuneStone, Counts.RuneStones, RuneStoneClass);
 	SpawnKind(EGeneratedKind::SeismicCrack, Counts.SeismicCracks, RuneStoneClass);
+	// Wybrzeże wyspy: plaże, klify i wraki (klasy nadpisywalne w Blueprintach).
+	SpawnKind(EGeneratedKind::CoastalRock, Counts.CoastalRocks, CoastalRockClass ? CoastalRockClass : RockClass);
+	SpawnKind(EGeneratedKind::BeachWreck, Counts.BeachWrecks, BeachWreckClass ? BeachWreckClass : WreckClass);
+	SpawnKind(EGeneratedKind::PortProp, Counts.PortProps, PortPropClass ? PortPropClass : WreckClass);
 
 	// --- Miasta i miasteczka: klastry budynków wokół POI Town/Village ---
 	// Centrum miasta (POI Town w środku regionu) jest gęstsze niż
@@ -732,7 +763,8 @@ void AProceduralWorldGenerator::GenerateRegion(ELastNeonRegion Region)
 		}
 	}
 
-	// Kruki runiczne: latają wysoko nad regionem.
+	// Kruki runiczne: latają wysoko nad regionem; jako jedyne stworzenia
+	// mogą przelatywać nad morzem między wyspami (migracja lotem).
 	for (int32 Index = 0; Index < Counts.Crows && SpawnedCount < MaxActorsPerRegion; ++Index)
 	{
 		FVector Location;
@@ -785,6 +817,8 @@ void AProceduralWorldGenerator::UpdateActiveRegions()
 	}
 
 	// Zestaw docelowy: region gracza + sąsiedzi do ActiveRegionRadius kroków.
+	// Sąsiedztwa są wyspowe (BuildSeaNetwork): streaming per wyspa, morze
+	// nie aktywuje regionów lądowych drugiej strony cieśniny.
 	TSet<ELastNeonRegion> DesiredRegions;
 	DesiredRegions.Add(WorldMap->GetCurrentPlayerRegion());
 	TArray<ELastNeonRegion> Frontier = { WorldMap->GetCurrentPlayerRegion() };

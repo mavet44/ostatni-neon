@@ -8,6 +8,44 @@
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnFateChanged, EFatePath, NewPath, float, MoralityScore);
 
 /**
+ * Kontekst czynu zabójstwa/pojmania: NEON jako karma rozlicza go
+ * w rdzeniu (weryfikacja kontraktów, powrót karmy w czasie), a plotka
+ * widzi go tylko przy świadkach. Ciche zabójstwo bez świadków nie
+ * zmienia reputacji NPC, ale karma zna prawdę.
+ */
+USTRUCT(BlueprintType)
+struct FKillDeedContext
+{
+	GENERATED_BODY()
+
+	/** Cel: NPC (npc_trader_krakow), gracz (player:Nazwa) albo stworzenie. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString TargetId;
+
+	/** "npc", "player" albo "creature". */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString TargetKind = TEXT("npc");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bSelfDefense = false;
+
+	/** Ciche zabójstwo: skradanie i brak świadków (brak plotki). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bSilent = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bCapturedAlive = false;
+
+	/** Metoda: "weapon", "poison", "capture", "creature". */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString Method = TEXT("weapon");
+
+	/** Liczba świadków w promieniu 30 m (plotka rusza tylko przy > 0). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 Witnesses = 0;
+};
+
+/**
  * System losu: czyny gracza zmieniają moralność; świat reaguje inaczej
  * na gracza niewinnego i czystego niż na winnego i nieczystego.
  * NEON czyta ten komponent przy dostrajaniu fabuły.
@@ -39,6 +77,15 @@ public:
 	/** Rejestracja czynu: tylko autorytet (serwer waliduje czyny graczy). */
 	UFUNCTION(BlueprintCallable, Category = "Fate")
 	void RegisterDeed(ELastNeonDeed Deed);
+
+	/**
+	 * Rejestracja czynu zabójstwa/pojmania z kontekstem: los, karma
+	 * NEON-a (rdzeń), kontrakty i plotka (tylko przy świadkach).
+	 * Wolność zabijania: świat nie blokuje zabójstw, rozlicza je.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Fate")
+	void RegisterKillDeed(ELastNeonDeed Deed, const FString& TargetId, const FString& TargetKind,
+		bool bSelfDefense, bool bSilent, bool bCapturedAlive, const FString& Method);
 
 	UFUNCTION(BlueprintPure, Category = "Fate")
 	EFatePath GetFatePath() const;

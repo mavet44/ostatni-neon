@@ -54,6 +54,8 @@ namespace LastNeon.Quests
         public int rewardAmount = 2;
         public string requiredFatePath = "";   // "", "Clean", "Guilty" (redemption)
         public string region = "";
+        public string giverNpcId = "";         // NPC zlecajacy: jego smierc zmienia/przerywa zadanie
+        public string failReason = "";         // powod przepadniecia (smierc zlecajacego itd.)
         public QuestState state = QuestState.Available;
 
         public bool AllObjectivesComplete()
@@ -74,6 +76,7 @@ namespace LastNeon.Quests
 
         public event Action<QuestDefinition> OnQuestAccepted;
         public event Action<QuestDefinition> OnQuestCompleted;
+        public event Action<QuestDefinition> OnQuestFailed;
         public event Action<QuestDefinition, QuestObjective> OnObjectiveProgress;
 
         private void Awake()
@@ -223,6 +226,79 @@ namespace LastNeon.Quests
                 }
                 if (quest.AllObjectivesComplete()) CompleteQuest(quest);
             }
+        }
+
+        /// <summary>Zadanie przepada (np. smierc zlecajacego NPC). NEON moze dostroic fabule zamiennikiem.</summary>
+        public void FailQuest(QuestDefinition quest, string reason)
+        {
+            if (quest == null || quest.state == QuestState.Completed || quest.state == QuestState.Failed) return;
+            quest.state = QuestState.Failed;
+            quest.failReason = reason ?? "Zadanie przepadło.";
+            OnQuestFailed?.Invoke(quest);
+        }
+
+        /// <summary>
+        /// Smierc NPC: zadania zlecajacego przepadaja albo zmieniaja sie w odkupienie
+        /// (NEON dostraja fabule: pochowek i pomoc rodzinie zmarlego). Cele Kill na zmarlego zaliczaja sie.
+        /// </summary>
+        public void OnNpcDied(string npcId, string npcRole, string region, bool killedByPlayer)
+        {
+            if (string.IsNullOrEmpty(npcId)) return;
+            var replacements = new List<QuestDefinition>();
+            foreach (var quest in quests)
+            {
+                if (quest == null) continue;
+                // Cele zabicia zmarlego NPC: zaliczone (takze kontraktowo - weryfikuje ContractSystem).
+                if (quest.state == QuestState.Active)
+                {
+                    foreach (var obj in quest.objectives)
+                    {
+                        if (obj.type == ObjectiveType.Kill && string.Equals(obj.targetId, npcId, StringComparison.OrdinalIgnoreCase))
+                            obj.progress = obj.required;
+                    }
+                    if (quest.AllObjectivesComplete()) { CompleteQuest(quest); continue; }
+                }
+                // Zadania zlecajacego: martwy zleceniodawca nie odbierze zadania.
+                bool giverDied = string.Equals(quest.giverNpcId, npcId, StringComparison.OrdinalIgnoreCase);
+                bool rescueTargetDied = quest.state == QuestState.Active && quest.objectives.Exists(o =>
+                    o.type == ObjectiveType.Rescue && string.Equals(o.targetId, npcId, StringComparison.OrdinalIgnoreCase));
+                if (!giverDied && !rescueTargetDied) continue;
+                if (quest.state != QuestState.Active && quest.state != QuestState.Available) continue;
+
+                if (killedByPlayer && quest.state == QuestState.Active)
+                {
+                    // NEON dostraja fabule: zamiast nagrody - odkupienie (pochowek + pomoc bliskim).
+                    FailQuest(quest, "Zleceniodawca nie żyje. NEON zmienia twój los: odkup winę.");
+                    replacements.Add(new QuestDefinition
+                    {
+                        id = "atonement_" + npcId + "_" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                        title = "Odkupienie: " + region,
+                        description = "NEON widział śmierć. Pochowaj ciało i pomóż bliskim zmarłego w regionie " + region + ".",
+                        category = QuestCategory.Redemption,
+                        region = region,
+                        xpReward = 120,
+                        rewardResource = "Rune",
+                        rewardAmount = 1,
+                        state = QuestState.Active,
+                        objectives =
+                        {
+                            new QuestObjective { type = ObjectiveType.Rescue, targetId = "NPC", required = 2 },
+                            new QuestObjective { type = ObjectiveType.Visit, targetId = region, required = 1 }
+                        }
+                    });
+                }
+                else
+                {
+                    FailQuest(quest, "Zleceniodawca nie żyje. Zadanie przepadło.");
+                }
+            }
+            foreach (var replacement in replacements)
+            {
+                quests.Add(replacement);
+                OnQuestAccepted?.Invoke(replacement);
+            }
+            if (replacements.Count > 0 && NeonVoice.Instance != null)
+                NeonVoice.Instance.Speak("NEON: Śmierć zmienia opowieść. Dałem ci drogę odkupienia — idź nią, jeśli chcesz.");
         }
 
         private void CompleteQuest(QuestDefinition quest)

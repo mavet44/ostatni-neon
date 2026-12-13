@@ -30,6 +30,35 @@ namespace LastNeon.Core
         public float mana = 100f;
         public string savedUtc;
 
+        // --- Archipelag / lodz (BoatTravel) ---
+        public int boatType = -1;              // -1 = brak lodzi, inaczej (int)BoatType
+        public float boatHealth = 100f;
+
+        // --- Karma NEON-a (KarmaSystem): los = kim jestes, karma = co wraca ---
+        public int karmaScore;                 // -100..100
+        public int[] karmaPendingAmounts = new int[0];   // odlozone powroty karmy
+        public float[] karmaPendingDue = new float[0];   // termin powrotu (minuty czasu gry)
+
+        // --- Bron (WeaponSystem) ---
+        public string[] ownedWeaponIds = new string[0];
+        public int[] weaponUpgradeLevels = new int[0];
+        public int[] weaponElements = new int[0];        // (int)ElementType per bron
+        public string equippedWeaponId = "";
+        public int[] ammoCounts = new int[3];            // Arrow, Bolt, Bullet
+        public int poisonCharges;                        // ladunki trucizny na broni
+        public int poisonType;                           // (int)PoisonType
+
+        // --- Kariery i kontrakty (ContractSystem) ---
+        public int careerPath;                           // (int)CareerPath: 0 brak, 1 lowca, 2 zabojca
+        public int hunterReputation;
+        public int assassinReputation;
+        public string[] activeContractTargets = new string[0];
+        public int[] activeContractTypes = new int[0];
+
+        // --- Swiat po smierciach NPC (NpcDeathConsequences) ---
+        public string[] deadNpcIds = new string[0];
+        public string[] capturedNpcIds = new string[0];
+
         public PlayerSaveData()
         {
             for (int i = 0; i < hotbar.Length; i++) hotbar[i] = -1;

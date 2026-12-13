@@ -11,14 +11,16 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPlayerRegionChanged, ELastNeonRe
 /**
  * Mapa świata Meta Universum — podsystem świata Last Neon.
  *
- * Etap 4 (decyzja NEON-a, pokolenie 4): JEDEN CIĄGŁY otwarty świat
- * w stylu GTA 6 — cała Polska, 19 regionów wojewódzkich po 1,5 x 1,5 km
- * połączonych terenem: sieć dróg (główny sposób podróży), miasta jako
- * gęste centra, miasteczka powiatowe, wioski, lasy, góry na południu,
- * niziny, rzeki i wybrzeże Bałtyku na północy. Brak ekranów ładowania
- * między regionami: World Partition strumieniuje komórki wokół gracza,
- * a generator proceduralny aktywuje region gracza i sąsiadów.
- * Portale NEON-a są rzadką, magiczną alternatywą dla dróg.
+ * Archipelag (decyzja Wiktora): 19 regionów na 7 wyspach rozdzielonych
+ * morzem — Południowa, Centralna, Zachodnia, Północna, Jezior, Puszczy
+ * i Wschodnia. Natura dominuje: lasy, puszcza, rzeki, jeziora i morze;
+ * miasta są wyspami cywilizacji w zieleni i wodzie, a brutalistyczne
+ * ruiny porasta roślinność. Drogi łączą regiony wewnątrz wyspy; między
+ * wyspami podróżuje się statkami z portów (trasy morskie), mostami
+ * między bliskimi wyspami oraz portalami NEON-a (rzadka alternatywa).
+ * World Partition strumieniuje komórki per wyspa; morze jest otwartą
+ * wodą (pływanie, nurkowanie) bez ekranów ładowania. Zwiedzenie
+ * archipelagu zajmuje ok. 5 godzin.
  *
  * Układ mapy (+X = północ, +Y = wschód): siatka komórek 200000 cm;
  * środki regionów w BuildRegionDefinitions. Komórki bez regionu to
@@ -181,6 +183,73 @@ public:
 	UFUNCTION(BlueprintPure, Category = "WorldMap|Portals")
 	bool FindPortalRoute(FName PortalName, FPortalRoute& OutRoute) const;
 
+	// --- Archipelag: wyspy, morze, porty, trasy morskie, mosty ---
+
+	/** Wszystkie wyspy archipelagu. */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	TArray<FIslandDefinition> GetIslands() const { return Islands; }
+
+	/** Definicja wyspy; brak = false. */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	bool GetIslandDefinition(EIslandId Island, FIslandDefinition& OutDefinition) const;
+
+	/** Wyspa regionu. */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	EIslandId GetIslandForRegion(ELastNeonRegion Region) const { return ::GetIslandForRegion(Region); }
+
+	/** Regiony wyspy. */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	TArray<ELastNeonRegion> GetRegionsOnIsland(EIslandId Island) const;
+
+	/** Czy dwa regiony leżą na tej samej wyspie (podróż lądem). */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	bool IsSameIsland(ELastNeonRegion A, ELastNeonRegion B) const { return GetIslandForRegion(A) == GetIslandForRegion(B); }
+
+	/** Czy punkt leży na lądzie wyspy (region albo pas wybrzeża); inaczej morze. */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	bool IsLocationOnLand(FVector Location) const;
+
+	/** Czy punkt jest na morzu (pływanie/nurkowanie, mokry gracz i zimno). */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	bool IsSeaLocation(FVector Location) const { return !IsLocationOnLand(Location); }
+
+	/** Wyspa punktu (najbliższa wyspa dla punktów na morzu). */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	EIslandId GetIslandAtLocation(FVector Location) const;
+
+	/** Wszystkie porty archipelagu. */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	TArray<FSeaPort> GetPorts() const { return Ports; }
+
+	/** Porty wyspy. */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	TArray<FSeaPort> GetPortsOnIsland(EIslandId Island) const;
+
+	/** Najbliższy port punktu (tablica ogłoszeń łowców, statki). */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	bool GetNearestPort(FVector Location, FSeaPort& OutPort) const;
+
+	/** Wszystkie trasy morskie. */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	TArray<FSeaRoute> GetSeaRoutes() const { return SeaRoutes; }
+
+	/** Wszystkie mosty między wyspami. */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	TArray<FIslandBridge> GetBridges() const { return Bridges; }
+
+	/**
+	 * Pełna trasa podróży w archipelagu (Dijkstra po czasie): drogi wyspy,
+	 * trasy morskie, mosty i opcjonalnie portale NEON-a. Zwraca odcinki
+	 * z trybem podróży i łączny czas (sekundy gry).
+	 */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	bool FindTravelRoute(ELastNeonRegion From, ELastNeonRegion To, bool bAllowPortals,
+		TArray<FTravelLeg>& OutLegs, float& OutTotalSeconds) const;
+
+	/** Szacowany czas zwiedzenia całego archipelagu (godziny; cel ok. 5 h). */
+	UFUNCTION(BlueprintPure, Category = "WorldMap|Archipelago")
+	float GetArchipelagoExplorationHours() const;
+
 	/** Granice całego ciągłego świata (suma granic regionów). */
 	UFUNCTION(BlueprintPure, Category = "WorldMap")
 	FBox GetWorldBounds() const;
@@ -205,6 +274,8 @@ private:
 	/** Buduje definicje 19 regionów Polski, sieć dróg i portale NEON-a. */
 	void BuildRoadNetwork();
 	void BuildPortalNetwork();
+	/** Wyspy, porty, trasy morskie i mosty archipelagu (po regionach i drogach). */
+	void BuildSeaNetwork();
 	void BuildRegionDefinitions();
 
 	/** Timer co 2 s: region gracza z pozycji lokalnego pawna. */
@@ -216,6 +287,10 @@ private:
 	TMap<ELastNeonRegion, FRegionDefinition> RegionDefinitions;
 	TArray<FWorldRoad> Roads;
 	TArray<FPortalRoute> PortalRoutes;
+	TArray<FIslandDefinition> Islands;
+	TArray<FSeaPort> Ports;
+	TArray<FSeaRoute> SeaRoutes;
+	TArray<FIslandBridge> Bridges;
 	TArray<ELastNeonRegion> AllRegions;
 
 	FTimerHandle RegionTrackingTimer;

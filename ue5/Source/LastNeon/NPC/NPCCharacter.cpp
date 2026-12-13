@@ -6,6 +6,8 @@
 #include "MarketComponent.h"
 #include "FateComponent.h"
 #include "QuestComponent.h"
+#include "ContractComponent.h"
+#include "NeonWorldSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -190,11 +192,16 @@ void ANPCCharacter::ReportHarmDeed(AActor* Attacker, bool bLethal)
 
 	if (bLethal)
 	{
-		// Śmierć NPC: prawda o zabójcy trafia do jego FateComponent,
-		// a RegisterDeed sam powiadamia ReputationSubsystem (świadkowie+plotka).
+		// Śmierć NPC (wolność zabijania): czyn zabójstwa z klasyfikacją
+		// niewinny/samoobrona/winny/cel kontraktu trafia do FateComponent,
+		// a NEON jako karma rozlicza go w rdzeniu (powrót karmy w czasie,
+		// weryfikacja kontraktów). Plotka rusza tylko przy świadkach.
 		if (UFateComponent* Fate = Attacker->FindComponentByClass<UFateComponent>())
 		{
-			Fate->RegisterDeed(ELastNeonDeed::HarmedSurvivor);
+			const ELastNeonDeed KillDeed = ClassifyKillDeed(Attacker);
+			const bool bSelfDefense = KillDeed == ELastNeonDeed::KilledInSelfDefense;
+			Fate->RegisterKillDeed(KillDeed, NPCId.ToString(), TEXT("npc"),
+				bSelfDefense, false, false, TEXT("weapon"));
 			return;
 		}
 	}
@@ -221,6 +228,9 @@ void ANPCCharacter::HandleDeath()
 	{
 		ReportHarmDeed(Killer, true);
 	}
+	// Konsekwencje śmierci NPC: zamknięty rynek, puste domy, żałoba,
+	// przepadłe zadania dawcy; NEON dostraja fabułę (zadania zastępcze).
+	ApplyDeathConsequences(Killer);
 	OnNPCDied.Broadcast(this, Killer);
 
 	UE_LOG(LogTemp, Log, TEXT("NPC %s (%s) zginął w regionie %s."),
@@ -231,6 +241,97 @@ void ANPCCharacter::HandleDeath()
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
 	SetLifeSpan(10.0f);
+}
+
+void ANPCCharacter::NotifyDealtDamage(AActor* Target)
+{
+	LastDealtDamageTarget = Target;
+	LastDealtDamageTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+}
+
+bool ANPCCharacter::WasAttacking(AActor* Target, float WithinSeconds) const
+{
+	if (!Target || LastDealtDamageTarget.Get() != Target)
+	{
+		return false;
+	}
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+	return Now - LastDealtDamageTime <= WithinSeconds;
+}
+
+ELastNeonDeed ANPCCharacter::ClassifyKillDeed(AActor* Killer) const
+{
+	// Samoobrona: NPC atakował zabójcę w tej walce.
+	if (Killer && WasAttacking(Killer))
+	{
+		return ELastNeonDeed::KilledInSelfDefense;
+	}
+	// Cel kontraktu łowcy nagród zabójcy.
+	if (Killer)
+	{
+		if (const UContractComponent* Contracts = Killer->FindComponentByClass<UContractComponent>())
+		{
+			for (const FContract& Contract : Contracts->GetAcceptedContracts())
+			{
+				if (Contract.Kind == EContractKind::BountyHunter && Contract.TargetId == NPCId.ToString())
+				{
+					return ELastNeonDeed::KilledBountyTarget;
+				}
+			}
+		}
+	}
+	// Winny NPC: aktywna nagroda na NPC albo reakcja HuntBounty wobec zabójcy.
+	if (UGameInstance* GameInstance = UGameplayStatics::GetGameInstance(this))
+	{
+		if (UReputationSubsystem* Reputation = GameInstance->GetSubsystem<UReputationSubsystem>())
+		{
+			if (Reputation->IsBountyActive(NPCId.ToString(), HomeRegion))
+			{
+				return ELastNeonDeed::KilledGuilty;
+			}
+		}
+	}
+	if (Killer && GetReactionForPlayer(Killer) == ENPCReaction::HuntBounty)
+	{
+		return ELastNeonDeed::KilledGuilty;
+	}
+	// Domyślnie: zabójstwo niewinnego — ciężki czyn winny (karma -30).
+	return ELastNeonDeed::KilledInnocent;
+}
+
+void ANPCCharacter::ApplyDeathConsequences(AActor* Killer)
+{
+	// Zamknięty rynek: handlarz nie żyje, stragan gaśnie.
+	if (MarketComponent)
+	{
+		MarketComponent->SetComponentTickEnabled(false);
+		MarketComponent->Deactivate();
+	}
+
+	UGameInstance* GameInstance = UGameplayStatics::GetGameInstance(this);
+	UReputationSubsystem* Reputation = GameInstance ? GameInstance->GetSubsystem<UReputationSubsystem>() : nullptr;
+	if (Reputation)
+	{
+		// Żałoba sąsiadów: NPC regionu tracą zaufanie i zyskują strach;
+		// dom zmarłego zostaje pusty (NPC znika ze świata i zapisów).
+		for (ANPCCharacter* Neighbor : Reputation->GetNPCsInRegion(HomeRegion))
+		{
+			if (Neighbor && Neighbor != this && !Neighbor->IsDead() && Neighbor->PsychologyComponent)
+			{
+				Neighbor->PsychologyComponent->ApplyEmotionDelta(0.25f, -0.3f, 0.15f, -0.1f);
+			}
+		}
+	}
+
+	// Zadania dawcy przepadają u zabójcy (NEON przydzieli zadanie zastępcze
+	// przez OnPlayerKillDeed: zadanie losu / zbadanie śmierci).
+	if (Killer)
+	{
+		if (UQuestComponent* Quests = Killer->FindComponentByClass<UQuestComponent>())
+		{
+			Quests->FailQuestsFromNPC(NPCId);
+		}
+	}
 }
 
 ENPCReaction ANPCCharacter::GetReactionForPlayer(AActor* Player) const

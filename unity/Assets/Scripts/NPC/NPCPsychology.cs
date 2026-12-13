@@ -48,6 +48,16 @@ namespace LastNeon.NPC
         public NpcRole role = NpcRole.Survivor;
         public string homeRegion = "BielskoBiala";
 
+        [Header("Relacje i zaloba (smierc bliskich ma konsekwencje)")]
+        [Tooltip("Id bliskich NPC (rodzina/przyjaciele): ich smierc wywoluje zalobe i wrogosc.")]
+        public string[] closeNpcIds = new string[0];
+        [Range(0f, 1f)] public float grief; // zaloba po smierci bliskiej osoby (zanika powoli)
+
+        [Header("List gonczy (kontrakty lowcow nagrod)")]
+        public bool isWanted;               // winny NPC z nagroda za glowe
+        public int wantedRewardScrap;       // nagroda (zlom) za pojmanie/zabicie
+        public string wantedReason = "";    // np. "kradziez", "zabojstwo"
+
         [Header("Traits (deterministic from npcId + role preset)")]
         public PersonalityTraits traits;
 
@@ -77,7 +87,8 @@ namespace LastNeon.NPC
             float dt = Time.deltaTime;
             // Emotions decay toward trait-driven baselines.
             fear = Mathf.MoveTowards(fear, traits.fearfulness * 0.3f, dt * 0.05f);
-            anger = Mathf.MoveTowards(anger, 0f, dt * 0.03f);
+            anger = Mathf.MoveTowards(anger, grief * 0.5f, dt * 0.03f); // zaloba podtrzymuje gniew
+            grief = Mathf.MoveTowards(grief, 0f, dt * 0.004f);          // zaloba zanika bardzo powoli
             gratitude = Mathf.MoveTowards(gratitude, 0f, dt * 0.02f);
             trust = Mathf.MoveTowards(trust, 0.3f + traits.empathy * 0.2f, dt * 0.01f);
 
@@ -197,6 +208,31 @@ namespace LastNeon.NPC
             }
         }
 
+        public bool IsCloseTo(string otherNpcId)
+        {
+            if (string.IsNullOrEmpty(otherNpcId) || closeNpcIds == null) return false;
+            for (int i = 0; i < closeNpcIds.Length; i++)
+                if (closeNpcIds[i] == otherNpcId) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Smierc bliskiego NPC: zaloba, strach i gniew. Swiadek zbrodni pamieta zabojce;
+        /// bez swiadkow zaloba jest cicha (gniew bez celu, wiekszy strach).
+        /// </summary>
+        public void OnCloseNpcDied(string deadNpcId, bool killerKnown)
+        {
+            grief = 1f;
+            fear = Mathf.Clamp01(fear + 0.35f);
+            anger = Mathf.Clamp01(anger + (killerKnown ? 0.6f : 0.25f));
+            trust = Mathf.Clamp01(trust - (killerKnown ? 0.4f : 0.1f));
+            if (killerKnown)
+                WitnessDeed("KillNPC", -10f);
+            else
+                HearRumour("KillNPC", -6f, 0.8f);
+            RecalculateEvaluation();
+        }
+
         private void RecalculateEvaluation()
         {
             float sum = 0f;
@@ -211,7 +247,24 @@ namespace LastNeon.NPC
             float justiceBias = 1f + (traits.justice - 0.5f) * 0.4f;
             float empathyBias = 1f + (traits.empathy - 0.5f) * 0.3f;
             float raw = sum * (sum < 0f ? justiceBias : empathyBias);
-            PlayerEvaluation = Mathf.Clamp(raw * 4f, -100f, 100f);
+
+            // Kariery: lowcy nagrod szanowani przez sprawiedliwych, znani zabojcy budza strach.
+            float careerBias = 0f;
+            LastNeon.Quests.ContractSystem contracts = LastNeon.Quests.ContractSystem.Instance;
+            if (contracts != null)
+            {
+                if (contracts.Career == LastNeon.Quests.CareerPath.BountyHunter && contracts.HunterRank >= 1)
+                    careerBias += traits.justice > 0.5f ? 10f : 3f;
+                if (contracts.AssassinKnown)
+                    careerBias -= traits.empathy > 0.5f ? 16f : 8f;
+            }
+            // Karma NEON-a: NPC czuja cieżar karmy gracza, choc nie znaja prawdy o czynach.
+            LastNeon.NEON.KarmaSystem karma = LastNeon.NEON.KarmaSystem.Instance;
+            if (karma != null) careerBias += karma.NpcTrustBonus * 0.5f;
+            // Zaloba: NPC w zalobie oceniaja swiat (i gracza) surowiej.
+            careerBias -= grief * 12f;
+
+            PlayerEvaluation = Mathf.Clamp(raw * 4f + careerBias, -100f, 100f);
             EvaluationConfidence = Mathf.Clamp01(evidence / 6f);
         }
 
@@ -245,15 +298,30 @@ namespace LastNeon.NPC
         }
 
         // ------------------------------------------------ dialogue
-        /// <summary>Picks a Polish line matching the perceived fate path.</summary>
+        /// <summary>Picks a Polish line matching the perceived fate path (zaloba ma pierwszenstwo).</summary>
         public string GetDialogueLine()
         {
+            if (grief > 0.5f)
+            {
+                int gidx = Mathf.Abs(StableHash(npcId) + Mathf.FloorToInt(Time.time / 30f)) % GriefLines.Length;
+                return GriefLines[gidx];
+            }
             string path = PerceivedFatePath();
             string[] pool = path == "Clean" ? CleanLines : path == "Guilty" ? GuiltyLines : NeutralLines;
             // Deterministic-ish pick that still varies between visits.
             int idx = Mathf.Abs(StableHash(npcId) + Mathf.FloorToInt(Time.time / 30f)) % pool.Length;
             return pool[idx];
         }
+
+        private static readonly string[] GriefLines =
+        {
+            "Straciłem bliską osobę. Nie mam dziś siły na rozmowy.",
+            "Jego dom stoi pusty. Wciąż czekam, aż wróci... nie wróci.",
+            "NEON widział, co się stało. Karma wróci do zabójcy, prędzej czy później.",
+            "Pochowajmy zmarłych z godnością. To jedyne, co nam zostało.",
+            "Boję się wychodzić po zmroku. Ktoś poluje na naszych.",
+            "Jeśli wiesz, kto to zrobił — powiedz straży. Błagam."
+        };
 
         // 32 Polish dialogue lines: 11 clean, 10 neutral, 11 guilty.
         private static readonly string[] CleanLines =

@@ -7,7 +7,7 @@ using LastNeon.Core;
 
 namespace LastNeon.Player
 {
-    public class EchoCompanion : MonoBehaviour
+    public class EchoCompanion : MonoBehaviour, IDamageable
     {
         [Header("Podazanie")]
         public float followDistance = 2.5f;
@@ -24,6 +24,13 @@ namespace LastNeon.Player
         public PlayerClass EchoClass { get { return PlayerClass.Technik; } } // Technomanta
         public GameObject Owner { get; private set; }
 
+        [Header("Integralność (Echo też może zostać wyłączona)")]
+        public float maxIntegrity = 100f;
+        public float reactivateSeconds = 120f; // NEON reaktywuje Echo (jest programem, nie ciałem)
+        public float Integrity { get; private set; }
+        public bool IsOnline { get { return Integrity > 0f; } }
+        private float _offlineTimer;
+
         public event Action<string> OnEchoMessage;
 
         private SurvivalStats _ownerStats;
@@ -33,6 +40,24 @@ namespace LastNeon.Player
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
+            Integrity = maxIntegrity;
+        }
+
+        /// <summary>Obrazenia Echo: integralnosc spada; przy 0 Echo wylacza sie, NEON ja reaktywuje.</summary>
+        public void TakeDamage(float amount, GameObject source)
+        {
+            if (!IsOnline || amount <= 0f) return;
+            Integrity = Mathf.Max(0f, Integrity - amount);
+            if (Integrity <= 0f)
+            {
+                _offlineTimer = reactivateSeconds;
+                Say("Echo offline... NEON mnie przywróci. Uważaj na siebie.");
+                if (_controller != null) _controller.enabled = false;
+            }
+            else
+            {
+                Say("Uszkodzenie integralności: " + Integrity.ToString("0") + "%");
+            }
         }
 
         public void SetOwner(GameObject owner)
@@ -44,6 +69,17 @@ namespace LastNeon.Player
 
         private void Update()
         {
+            if (!IsOnline)
+            {
+                _offlineTimer -= Time.deltaTime;
+                if (_offlineTimer <= 0f)
+                {
+                    Integrity = maxIntegrity;
+                    if (_controller != null) _controller.enabled = true;
+                    Say("Echo online. NEON przywrócił moją integralność.");
+                }
+                return;
+            }
             if (Owner == null) return;
             FollowOwner();
             ApplyAura();

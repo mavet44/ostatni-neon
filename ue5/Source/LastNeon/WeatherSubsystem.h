@@ -23,6 +23,7 @@ enum class ELastNeonWeather : uint8
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnWeatherChanged, ELastNeonWeather, OldWeather, ELastNeonWeather, NewWeather);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWetnessChanged, float, Wetness);
 
 /**
  * Podsystem pogody Last Neon.
@@ -35,9 +36,16 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnWeatherChanged, ELastNeonWeather
  * Temperatura regionu zależy od pory roku, regionu, stanu regionu NEON-a
  * (neon grzeje, roślinność chłodzi), pory doby i samej pogody.
  *
- * Efekty wizualne: opcjonalne systemy Niagara spawnowane okresowo przy graczu.
- * Assety FX przypisuje się na podklasie Blueprint tego podsystemu albo
- * w konfiguracji — bez assetów system działa czysto logicznie.
+ * Wizja artystyczna Wiktora — cyfrowy świat natury, deszczu i wody:
+ * pogoda deszczowa DOMINUJE (jak w Q-BRAIN rdzenia), powierzchnie są
+ * mokre (odbicia, kałuże — parametr Wetness dla materiałów), nad wodą
+ * archipelagu stoi mgła, a woda jest żywiołem przewodnim: morze,
+ * rzeki, jeziora i wodospady; gracz pływa i nurkuje, moknie i marznie.
+ *
+ * Efekty wizualne: opcjonalne systemy Niagara spawnowane okresowo przy graczu
+ * (krople deszczu, pluski kałuż). Assety FX przypisuje się na podklasie
+ * Blueprint tego podsystemu albo w konfiguracji — bez assetów system
+ * działa czysto logicznie.
  */
 UCLASS()
 class LASTNEON_API UWeatherSubsystem : public UWorldSubsystem
@@ -68,6 +76,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weather|FX")
 	TObjectPtr<UNiagaraSystem> StormFX;
 
+	/** Pluski kropli na mokrych powierzchniach (kałuże). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weather|FX")
+	TObjectPtr<UNiagaraSystem> SplashFX;
+
+	UPROPERTY(BlueprintAssignable, Category = "Weather")
+	FOnWetnessChanged OnWetnessChanged;
+
 	UFUNCTION(BlueprintPure, Category = "Weather")
 	ELastNeonWeather GetWeather() const { return CurrentWeather; }
 
@@ -95,6 +110,22 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "Weather")
 	float GetCreatureActivityMultiplier() const;
+
+	/** Mokrość świata 0..1: rośnie w deszczu, schnie bezchmurnie (materiały: odbicia/kałuże). */
+	UFUNCTION(BlueprintPure, Category = "Weather|Water")
+	float GetWetness() const { return Wetness; }
+
+	/** Gęstość mgły 0..1: deszcz + bliskość wody archipelagu (morze, jeziora). */
+	UFUNCTION(BlueprintPure, Category = "Weather|Water")
+	float GetFogDensity() const { return FogDensity; }
+
+	/** Mokrość gracza 0..1 (deszcz, pływanie, nurkowanie); mokry gracz marznie. */
+	UFUNCTION(BlueprintPure, Category = "Weather|Water")
+	float GetPlayerWetness() const { return PlayerWetness; }
+
+	/** Czy gracz jest w wodzie (morze archipelagu albo płytka woda regionu). */
+	UFUNCTION(BlueprintPure, Category = "Weather|Water")
+	bool IsPlayerInWater(ALastNeonCharacter* Player) const;
 
 	/** Wymusza pogodę (NEON, debug, zadania). Broadcastuje OnWeatherChanged. */
 	UFUNCTION(BlueprintCallable, Category = "Weather")
@@ -133,4 +164,19 @@ private:
 
 	FTimerHandle WeatherTimer;
 	FDateTime LastWeatherDate;
+
+	/** Mokrość świata 0..1 (deszcz dominuje: świat rzadko wysycha do zera). */
+	float Wetness = 0.35f;
+
+	/** Gęstość mgły nad wodą 0..1. */
+	float FogDensity = 0.0f;
+
+	/** Mokrość gracza 0..1. */
+	float PlayerWetness = 0.0f;
+
+	/** Bazowa prędkość chodzenia gracza (pływanie ją skaluje). */
+	float BaseWalkSpeed = 0.0f;
+
+	/** Aktualizuje mokrość, mgłę i stan wody gracza (tick pogodowy co 5 s). */
+	void UpdateWaterState(ALastNeonCharacter* Player);
 };

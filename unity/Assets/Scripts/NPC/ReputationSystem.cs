@@ -205,6 +205,49 @@ namespace LastNeon.NPC
 
         public bool HasBounty(string player) => _activeBounties.Contains(player ?? "Marcus");
 
+        /// <summary>Kwota nagrody za glowe gracza (zlom), rosnie z kazdym widocznym zabojstwem.</summary>
+        public int BountyAmountScrap { get; private set; }
+
+        /// <summary>Czy ktos widzial zdarzenie w punkcie (30 m + linia wzroku, bez samego sprawcy).</summary>
+        public bool HasWitnessNear(Vector3 position, GameObject exclude = null)
+        {
+            var npcs = FindObjectsOfType<NPCPsychology>();
+            foreach (var npc in npcs)
+            {
+                if (npc == null) continue;
+                if (exclude != null && npc.gameObject == exclude) continue;
+                if (Vector3.Distance(position, npc.transform.position) > witnessRadius) continue;
+                if (!HasLineOfSight(npc.transform.position + Vector3.up, position + Vector3.up)) continue;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Wymus nagrode za glowe (karma NEON-a, zdrada gildii, wykryty zabojca).</summary>
+        public void ForceBounty(int amountScrap, string reason)
+        {
+            string player = NeonCoreClient.Instance != null ? NeonCoreClient.Instance.playerName : "Marcus";
+            BountyAmountScrap += Mathf.Max(0, amountScrap);
+            if (!_activeBounties.Contains(player))
+            {
+                _activeBounties.Add(player);
+                OnBountyIssued?.Invoke(player);
+            }
+            NeonCoreClient.Instance?.SendAdminMessage("Nagroda za gracza " + player + ": " + BountyAmountScrap + " złomu (" + reason + ").");
+        }
+
+        /// <summary>Zdejmij nagrode (falszywa tozsamosc gildii, odkupienie, splacenie dlugu).</summary>
+        public void ClearBounty(string reason)
+        {
+            string player = NeonCoreClient.Instance != null ? NeonCoreClient.Instance.playerName : "Marcus";
+            if (_activeBounties.Remove(player))
+            {
+                BountyAmountScrap = 0;
+                OnBountyCleared?.Invoke(player);
+                NeonCoreClient.Instance?.SendAdminMessage("Nagroda za gracza " + player + " zdjęta: " + reason + ".");
+            }
+        }
+
         private void UpdateBounty()
         {
             string player = NeonCoreClient.Instance != null ? NeonCoreClient.Instance.playerName : "Marcus";
@@ -212,11 +255,13 @@ namespace LastNeon.NPC
             if (shouldHave && !_activeBounties.Contains(player))
             {
                 _activeBounties.Add(player);
+                if (BountyAmountScrap <= 0) BountyAmountScrap = 150;
                 OnBountyIssued?.Invoke(player);
                 NeonCoreClient.Instance?.SendAdminMessage("Nagroda wyznaczona za gracza " + player + " (ocena <= " + bountyThreshold + ").");
             }
-            else if (!shouldHave && _activeBounties.Contains(player))
+            else if (!shouldHave && _activeBounties.Contains(player) && BountyAmountScrap <= 0)
             {
+                // Nagroda z karmy/zdrady (ForceBounty) nie znika sama z poprawa reputacji.
                 _activeBounties.Remove(player);
                 OnBountyCleared?.Invoke(player);
             }

@@ -42,6 +42,13 @@ float UFateComponent::GetDeedWeight(ELastNeonDeed Deed)
 	case ELastNeonDeed::FailedQuest:		return -2.0f;
 	case ELastNeonDeed::RescuedFromRubble:	return 10.0f;
 	case ELastNeonDeed::LootedRuins:		return -8.0f;
+	case ELastNeonDeed::KilledInnocent:		return -25.0f;
+	case ELastNeonDeed::KilledInSelfDefense: return -3.0f;
+	case ELastNeonDeed::KilledGuilty:		return 6.0f;
+	case ELastNeonDeed::KilledCreature:		return -1.0f;
+	case ELastNeonDeed::CapturedGuiltyAlive: return 10.0f;
+	case ELastNeonDeed::KilledBountyTarget:	return 8.0f;
+	case ELastNeonDeed::PoisonedInnocent:	return -26.0f;
 	default:								return 0.0f;
 	}
 }
@@ -78,6 +85,51 @@ void UFateComponent::RegisterDeed(ELastNeonDeed Deed)
 			if (AActor* DeedOwner = GetOwner())
 			{
 				Reputation->OnDeedCommitted(DeedOwner, Deed, DeedOwner->GetActorLocation());
+			}
+		}
+	}
+}
+
+void UFateComponent::RegisterKillDeed(ELastNeonDeed Deed, const FString& TargetId, const FString& TargetKind,
+	bool bSelfDefense, bool bSilent, bool bCapturedAlive, const FString& Method)
+{
+	const AActor* Owner = GetOwner();
+	if (Owner && !Owner->HasAuthority())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("FateComponent: RegisterKillDeed odrzucony na kliencie — czyny rejestruje tylko serwer."));
+		return;
+	}
+
+	DeedHistory.Add(Deed);
+	MoralityScore = FMath::Clamp(MoralityScore + GetDeedWeight(Deed), -100.0f, 100.0f);
+	OnFateChanged.Broadcast(GetFatePath(), MoralityScore);
+
+	FKillDeedContext Context;
+	Context.TargetId = TargetId;
+	Context.TargetKind = TargetKind;
+	Context.bSelfDefense = bSelfDefense;
+	Context.bSilent = bSilent;
+	Context.bCapturedAlive = bCapturedAlive;
+	Context.Method = Method;
+
+	if (UGameInstance* GI = UGameplayStatics::GetGameInstance(this))
+	{
+		// NEON jako karma: rdzeń zapisuje prawdę o zabójstwie, planuje
+		// powrót karmy w czasie i weryfikuje kontrakty łowcy/gildii.
+		if (UNeonWorldSubsystem* Neon = GI->GetSubsystem<UNeonWorldSubsystem>())
+		{
+			Neon->OnPlayerKillDeed(GetOwner(), Deed, MoralityScore, Context);
+		}
+		// Plotka rusza tylko przy świadkach; ciche zabójstwo bez świadków
+		// nie zmienia reputacji NPC (ale karma NEON-a zna prawdę).
+		if (!bSilent)
+		{
+			if (UReputationSubsystem* Reputation = GI->GetSubsystem<UReputationSubsystem>())
+			{
+				if (AActor* DeedOwner = GetOwner())
+				{
+					Reputation->OnDeedCommitted(DeedOwner, Deed, DeedOwner->GetActorLocation());
+				}
 			}
 		}
 	}

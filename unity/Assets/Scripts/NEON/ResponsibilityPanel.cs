@@ -27,7 +27,7 @@ namespace LastNeon.NEON
             if (auditButton != null) auditButton.onClick.AddListener(RunAudit);
         }
 
-        private void OnEnable() { Branding.ApplyMonochrome(transform); Refresh(); }
+        private void OnEnable() { Branding.ApplyMonochrome(transform); Branding.ApplyAtomPattern(transform); Refresh(); }
 
         public void SetVisible(bool visible)
         {
@@ -50,9 +50,13 @@ namespace LastNeon.NEON
         private void RenderDecisions(ResponsibilityDecisionsResponse resp)
         {
             if (decisionsText == null) return;
+            // Ksiega lokalna: karma i kontrakty NEON-a (decyzje karmiczne zapisywane zawsze, takze offline).
+            string localLedger = string.Empty;
+            if (KarmaSystem.Instance != null) localLedger += "\n" + KarmaSystem.Instance.GetLedgerText(6);
+            if (LastNeon.Quests.ContractSystem.Instance != null) localLedger += "\n" + LastNeon.Quests.ContractSystem.Instance.GetLedgerText(6);
             if (resp == null || resp.decisions == null || resp.decisions.Length == 0)
             {
-                decisionsText.text = "KSIĘGA DECYZJI: brak wpisów (offline?).";
+                decisionsText.text = "KSIĘGA DECYZJI: brak wpisów z serwera (offline?)." + localLedger;
                 return;
             }
             var sb = new StringBuilder();
@@ -68,7 +72,7 @@ namespace LastNeon.NEON
                     sb.AppendLine($"   BŁĄD: {d.error}");
                 sb.AppendLine($"   hash: {ShortHash(d.hash)}");
             }
-            decisionsText.text = sb.ToString();
+            decisionsText.text = sb.ToString() + localLedger;
         }
 
         public void RunAudit()
