@@ -84,6 +84,9 @@ private:
 	void UpdateSunAndMoon();
 	void GenerateDailyEvent();
 	void SendDeedToCore(AActor* Player, ELastNeonDeed Deed, float MoralityScore);
+	void OnDeedResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);
+	void RunLocalEvolutionCycle();
+	void OnEvolveResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);
 	void RequestWorldStateFromCore();
 	void OnCoreWorldStateResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);
 	float ScoreEvolutionVariant(int32 VariantIndex, const FRandomStream& Stream) const;
@@ -91,4 +94,7 @@ private:
 
 	FTimerHandle WorldClockTimer;
 	FDateTime LastEvolutionDate;
+
+	/** Gracz ostatniego czynu — odbiorca zadania losu z odpowiedzi rdzenia. */
+	TWeakObjectPtr<AActor> LastDeedPlayer;
 };

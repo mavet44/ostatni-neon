@@ -35,6 +35,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Destruction")
 	bool bCountsAsGuiltyDeed = false;
 
+	/** Nazwa celu zadań niszczenia (np. „RuneStone"). NAME_None = nazwa klasy aktora. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Destruction")
+	FName QuestTargetName = NAME_None;
+
 	UPROPERTY(BlueprintAssignable, Category = "Destruction")
 	FOnObjectDestroyed OnObjectDestroyed;
 

@@ -1,6 +1,7 @@
 #include "NeonWorldSubsystem.h"
 #include "Engine/DirectionalLight.h"
 #include "Kismet/GameplayStatics.h"
+#include "QuestComponent.h"
 #include "HttpModule.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
@@ -10,6 +11,14 @@
 void UNeonWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+
+	// Domyślny rdzeń NEON-a: lokalny serwer (ue5/neon-core-server, port 8777).
+	// Gdy serwer nie działa, gra prowadzi lokalną symulację zastępczą.
+	if (NeonCoreEndpoint.IsEmpty())
+	{
+		NeonCoreEndpoint = TEXT("http://127.0.0.1:8777");
+	}
+
 	InitializeWorldState();
 }
 
@@ -205,6 +214,35 @@ void UNeonWorldSubsystem::ApplyEvolutionVariant(int32 VariantIndex, FRandomStrea
 
 void UNeonWorldSubsystem::RunEvolutionCycle()
 {
+	// Rdzeń NEON-a jest źródłem prawdy ewolucji: gra prosi o cykl
+	// i pobiera nowy stan świata. Bez rdzenia działa symulacja lokalna.
+	if (!NeonCoreEndpoint.IsEmpty())
+	{
+		TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+		Request->SetURL(NeonCoreEndpoint + TEXT("/evolve"));
+		Request->SetVerb(TEXT("POST"));
+		Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+		Request->SetContentAsString(TEXT("{}"));
+		Request->OnProcessRequestComplete().BindUObject(this, &UNeonWorldSubsystem::OnEvolveResponse);
+		Request->ProcessRequest();
+		return;
+	}
+	RunLocalEvolutionCycle();
+}
+
+void UNeonWorldSubsystem::OnEvolveResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful)
+{
+	if (!bWasSuccessful || !Response.IsValid() || Response->GetResponseCode() != 200)
+	{
+		// Rdzeń niedostępny — świat ewoluuje lokalnie według tych samych reguł.
+		RunLocalEvolutionCycle();
+		return;
+	}
+	RequestWorldStateFromCore();
+}
+
+void UNeonWorldSubsystem::RunLocalEvolutionCycle()
+{
 	WorldGeneration++;
 
 	const FDateTime Now = FDateTime::Now();
@@ -319,17 +357,61 @@ void UNeonWorldSubsystem::SendDeedToCore(AActor* Player, ELastNeonDeed Deed, flo
 	Payload->SetStringField(TEXT("deed"), StaticEnum<ELastNeonDeed>()->GetNameStringByValue(static_cast<int64>(Deed)));
 	Payload->SetNumberField(TEXT("morality"), MoralityScore);
 	Payload->SetStringField(TEXT("player"), Player ? Player->GetName() : TEXT("unknown"));
+	Payload->SetStringField(TEXT("timestamp"), FDateTime::UtcNow().ToIso8601());
 
 	FString Body;
 	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Body);
 	FJsonSerializer::Serialize(Payload.ToSharedRef(), Writer);
+
+	LastDeedPlayer = Player;
 
 	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
 	Request->SetURL(NeonCoreEndpoint + TEXT("/deed"));
 	Request->SetVerb(TEXT("POST"));
 	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
 	Request->SetContentAsString(Body);
+	Request->OnProcessRequestComplete().BindUObject(this, &UNeonWorldSubsystem::OnDeedResponse);
 	Request->ProcessRequest();
+}
+
+void UNeonWorldSubsystem::OnDeedResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful)
+{
+	if (!bWasSuccessful || !Response.IsValid() || Response->GetResponseCode() != 200)
+	{
+		// Rdzeń niedostępny — lokalna reakcja fabularna z OnPlayerDeed już zadziałała.
+		return;
+	}
+
+	TSharedPtr<FJsonObject> Json;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+	if (!FJsonSerializer::Deserialize(Reader, Json) || !Json.IsValid())
+	{
+		return;
+	}
+
+	// Głos NEON-a z rdzenia świata.
+	FString NeonMessage;
+	if (Json->TryGetStringField(TEXT("neon_message"), NeonMessage) && !NeonMessage.IsEmpty())
+	{
+		OnNeonMessage.Broadcast(TEXT("NEON"), NeonMessage);
+	}
+
+	// Zadanie losu przydzielone przez rdzeń — trafia do QuestComponent gracza.
+	const TSharedPtr<FJsonObject>* FateQuestObj = nullptr;
+	if (Json->TryGetObjectField(TEXT("fate_quest"), FateQuestObj) && FateQuestObj && (*FateQuestObj).IsValid())
+	{
+		FString QuestId;
+		if ((*FateQuestObj)->TryGetStringField(TEXT("quest_id"), QuestId) && !QuestId.IsEmpty())
+		{
+			if (AActor* Player = LastDeedPlayer.Get())
+			{
+				if (UQuestComponent* Quests = Player->FindComponentByClass<UQuestComponent>())
+				{
+					Quests->AcceptQuest(FName(*QuestId));
+				}
+			}
+		}
+	}
 }
 
 void UNeonWorldSubsystem::RequestWorldStateFromCore()
@@ -383,8 +465,81 @@ void UNeonWorldSubsystem::OnCoreWorldStateResponse(FHttpRequestPtr Request, FHtt
 				{
 					State.Fitness = static_cast<float>(Fitness);
 				}
+				const TArray<TSharedPtr<FJsonValue>>* TraitsArray = nullptr;
+				if ((*Obj)->TryGetArrayField(TEXT("traits"), TraitsArray))
+				{
+					for (const TSharedPtr<FJsonValue>& TraitValue : *TraitsArray)
+					{
+						FString Trait;
+						if (TraitValue->TryGetString(Trait))
+						{
+							State.Traits.Add(Trait);
+						}
+					}
+				}
 				Species.Add(State);
 			}
+		}
+	}
+
+	// Regiony świata z rdzenia (poziomy 0-10).
+	const TArray<TSharedPtr<FJsonValue>>* RegionsArray = nullptr;
+	if (Json->TryGetArrayField(TEXT("regions"), RegionsArray))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *RegionsArray)
+		{
+			const TSharedPtr<FJsonObject>* Obj = nullptr;
+			if (!Value->TryGetObject(Obj) || !Obj || !(*Obj).IsValid())
+			{
+				continue;
+			}
+			FString RegionName;
+			if (!(*Obj)->TryGetStringField(TEXT("region"), RegionName))
+			{
+				continue;
+			}
+			const int64 RegionValue = StaticEnum<ELastNeonRegion>()->GetValueByNameString(RegionName);
+			if (RegionValue == INDEX_NONE)
+			{
+				continue;
+			}
+			const ELastNeonRegion Region = static_cast<ELastNeonRegion>(RegionValue);
+			for (FNeonRegionState& State : Regions)
+			{
+				if (State.Region != Region)
+				{
+					continue;
+				}
+				double Level = 0.0;
+				if ((*Obj)->TryGetNumberField(TEXT("neon_level"), Level)) { State.NeonLevel = FMath::Clamp(static_cast<int32>(Level), 0, 10); }
+				if ((*Obj)->TryGetNumberField(TEXT("magic_level"), Level)) { State.MagicLevel = FMath::Clamp(static_cast<int32>(Level), 0, 10); }
+				if ((*Obj)->TryGetNumberField(TEXT("danger"), Level)) { State.Danger = FMath::Clamp(static_cast<int32>(Level), 0, 10); }
+				if ((*Obj)->TryGetNumberField(TEXT("vegetation"), Level)) { State.Vegetation = FMath::Clamp(static_cast<int32>(Level), 0, 10); }
+			}
+		}
+	}
+
+	// Wydarzenie dnia z rdzenia.
+	const TSharedPtr<FJsonObject>* EventObj = nullptr;
+	if (Json->TryGetObjectField(TEXT("event"), EventObj) && EventObj && (*EventObj).IsValid())
+	{
+		FNeonWorldEvent CoreEvent;
+		(*EventObj)->TryGetStringField(TEXT("title"), CoreEvent.Title);
+		(*EventObj)->TryGetStringField(TEXT("description"), CoreEvent.Description);
+		FString EventRegion;
+		if ((*EventObj)->TryGetStringField(TEXT("region"), EventRegion))
+		{
+			const int64 RegionValue = StaticEnum<ELastNeonRegion>()->GetValueByNameString(EventRegion);
+			if (RegionValue != INDEX_NONE)
+			{
+				CoreEvent.Region = static_cast<ELastNeonRegion>(RegionValue);
+			}
+		}
+		CoreEvent.OccurredAt = FDateTime::Now();
+		if (!CoreEvent.Title.IsEmpty())
+		{
+			TodaysEvent = CoreEvent;
+			OnWorldEvent.Broadcast(TodaysEvent);
 		}
 	}
 }

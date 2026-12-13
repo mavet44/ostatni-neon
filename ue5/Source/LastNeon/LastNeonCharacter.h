@@ -14,6 +14,10 @@ class USurvivalComponent;
 class UProgressionComponent;
 class UFateComponent;
 class UInventoryComponent;
+class UQuestComponent;
+class UCraftingComponent;
+class UBuildingComponent;
+class UDestructionComponent;
 
 /**
  * Postać gracza Last Neon.
@@ -58,6 +62,15 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LastNeon")
 	TObjectPtr<UInventoryComponent> InventoryComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LastNeon")
+	TObjectPtr<UQuestComponent> QuestComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LastNeon")
+	TObjectPtr<UCraftingComponent> CraftingComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LastNeon")
+	TObjectPtr<UBuildingComponent> BuildingComponent;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
 	float WalkSpeed = 450.0f;
@@ -124,6 +137,14 @@ private:
 	FVector GetCameraRight() const;
 	bool TraceForward(FHitResult& OutHit) const;
 
+	/** Zadaje obrażenia zniszczalnemu obiektowi i zgłasza zniszczenie do zadań. */
+	void DamageDestructible(UDestructionComponent* Destruction, float Damage, AActor* HitActor);
+
+	/** Zmiana ekwipunku -> postęp zadań zbierania (różnica zasobów). */
+	UFUNCTION()
+	void HandleInventoryChanged();
+
 	ELastNeonCameraMode CameraMode = ELastNeonCameraMode::ThirdPerson;
 	bool bSprinting = false;
+	TMap<ELastNeonResource, int32> LastKnownResources;
 };

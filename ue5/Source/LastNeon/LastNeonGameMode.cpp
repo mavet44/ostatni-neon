@@ -9,6 +9,9 @@
 #include "ProgressionComponent.h"
 #include "FateComponent.h"
 #include "InventoryComponent.h"
+#include "QuestComponent.h"
+#include "CraftingComponent.h"
+#include "WeatherSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 #include "HAL/IConsoleManager.h"
 
@@ -77,6 +80,12 @@ void ALastNeonGameMode::OnPostLogin(AController* NewPlayer)
 			Character->ProgressionComponent->PrimaryClass = Account.PrimaryClass;
 		}
 
+		// Pogoda liczona dla regionu startowego gracza.
+		if (UWeatherSubsystem* Weather = GetWorld()->GetSubsystem<UWeatherSubsystem>())
+		{
+			Weather->PlayerRegion = Account.StartRegion;
+		}
+
 		LoadPlayerProgress(Character);
 	}
 
@@ -121,6 +130,9 @@ void ALastNeonGameMode::SavePlayerProgress(APawn* PlayerPawn)
 	Save->SecondaryClass = Character->ProgressionComponent->SecondaryClass;
 	Save->MoralityScore = Character->FateComponent->MoralityScore;
 	Save->Resources = Character->InventoryComponent->Resources;
+	Save->QuestProgress = Character->QuestComponent->GetSaveProgress();
+	Save->Quests = Character->QuestComponent->GetTrackerStates();
+	Save->Artifacts = Character->CraftingComponent->GetOwnedArtifacts();
 	Save->PlayerLocation = Character->GetActorLocation();
 
 	ULastNeonSaveGame::SaveProgressForUser(Accounts->GetCurrentAccount().Username, Save);
@@ -150,5 +162,7 @@ void ALastNeonGameMode::LoadPlayerProgress(APawn* PlayerPawn)
 	Character->ProgressionComponent->SecondaryClass = Save->SecondaryClass;
 	Character->FateComponent->MoralityScore = Save->MoralityScore;
 	Character->InventoryComponent->Resources = Save->Resources;
+	Character->QuestComponent->RestoreProgress(Save->QuestProgress);
+	Character->CraftingComponent->RestoreArtifacts(Save->Artifacts);
 	Character->SetActorLocation(Save->PlayerLocation);
 }

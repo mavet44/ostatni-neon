@@ -3,13 +3,118 @@
 #include "UI/QuestTrackerWidget.h"
 #include "UI/MinimapWidget.h"
 #include "UI/HotbarWidget.h"
+#include "UI/SplashWidget.h"
+#include "UI/TitleWidget.h"
+#include "UI/LoginWidget.h"
+#include "UI/SettingsWidget.h"
 #include "LastNeonCharacter.h"
+#include "QuestComponent.h"
 #include "NeonWorldSubsystem.h"
+#include "PlayerAccountSubsystem.h"
 #include "Blueprint/UserWidget.h"
 
 void ALastNeonHUD::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Zapisane ustawienia (FPS, jakość grafiki) stosowane od startu.
+	USettingsWidget::ApplyEngineSettings(USettingsWidget::GetSavedSettings());
+
+	APlayerController* PC = GetOwningPlayerController();
+	if (!PC)
+	{
+		return;
+	}
+
+	// Przepływ menu: Splash -> Tytuł -> Logowanie -> gra.
+	// Bez klas menu (tryb deweloperski) HUD gry pokazuje się od razu.
+	if (SplashClass)
+	{
+		SetMenuInputMode(true);
+		Splash = CreateWidget<USplashWidget>(PC, SplashClass);
+		Splash->OnSplashFinished.AddDynamic(this, &ALastNeonHUD::HandleSplashFinished);
+		Splash->AddToViewport(10);
+		return;
+	}
+	ShowGameplayWidgets();
+}
+
+void ALastNeonHUD::SetMenuInputMode(bool bMenuOpen)
+{
+	APlayerController* PC = GetOwningPlayerController();
+	if (!PC)
+	{
+		return;
+	}
+	if (bMenuOpen)
+	{
+		PC->SetInputMode(FInputModeUIOnly());
+		PC->SetShowMouseCursor(true);
+	}
+	else
+	{
+		PC->SetInputMode(FInputModeGameOnly());
+		PC->SetShowMouseCursor(false);
+	}
+}
+
+void ALastNeonHUD::HandleSplashFinished()
+{
+	APlayerController* PC = GetOwningPlayerController();
+	if (Splash)
+	{
+		Splash->RemoveFromParent();
+		Splash = nullptr;
+	}
+	if (PC && TitleClass)
+	{
+		Title = CreateWidget<UTitleWidget>(PC, TitleClass);
+		Title->OnStartClicked.AddDynamic(this, &ALastNeonHUD::HandleTitleStartClicked);
+		Title->AddToViewport(10);
+		return;
+	}
+	HandleTitleStartClicked();
+}
+
+void ALastNeonHUD::HandleTitleStartClicked()
+{
+	APlayerController* PC = GetOwningPlayerController();
+	if (Title)
+	{
+		Title->RemoveFromParent();
+		Title = nullptr;
+	}
+
+	// Zalogowany gracz (np. powrót z menu) pomija ekran logowania.
+	UPlayerAccountSubsystem* Accounts = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPlayerAccountSubsystem>() : nullptr;
+	if (PC && LoginClass && !(Accounts && Accounts->IsLoggedIn()))
+	{
+		Login = CreateWidget<ULoginWidget>(PC, LoginClass);
+		Login->OnLoginSuccess.AddDynamic(this, &ALastNeonHUD::HandleLoginSuccess);
+		Login->AddToViewport(10);
+		return;
+	}
+	HandleLoginSuccess();
+}
+
+void ALastNeonHUD::HandleLoginSuccess()
+{
+	if (Login)
+	{
+		Login->RemoveFromParent();
+		Login = nullptr;
+	}
+	SetMenuInputMode(false);
+	ShowGameplayWidgets();
+}
+
+void ALastNeonHUD::ShowGameplayWidgets()
+{
+	if (bGameplayWidgetsShown)
+	{
+		return;
+	}
+	bGameplayWidgetsShown = true;
 
 	APlayerController* PC = GetOwningPlayerController();
 	if (!PC)
@@ -36,20 +141,6 @@ void ALastNeonHUD::BeginPlay()
 	{
 		Hotbar = CreateWidget<UHotbarWidget>(PC, HotbarClass);
 		Hotbar->AddToViewport(1);
-	}
-
-	// Zadania startowe z NEON-a: wspólne + los gracza.
-	if (QuestTracker && GetGameInstance())
-	{
-		if (UNeonWorldSubsystem* Neon = GetGameInstance()->GetSubsystem<UNeonWorldSubsystem>())
-		{
-			TArray<FLastNeonQuestState> Quests = Neon->GetSharedQuests();
-			if (ALastNeonCharacter* Character = Cast<ALastNeonCharacter>(PC->GetPawn()))
-			{
-				Quests.Add(Neon->GetFateQuestForPlayer(Character->FateComponent->MoralityScore));
-			}
-			QuestTracker->SetQuests(Quests);
-		}
 	}
 
 	RefreshHUD();
@@ -82,5 +173,10 @@ void ALastNeonHUD::RefreshHUD()
 	if (Hotbar)
 	{
 		Hotbar->RefreshFromInventory(Character->InventoryComponent);
+	}
+	if (QuestTracker && Character->QuestComponent)
+	{
+		// Tracker pokazuje żywy postęp zadań z QuestComponent (cele z licznikami).
+		QuestTracker->SetQuests(Character->QuestComponent->GetTrackerStates());
 	}
 }

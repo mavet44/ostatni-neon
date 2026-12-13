@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "GameFramework/SaveGame.h"
 #include "LastNeonTypes.h"
+#include "QuestTypes.h"
+#include "CraftingTypes.h"
 #include "LastNeonSaveGame.generated.h"
 
 /** Zapis postępu konta gracza (jeden slot na konto: "LastNeon_<username>"). */
@@ -47,6 +49,14 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Save")
 	TArray<FLastNeonQuestState> Quests;
+
+	/** Pełny postęp zadań (cele z licznikami) — źródło prawdy QuestComponent. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Save")
+	TArray<FQuestProgress> QuestProgress;
+
+	/** Artefakty gracza z craftingu (typ + poziom ulepszenia). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Save")
+	TArray<FOwnedArtifact> Artifacts;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Save")
 	ELastNeonRegion CurrentRegion = ELastNeonRegion::BielskoBiala;

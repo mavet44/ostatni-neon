@@ -21,11 +21,20 @@ i Google Play; na czas rozwoju gra testowana jest na PC/Mac i urządzeniach.
 2. Kliknij prawym przyciskiem `LastNeon.uproject` → **Generate Visual Studio project files**.
 3. Otwórz `LastNeon.uproject` — silnik poprosi o zbudowanie modułu `LastNeon` (Build).
 4. W edytorze utwórz mapę `Content/Maps/L_Poland_MetaUniversum` (patrz `Content/Maps/README.md`)
-   i Blueprinty widgetów HUD (`WBP_StatusBar`, `WBP_QuestTracker`, `WBP_Minimap`, `WBP_Hotbar`)
-   oparte o klasy C++ z folderu `Source/LastNeon/UI`.
+   z `NavMeshBoundsVolume` (AI wilków i golema) i Blueprinty widgetów
+   (`WBP_StatusBar`, `WBP_QuestTracker`, `WBP_Minimap`, `WBP_Hotbar`,
+   `WBP_Splash`, `WBP_Title`, `WBP_Login`, `WBP_Settings`, `WBP_Loading`)
+   oparte o klasy C++ z folderu `Source/LastNeon/UI`; klasy menu przypisz
+   w `ALastNeonHUD` (SplashClass/TitleClass/LoginClass) — przepływ:
+   Splash → Tytuł → Logowanie → gra.
 5. Utwórz Blueprint postaci `BP_LastNeonCharacter` (rodzic: `LastNeonCharacter`),
    dodaj mesh postaci i animacje; ustaw go jako Default Pawn w GameMode mapy.
-6. Play (PIE) — gra startuje w poziomie, 30 FPS, z kontem lokalnym bety.
+   Podobnie Blueprinty stworzeń (`Creatures/`) i budowli (`BuildingPieceActor`)
+   z meshami; na mapie oznacz aktorów tagami „Fire", „NeonLight",
+   „RuneCircle", „Perch".
+6. (Opcjonalnie, zalecane) Uruchom rdzeń NEON-a: `python3 neon-core-server/neon_core_server.py`
+   — gra połączy się z nim automatycznie (ewolucja, czyny, zadania losu).
+7. Play (PIE) — gra startuje w poziomie, 30 FPS, z kontem lokalnym bety.
 
 ## Jak zbudować (pakiet)
 
@@ -44,9 +53,20 @@ i Google Play; na czas rozwoju gra testowana jest na PC/Mac i urządzeniach.
   - `DestructionComponent` + `DestructibleActor` — destrukcja: zasoby bez XP
   - `NeonWorldSubsystem` — interfejs do rdzenia NEON-a: czas rzeczywisty, ewolucja, wydarzenia, fabuła
   - `PlayerAccountSubsystem` — konta graczy, admin Marcus, zapis postępu
-  - `LastNeonSaveGame` — zapis postępu konta
+  - `LastNeonSaveGame` — zapis postępu konta (poziom, zasoby, zadania, artefakty)
   - `EchoCompanionActor` — Echo Technomanta (tylko wersja administracyjna)
-  - `UI/` — widgety HUD: status, tracker zadań, minimapa, hotbar
+  - `QuestComponent` — zadania wspólne/losu/fabularne, cele i nagrody, tracker HUD
+  - `CraftingComponent` — artefakty z receptur (złom + runy), ulepszenia, bonusy
+  - `BuildingComponent` + `BuildingPieceActor` — budowa schronienia, ognisko, skrzynia, stół roboczy
+  - `MarketComponent` — rynek NPC: ceny zależne od regionu i losu gracza
+  - `WeatherSubsystem` — pogoda (deszcz/śnieg/burza neonowa), temperatura regionów
+  - `Creatures/` — Neonowy wilk (stado), Świetlik runiczny, Rdzawy golem, Kruk runiczny + AIController-y
+  - `UI/` — widgety HUD (status, tracker zadań, minimapa, hotbar) oraz menu:
+    Splash (Amazing Legacy), Title (LAST NEON), Login, Settings, Loading
+- `neon-core-server/` — rdzeń NEON-a jako serwer (Python, port 8777):
+  `python3 neon-core-server/neon_core_server.py`; gra łączy się domyślnie
+  z `http://127.0.0.1:8777`, bez serwera działa symulacja lokalna.
+  Szczegóły: `neon-core-server/README.md`.
 - `Config/` — Lumen, Nanite, Virtual Shadow Maps, tylko poziom, 30 FPS
 - `Content/Maps/` — plan mapy Polski Meta Universum
 - `docs/UE5_PLAN.md` — plan przeniesienia z bety webowej i roadmapa

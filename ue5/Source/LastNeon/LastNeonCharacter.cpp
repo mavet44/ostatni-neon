@@ -13,6 +13,9 @@
 #include "FateComponent.h"
 #include "InventoryComponent.h"
 #include "DestructionComponent.h"
+#include "QuestComponent.h"
+#include "CraftingComponent.h"
+#include "BuildingComponent.h"
 
 ALastNeonCharacter::ALastNeonCharacter()
 {
@@ -62,6 +65,9 @@ ALastNeonCharacter::ALastNeonCharacter()
 	ProgressionComponent = CreateDefaultSubobject<UProgressionComponent>(TEXT("ProgressionComponent"));
 	FateComponent = CreateDefaultSubobject<UFateComponent>(TEXT("FateComponent"));
 	InventoryComponent = CreateDefaultSubobject<UInventoryComponent>(TEXT("InventoryComponent"));
+	QuestComponent = CreateDefaultSubobject<UQuestComponent>(TEXT("QuestComponent"));
+	CraftingComponent = CreateDefaultSubobject<UCraftingComponent>(TEXT("CraftingComponent"));
+	BuildingComponent = CreateDefaultSubobject<UBuildingComponent>(TEXT("BuildingComponent"));
 
 	// --- Enhanced Input: akcje i mapowania tworzone w kodzie ---
 	MoveAction = CreateDefaultSubobject<UInputAction>(TEXT("MoveAction"));
@@ -139,6 +145,44 @@ void ALastNeonCharacter::BeginPlay()
 	}
 
 	ApplyCameraMode();
+
+	// Postęp zadań zbierania liczony z przyrostów zasobów w ekwipunku.
+	LastKnownResources = InventoryComponent->Resources;
+	InventoryComponent->OnInventoryChanged.AddDynamic(this, &ALastNeonCharacter::HandleInventoryChanged);
+}
+
+void ALastNeonCharacter::HandleInventoryChanged()
+{
+	if (!QuestComponent || !InventoryComponent)
+	{
+		return;
+	}
+	for (const TPair<ELastNeonResource, int32>& Pair : InventoryComponent->Resources)
+	{
+		const int32 Previous = LastKnownResources.FindRef(Pair.Key);
+		if (Pair.Value > Previous)
+		{
+			QuestComponent->NotifyResourceCollected(Pair.Key, Pair.Value - Previous);
+		}
+	}
+	LastKnownResources = InventoryComponent->Resources;
+}
+
+void ALastNeonCharacter::DamageDestructible(UDestructionComponent* Destruction, float Damage, AActor* HitActor)
+{
+	if (!Destruction || !HitActor)
+	{
+		return;
+	}
+	const bool bWasDestroyed = Destruction->IsDestroyed();
+	Destruction->ApplyDestructionDamage(Damage, this);
+	if (!bWasDestroyed && Destruction->IsDestroyed() && QuestComponent)
+	{
+		const FName TargetName = Destruction->QuestTargetName != NAME_None
+			? Destruction->QuestTargetName
+			: FName(*HitActor->GetClass()->GetName());
+		QuestComponent->NotifyObjectDestroyed(TargetName);
+	}
 }
 
 void ALastNeonCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -274,7 +318,7 @@ void ALastNeonCharacter::Interact()
 	// Zbieranie/destrukcja: zasoby bez XP.
 	if (UDestructionComponent* Destruction = Hit.GetActor()->FindComponentByClass<UDestructionComponent>())
 	{
-		Destruction->ApplyDestructionDamage(MeleeDamage, this);
+		DamageDestructible(Destruction, MeleeDamage, Hit.GetActor());
 	}
 }
 
@@ -286,10 +330,11 @@ void ALastNeonCharacter::Attack()
 		return;
 	}
 
-	const float Damage = MeleeDamage * ProgressionComponent->GetPhysicalPowerMultiplier();
+	const float ArtifactBonus = CraftingComponent ? CraftingComponent->GetMeleeDamageBonus() : 0.0f;
+	const float Damage = (MeleeDamage + ArtifactBonus) * ProgressionComponent->GetPhysicalPowerMultiplier();
 	if (UDestructionComponent* Destruction = Hit.GetActor()->FindComponentByClass<UDestructionComponent>())
 	{
-		Destruction->ApplyDestructionDamage(Damage, this);
+		DamageDestructible(Destruction, Damage, Hit.GetActor());
 	}
 	else if (USurvivalComponent* TargetSurvival = Hit.GetActor()->FindComponentByClass<USurvivalComponent>())
 	{
@@ -308,10 +353,11 @@ void ALastNeonCharacter::CastSpell()
 	FHitResult Hit;
 	if (TraceForward(Hit) && Hit.GetActor())
 	{
-		const float Damage = 30.0f * ProgressionComponent->GetMagicPowerMultiplier();
+		const float MagicBonus = CraftingComponent ? CraftingComponent->GetMagicBonus() : 0.0f;
+		const float Damage = (30.0f + MagicBonus) * ProgressionComponent->GetMagicPowerMultiplier();
 		if (UDestructionComponent* Destruction = Hit.GetActor()->FindComponentByClass<UDestructionComponent>())
 		{
-			Destruction->ApplyDestructionDamage(Damage, this);
+			DamageDestructible(Destruction, Damage, Hit.GetActor());
 		}
 		else if (USurvivalComponent* TargetSurvival = Hit.GetActor()->FindComponentByClass<USurvivalComponent>())
 		{

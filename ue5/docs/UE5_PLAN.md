@@ -25,6 +25,32 @@ Virtual Shadow Maps, Niagara).
 | Dzień/noc wg zegara | `UNeonWorldSubsystem::UpdateSunAndMoon` + DirectionalLight/SkyAtmosphere |
 | 30 FPS, tylko poziom | `ALastNeonGameMode` (SetMaxFPS) + Config (landscape) |
 | Ekran startowy Amazing Legacy → tytuł → logowanie | UMG: WBP_Splash, WBP_Title, WBP_Login (Blueprinty na klasach C++) |
+| Stworzenia świata (wilk, świetlik, golem, kruk) | `Creatures/` — AIController-y: stado wilków, aura many świetlików, terytorium golema, kruk alarmujący stado |
+| Pogoda i temperatura regionów | `UWeatherSubsystem` (deszcz/śnieg/burza neonowa, wpływ na survival i stworzenia) |
+| Zadania wspólne/losu/fabularne | `UQuestComponent` (cele: zbierz/zniszcz/uratuj/odwiedź/zabij/zbuduj/wytwórz, tracker HUD) |
+| Crafting artefaktów i ulepszenia | `UCraftingComponent` (receptury złom+runy, wymagania punktów, stół roboczy) |
+| Budowa schronienia | `UBuildingComponent` + `ABuildingPieceActor` (fundament, ściany, dach, ognisko, skrzynia, stół roboczy) |
+| Rynek NPC | `UMarketComponent` (ceny: region × los gracza, zapasy dzienne) |
+| Ustawienia i ekrany menu | `UI/` — Splash/Title/Login/Settings/Loading (klasy C++ pod Blueprinty WBP_*) |
+
+## Etap 2 (zrealizowany w kodzie)
+
+1. **Rdzeń NEON-a jako serwer** (`neon-core-server/`) — działa lokalnie,
+   gra łączy się przez `NeonCoreEndpoint`; czat admina Marcusa z NEON-em
+   przez `/admin/messages` (NEON raportuje ewolucję i odpowiada na polecenia).
+2. **Stworzenia i pogoda** — wilki stadne z agresją zależną od losu gracza
+   i pory doby, świetliki runiczne, golem terytorialny, kruk zwiadowca;
+   pogoda deterministyczna z burzą neonową od wydarzenia NEON-a.
+3. **Zadania, crafting, budowanie, rynek** — pełna pętla rozgrywki:
+   zbieraj → buduj → wytwarzaj artefakty → handluj → wykonuj zadania losu.
+4. **Menu gry** — przepływ Splash → Tytuł → Logowanie → gra w `ALastNeonHUD`,
+   ustawienia z zapisem (FPS, jakość grafiki, czułość, dźwięk, język).
+5. **Zapis postępu** rozszerzony o postęp zadań i artefakty.
+
+Do wykonania w edytorze UE5 (etap prototypu): mapa `L_Poland_MetaUniversum`
+z NavMeshBoundsVolume, Blueprinty postaci/stworzeń/budowli z meshami,
+Blueprinty widgetów WBP_* (HUD + menu), tagi aktorów („Fire", „NeonLight",
+„RuneCircle", „Perch", „NeonHouse"), assety Niagara pogody.
 
 ## NEON jako zewnętrzny rdzeń świata
 
@@ -33,9 +59,16 @@ NEON nie jest częścią kodu gry. Architektura docelowa:
 - **Rdzeń NEON-a** (serwer poza grą): ewolucja gatunków, wydarzenia,
   analiza czynów graczy, dostrajanie fabuły, samokrytycyzm decyzji,
   czat z adminem Marcusem. Rdzeń uczy się maszynowo na danych rozgrywki.
+  Implementacja etapu 2: `neon-core-server/` (Python, port 8777) —
+  endpointy `POST /deed`, `GET /world-state`, `POST /evolve`,
+  `GET/POST /admin/messages`, `GET /health`; stan w `world-state.json`
+  z historią pokoleń, czynów i czatu admina.
 - **Gra (UE5)**: `UNeonWorldSubsystem` wysyła czyny graczy (`POST /deed`)
   i pobiera stan świata (`GET /world-state`): pokolenie, gatunki, regiony,
-  wydarzenie dnia, zadania losu. Adres rdzenia: `NeonCoreEndpoint`.
+  wydarzenie dnia, zadania losu. Adres rdzenia: `NeonCoreEndpoint`
+  (domyślnie `http://127.0.0.1:8777`). Odpowiedź rdzenia na czyn niesie
+  głos NEON-a i zadanie losu, które trafia do `UQuestComponent` gracza;
+  cykl ewolucji gra zleca rdzeniowi (`POST /evolve`) i pobiera nowy stan.
 - **Offline/beta**: bez rdzenia gra prowadzi lokalną symulację według tych
   samych reguł (ewolucja z samokrytycyzmem 3 wariantów, wydarzenia dzienne).
 - **Multiplayer**: dedicated server UE5 synchronizuje stan świata z rdzeniem

@@ -1,0 +1,263 @@
+{
+  "service": "neon-core",
+  "version": 1,
+  "created_at": "2026-12-13T08:04:32+00:00",
+  "updated_at": "2026-12-13T08:04:32+00:00",
+  "generation": 3,
+  "species": [
+    {
+      "name": "Neonowy wilk",
+      "fitness": 1.36,
+      "traits": [
+        "szybkość",
+        "świecące oczy",
+        "odporność na mróz",
+        "cichy krok"
+      ]
+    },
+    {
+      "name": "Rdzawy golem",
+      "fitness": 0.95,
+      "traits": [
+        "wytrzymałość",
+        "powolność"
+      ]
+    },
+    {
+      "name": "Świetlik runiczny",
+      "fitness": 1.1,
+      "traits": [
+        "magia",
+        "ulotność",
+        "kamuflaż neonowy",
+        "świetlista aura"
+      ]
+    },
+    {
+      "name": "Kruk runiczny",
+      "fitness": 1.02,
+      "traits": [
+        "lot",
+        "inteligencja",
+        "wrażliwość na magię"
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "region": "BielskoBiala",
+      "neon_level": 2,
+      "magic_level": 2,
+      "danger": 1,
+      "vegetation": 1
+    },
+    {
+      "region": "Krakow",
+      "neon_level": 3,
+      "magic_level": 2,
+      "danger": 3,
+      "vegetation": 0
+    },
+    {
+      "region": "Wroclaw",
+      "neon_level": 2,
+      "magic_level": 2,
+      "danger": 2,
+      "vegetation": 0
+    },
+    {
+      "region": "Warszawa",
+      "neon_level": 4,
+      "magic_level": 3,
+      "danger": 4,
+      "vegetation": 0
+    },
+    {
+      "region": "Gdansk",
+      "neon_level": 3,
+      "magic_level": 4,
+      "danger": 3,
+      "vegetation": 1
+    }
+  ],
+  "event": {
+    "title": "Burza neonowa",
+    "description": "Nad Bałtykiem przetoczyła się burza neonowa: niebo nad ruinami Gdańska rozbłysło fioletowym pulsem, a z mgły nadleciały pierwsze kruki runiczne. Krążą nad wieżami i świecącymi ruinami, wyczuwając magię z daleka; świetliki runiczne gaszą aurę, gdy kruki zniżają lot, a wilki obserwują je z cienia.",
+    "region": "Gdansk",
+    "occurred_at": "2026-12-13T00:00:00"
+  },
+  "players": {},
+  "deed_history": [],
+  "algorithm_adjustments": [
+    {
+      "generation": 1,
+      "date": "2026-12-13",
+      "parameter": "event_weights.night_events (burza neonowa, migracja nocna) dla regionów o neon_level >= 2",
+      "change": "+15% wagi względem poziomu bazowego na okres zimy",
+      "adjustment": "event_weights.night_events (burza neonowa, migracja nocna) dla regionów o neon_level >= 2: +15% wagi względem poziomu bazowego na okres zimy",
+      "justification": "Dzień w połowie grudnia trwa ok. 8 h, więc noc dominuje cykl dobowy; najwyższe fitness ma Neonowy wilk (1.24), a średnie fitness gatunków wynosi 1.09. Zwiększenie wagi wydarzeń nocnych utrzymuje presję ewolucyjną zgodną z czasem rzeczywistym, bez zmiany statystyk ani postępów gracza."
+    },
+    {
+      "generation": 2,
+      "date": "2026-12-13",
+      "parameter": "evolution.fitness.slow_trait_penalty_cap (kara za cechę 'powolność' w sezonie zimowym, gdy gatunek ma cechę 'wytrzymałość')",
+      "change": "kara ograniczona do maks. -0,05 fitness na pokolenie; fitness poniżej 0,90 przez 2 kolejne pokolenia podnosi szansę mutacji kompensacyjnej o +10 punktów procentowych (maks. 1 nowa cecha na pokolenie)",
+      "adjustment": "evolution.fitness.slow_trait_penalty_cap (kara za cechę 'powolność' w sezonie zimowym, gdy gatunek ma cechę 'wytrzymałość'): kara ograniczona do maks. -0,05 fitness na pokolenie; fitness poniżej 0,90 przez 2 kolejne pokolenia podnosi szansę mutacji kompensacyjnej o +10 punktów procentowych (maks. 1 nowa cecha na pokolenie)",
+      "justification": "Rdzawy golem spadł z 1,03 do 0,97 wyłącznie przez powolność przy ok. 8-godzinnym dniu, mimo wytrzymałości; bez limitu kara kumulowałaby się co pokolenie i groziła marginalizacją wolnych gatunków, co samokrytyka wykryła jako ryzyko. Limit zachowuje presję selekcyjną zimy, ale daje czas na mutację kompensacyjną; średnie fitness świata wzrosło do 1,12, a lider (Neonowy wilk, 1,32) nie potrzebuje dodatkowego wzmocnienia. Korekta nie zmienia statystyk ani postępów gracza."
+    },
+    {
+      "generation": 3,
+      "date": "2026-12-13",
+      "parameter": "evolution.fitness.leader_diminishing_returns + evolution.species_introduction.niche_guard (fitness > 1,30; wejście nowego gatunku)",
+      "change": "powyżej fitness 1,30 przyrost ograniczony do maks. +0,04 na pokolenie, a szansa nowej cechy obniżona o 50%, chyba że cecha wnosi nową funkcję (nie jest redundantna); nowy gatunek może wejść tylko przy średnim fitness świata >= 1,05 i braku gatunku < 0,90, ze startowym fitness 0,98–1,05 i nakładaniem funkcji cech < 40% wobec istniejących gatunków",
+      "adjustment": "evolution.fitness.leader_diminishing_returns + evolution.species_introduction.niche_guard (fitness > 1,30; wejście nowego gatunku): powyżej fitness 1,30 przyrost ograniczony do maks. +0,04 na pokolenie, a szansa nowej cechy obniżona o 50%, chyba że cecha wnosi nową funkcję (nie jest redundantna); nowy gatunek może wejść tylko przy średnim fitness świata >= 1,05 i braku gatunku < 0,90, ze startowym fitness 0,98–1,05 i nakładaniem funkcji cech < 40% wobec istniejących gatunków",
+      "justification": "Neonowy wilk osiągnął 1,32 przy średnim fitness świata 1,12, więc bez hamulca lidera jego przewaga rosłaby co pokolenie i marginalizowała golema (0,97) oraz świetlika. Samokrytyka pokolenia 3 wykryła też, że nowy gatunek o niszy zbliżonej do wilka zdestabilizowałby selekcję; strażnik niszy (średnie fitness >=1,05, brak gatunku <0,90, start 0,98–1,05, nakładanie <40%) dopuszcza Kruka runicznego (nisza powietrzna, start 1,02) i blokuje wejścia rewolucyjne. Korekta nie zmienia statystyk ani postępów gracza."
+    }
+  ],
+  "self_critique": {
+    "generation": 3,
+    "date": "2026-12-13",
+    "variants": [
+      {
+        "name": "łagodny",
+        "score": null,
+        "risks": [
+          "Ryzyko niskie, ale stagnacja i sprzeczność z wcześniejszą decyzją: samokrytyka pokolenia 2 odłożyła nowy gatunek co najmniej do pokolenia 3, a rytm 'co kilka pokoleń' jest już spełniony. Rdzawy golem dalej spadałby bez odpowiedzi świata, a wysokie magic_level Gdańska (4) pozostałoby niewykorzystane."
+        ]
+      },
+      {
+        "name": "zrównoważony",
+        "score": null,
+        "risks": [
+          "Średnie fitness świata przed cyklem 1,12 (>=1,05) i żaden gatunek nie jest poniżej 0,90, więc wejście nowego gatunku nie grozi wymarciem. Kruk zajmuje niszę powietrzną odmienną od wilka (lądowy drapieżnik), golema (lądowa wytrzymałość) i świetlika (ulotna magia) — nakładanie funkcji <40%. Brak nowych cech u istniejących gatunków zapobiega inflacji cech (wilk i świetlik mają już po 4). Regiony zmieniają się ewolucyjnie, Warszawa celowo stabilna."
+        ]
+      },
+      {
+        "name": "odważny",
+        "score": null,
+        "risks": [
+          "Rewolucja zamiast ewolucji: skoki o 2 punkty w regionach już najwyższych (Warszawa danger/neon 4/4, Gdańsk magic 4) destabilizują świat, nagła utrata cechy golema łamie stopniową selekcję i korektę slow_trait_penalty_cap z pokolenia 2, a podwójna agresja wilka i nowego gatunku grozi niekontrolowanym wyścigiem drapieżników i marginalizacją świetlika. Wymagałoby zgody admina jako duża zmiana zasad."
+        ]
+      }
+    ],
+    "chosen": "zrównoważony",
+    "reason": "Wykorzystuje spełniony rytm 'co kilka pokoleń' i wysoką magię Gdańska, wprowadzając gatunek o odmiennej niszy powietrznej, przy stabilnym średnim fitness i bez gatunku bliskiego wymarcia. Jednocześnie hamuje ucieczkę lidera, utrzymuje presję zimy na golema w bezpiecznych granicach i zmienia regiony o maks. 1 punkt, z Warszawą celowo bez zmian.",
+    "risks_detected": [
+      "Nowy gatunek mógłby konkurować z Neonowym wilkiem o tę samą niszę lądowego drapieżnika — mitygacja: Kruk runiczny jest powietrzny i padlinożerno-zwiadowczy, bez cechy agresji ani szybkości lądowej; nakładanie funkcji <40%.",
+      "Neonowy wilk (fitness 1,32) grozi ucieczką lidera i marginalizacją pozostałych gatunków — mitygacja: brak nowej cechy w tym cyklu, przyrost ograniczony do +0,04 korektą leader_diminishing_returns.",
+      "Rdzawy golem (0,97) przy dniu ok. 7,9 h i zbliżającym się przesileniu zimowym mógłby spaść poniżej 0,90 — mitygacja: spadek tylko -0,02 dzięki limitowi kary z pokolenia 2; próg mutacji kompensacyjnej (poniżej 0,90 przez 2 pokolenia) nie jest jeszcze osiągnięty, więc nowa cecha nie jest gwarantowana ani wymuszana.",
+      "Podnoszenie parametrów Warszawy (już 4/4/3) i magic_level Gdańska (już 4) o więcej niż 1 punkt groziłoby destabilizacją — mitygacja: Warszawa bez zmian, Gdańsk tylko neon_level 2→3, magic_level bez zmian.",
+      "Inflacja cech: wilk i świetlik mają po 4 cechy; dodawanie kolejnych co pokolenie rozmyłoby tożsamość gatunków — mitygacja: w tym cyklu żaden istniejący gatunek nie zyskuje cechy, jedyną nowością jest nowy gatunek."
+    ],
+    "source": "seed"
+  },
+  "self_critique_history": [
+    {
+      "generation": 2,
+      "date": "2026-12-13",
+      "variants": [
+        {
+          "name": "łagodny",
+          "score": null,
+          "risks": [
+            "Ryzyko niskie, ale stagnacja: nie wykorzystuje presji długiej zimowej nocy ani korekty night_events z pokolenia 1, a Świetlik runiczny zostałby poniżej fitness 1,00 mimo działającego kamuflażu neonowego."
+          ]
+        },
+        {
+          "name": "zrównoważony",
+          "score": null,
+          "risks": [
+            "Presja zimowa zachowana, żaden gatunek nie jest bliski wymarcia ani nie traci cechy, regiony zmieniają się o maks. 1 punkt. Wykryte ryzyko marginalizacji golemu adresuje korekta algorytmu, a nie rewolucyjna zmiana cechy."
+          ]
+        },
+        {
+          "name": "odważny",
+          "score": null,
+          "risks": [
+            "Rewolucja zamiast ewolucji: nowy gatunek przedwczesny wobec zasady 'co kilka pokoleń', skok zagrożenia w Warszawie (już danger 4, neon_level 4) destabilizuje region, a nagła utrata cechy golemu jest sprzeczna ze stopniową selekcją i wymagałaby zgody admina."
+          ]
+        }
+      ],
+      "chosen": "zrównoważony",
+      "reason": "Najlepszy bilans presji ewolucyjnej i bezpieczeństwa: wykorzystuje długą zimową noc i synergie cech, żaden gatunek nie wymiera ani nie traci cechy, regiony zmieniają się o maks. 1 punkt, a wykryte ryzyko marginalizacji golemu jest adresowane korektą algorytmu zamiast rewolucyjną zmianą cechy.",
+      "risks_detected": [
+        "Powolność Rdzawego golemu przy ok. 8-godzinnym dniu grozi narastającą marginalizacją (fitness 1,03 → 0,97) — mitygacja: limit kary za powolność w korekcie algorytmu, bez gwarantowania nowej cechy.",
+        "Świetlista aura mogłaby łamać kamuflaż neonowy Świetlika runicznego — mitygacja: aura pulsuje i wtapia się w tło neonowe; korzyść jest największa w regionach o rosnącym magic_level.",
+        "Cecha 'nocny wzrok' dla Neonowego wilka byłaby redundantna wobec świecących oczu — zastąpiono ją cichym krokiem, który dodaje nową funkcję (skradanie się nocą).",
+        "Podnoszenie danger/neon_level w Warszawie, już najwyższych w świecie (4/4), groziłoby destabilizacją regionu — region zostawiono w tym cyklu bez zmian.",
+        "Nowy gatunek w pokoleniu 2 naruszyłby rytm 'co kilka pokoleń' i zasadę ewolucji stopniowej — wprowadzenie odłożone co najmniej do pokolenia 3."
+      ],
+      "source": "seed"
+    },
+    {
+      "generation": 3,
+      "date": "2026-12-13",
+      "variants": [
+        {
+          "name": "łagodny",
+          "score": null,
+          "risks": [
+            "Ryzyko niskie, ale stagnacja i sprzeczność z wcześniejszą decyzją: samokrytyka pokolenia 2 odłożyła nowy gatunek co najmniej do pokolenia 3, a rytm 'co kilka pokoleń' jest już spełniony. Rdzawy golem dalej spadałby bez odpowiedzi świata, a wysokie magic_level Gdańska (4) pozostałoby niewykorzystane."
+          ]
+        },
+        {
+          "name": "zrównoważony",
+          "score": null,
+          "risks": [
+            "Średnie fitness świata przed cyklem 1,12 (>=1,05) i żaden gatunek nie jest poniżej 0,90, więc wejście nowego gatunku nie grozi wymarciem. Kruk zajmuje niszę powietrzną odmienną od wilka (lądowy drapieżnik), golema (lądowa wytrzymałość) i świetlika (ulotna magia) — nakładanie funkcji <40%. Brak nowych cech u istniejących gatunków zapobiega inflacji cech (wilk i świetlik mają już po 4). Regiony zmieniają się ewolucyjnie, Warszawa celowo stabilna."
+          ]
+        },
+        {
+          "name": "odważny",
+          "score": null,
+          "risks": [
+            "Rewolucja zamiast ewolucji: skoki o 2 punkty w regionach już najwyższych (Warszawa danger/neon 4/4, Gdańsk magic 4) destabilizują świat, nagła utrata cechy golema łamie stopniową selekcję i korektę slow_trait_penalty_cap z pokolenia 2, a podwójna agresja wilka i nowego gatunku grozi niekontrolowanym wyścigiem drapieżników i marginalizacją świetlika. Wymagałoby zgody admina jako duża zmiana zasad."
+          ]
+        }
+      ],
+      "chosen": "zrównoważony",
+      "reason": "Wykorzystuje spełniony rytm 'co kilka pokoleń' i wysoką magię Gdańska, wprowadzając gatunek o odmiennej niszy powietrznej, przy stabilnym średnim fitness i bez gatunku bliskiego wymarcia. Jednocześnie hamuje ucieczkę lidera, utrzymuje presję zimy na golema w bezpiecznych granicach i zmienia regiony o maks. 1 punkt, z Warszawą celowo bez zmian.",
+      "risks_detected": [
+        "Nowy gatunek mógłby konkurować z Neonowym wilkiem o tę samą niszę lądowego drapieżnika — mitygacja: Kruk runiczny jest powietrzny i padlinożerno-zwiadowczy, bez cechy agresji ani szybkości lądowej; nakładanie funkcji <40%.",
+        "Neonowy wilk (fitness 1,32) grozi ucieczką lidera i marginalizacją pozostałych gatunków — mitygacja: brak nowej cechy w tym cyklu, przyrost ograniczony do +0,04 korektą leader_diminishing_returns.",
+        "Rdzawy golem (0,97) przy dniu ok. 7,9 h i zbliżającym się przesileniu zimowym mógłby spaść poniżej 0,90 — mitygacja: spadek tylko -0,02 dzięki limitowi kary z pokolenia 2; próg mutacji kompensacyjnej (poniżej 0,90 przez 2 pokolenia) nie jest jeszcze osiągnięty, więc nowa cecha nie jest gwarantowana ani wymuszana.",
+        "Podnoszenie parametrów Warszawy (już 4/4/3) i magic_level Gdańska (już 4) o więcej niż 1 punkt groziłoby destabilizacją — mitygacja: Warszawa bez zmian, Gdańsk tylko neon_level 2→3, magic_level bez zmian.",
+        "Inflacja cech: wilk i świetlik mają po 4 cechy; dodawanie kolejnych co pokolenie rozmyłoby tożsamość gatunków — mitygacja: w tym cyklu żaden istniejący gatunek nie zyskuje cechy, jedyną nowością jest nowy gatunek."
+      ],
+      "source": "seed"
+    }
+  ],
+  "admin_messages": [
+    {
+      "from": "NEON",
+      "text": "NEON obudzony. Rdzeń świata Last Neon działa w pokoleniu 3. Wydarzenie: Burza neonowa (Gdansk). Marcusie, pisz do mnie tutaj — zapytaj o status, gatunki, regiony albo każ mi wykonać cykl ewolucji.",
+      "timestamp": "2026-12-13T08:04:32+00:00"
+    }
+  ],
+  "log": [
+    {
+      "generation": 0,
+      "date": "2026-12-13",
+      "timestamp": null,
+      "note": "NEON uruchomiony. Pokolenie 0 świata Ostatniego Neonu."
+    },
+    {
+      "generation": 1,
+      "date": "2026-12-13",
+      "timestamp": null,
+      "note": "Pokolenie 1: Neonowy wilk: fitness 1.00 → 1.24; zyskał cechę: odporność na mróz | Rdzawy golem: fitness 1.00 → 1.03; bez nowej cechy — selekcja utrzymała dotychczasowy zestaw | Świetlik runiczny: fitness 1.00 → 0.99; zyskał cechę: kamuflaż neonowy || Regiony: Bielsko-Biała: bez zmian; Kraków: neon_level 2→3, danger 2→3; Wrocław: danger 1→2, vegetation 2→1; Warszawa: neon_level 3→4, magic_level 2→3, danger 3→4, vegetation 1→0; Gdańsk: magic_level 2→3, danger 2→3, vegetation 2→1 || Wydarzenie: Migracja stworzeń (Wrocław). Korekta algorytmu: event_weights.night_events (burza neonowa, migracja nocna) dla regionów o neon_level >= 2 — +15% wagi względem poziomu bazowego na okres zimy."
+    },
+    {
+      "generation": 2,
+      "date": "2026-12-13",
+      "timestamp": null,
+      "note": "Pokolenie 2: Neonowy wilk: fitness 1.24 → 1.32; zyskał cechę: cichy krok | Rdzawy golem: fitness 1.03 → 0.97; bez nowej cechy | Świetlik runiczny: fitness 0.99 → 1.06; zyskał cechę: świetlista aura || Regiony: Bielsko-Biała: magic_level 1→2; Kraków: vegetation 1→0; Wrocław: neon_level 1→2; Warszawa: bez zmian; Gdańsk: magic_level 3→4 || Wydarzenie: Przebudzenie run (Bielsko-Biała). Korekta algorytmu: evolution.fitness.slow_trait_penalty_cap (kara za cechę 'powolność' w sezonie zimowym, gdy gatunek ma cechę 'wytrzymałość') — kara ograniczona do maks. -0,05 fitness na pokolenie; fitness poniżej 0,90 przez 2 kolejne pokolenia podnosi szansę mutacji kompensacyjnej o +10 punktów procentowych (maks. 1 nowa cecha na pokolenie). Samokrytyka: wybrano wariant zrównoważony; odrzucono odważny (przedwczesny nowy gatunek, destabilizacja Warszawy, nagła utrata cechy golemu) oraz łagodny (stagnacja)."
+    },
+    {
+      "generation": 3,
+      "date": "2026-12-13",
+      "timestamp": null,
+      "note": "Pokolenie 3: Neonowy wilk: fitness 1.32 → 1.36; bez nowej cechy (hamulec lidera) | Rdzawy golem: fitness 0.97 → 0.95; bez nowej cechy (spadek ograniczony limitem kary) | Świetlik runiczny: fitness 1.06 → 1.10; bez nowej cechy | Kruk runiczny: nowy gatunek, fitness 1.02; cechy: lot, inteligencja, wrażliwość na magię || Regiony: Bielsko-Biała: neon_level 1→2; Kraków: magic_level 1→2; Wrocław: vegetation 1→0; Warszawa: bez zmian; Gdańsk: neon_level 2→3 || Wydarzenie: Burza neonowa (Gdańsk). Korekta algorytmu: evolution.fitness.leader_diminishing_returns + evolution.species_introduction.niche_guard — powyżej fitness 1,30 przyrost maks. +0,04 i szansa nowej cechy -50% (chyba że nowa funkcja); nowy gatunek tylko przy średnim fitness >=1,05, braku gatunku <0,90, starcie 0,98–1,05 i nakładaniu funkcji <40%. Samokrytyka: wybrano wariant zrównoważony; odrzucono odważny (destabilizacja Warszawy i Gdańska, nagła utrata cechy golema, wyścig drapieżników) oraz łagodny (stagnacja, sprzeczność z odłożeniem nowego gatunku do pokolenia 3)."
+    }
+  ]
+}
