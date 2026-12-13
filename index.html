@@ -1227,7 +1227,10 @@ input[type=range]{accent-color:#f5f5f7}
 #evoInfo{color:#e8e8ee!important}
 #fateInfo{color:#d8d8de!important}
 .floatTxt{filter:grayscale(1) brightness(1.3)}
-#errBox{background:rgba(20,20,24,.92)!important;border:1px solid rgba(255,255,255,.6)!important;color:#fff!important}
+#errBox{background:rgba(20,20,24,.92)!important;border:1px solid rgba(255,255,255,.6)!important;color:#fff!important;
+  /* komunikat błędu nigdy nie blokuje wpisywania: pod modalami kodu (90/95)
+     i klawiaturą gry (200), bez przechwytywania dotyku, sam znika */
+  z-index:89!important;pointer-events:none!important}
 </style>
 <style id="hidden-admin">
 /* Elementy admina nie istnieją w DOM gracza — powstają dopiero po kodzie. */
@@ -1845,7 +1848,7 @@ html.landscape-layout #camModeBtn{height:max(44px,calc(44px*var(--ctl-scale)))}
     <h2>Kod dostępu</h2>
     <p>Ta wersja gry jest prywatna.<br>Wpisz kod dostępu, aby wejść.</p>
     <div id="accessInputWrap">
-      <input id="accessInput" type="password" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Kod dostępu">
+      <input id="accessInput" type="password" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" readonly inputmode="none" aria-label="Kod dostępu">
       <button id="accessShow" type="button" aria-label="Pokaż wpisany kod">Pokaż</button>
     </div>
     <div id="accessMsg" role="status" aria-live="polite"></div>
@@ -1906,18 +1909,25 @@ function unlock(){
   gate.setAttribute("aria-hidden","true");
   if(typeof window.__beginSplash==="function") window.__beginSplash();
 }
+function retry(text){
+  /* błędny/pusty kod: komunikat i od razu pozioma klawiatura gry
+     z tym komunikatem — wpisywanie ponowne bez stukania w pole
+     i bez klawiatury systemowej */
+  msg.textContent=text;
+  if(window.__gameKeyboard) window.__gameKeyboard.open(input,text);
+  else input.focus();
+}
 function submit(){
   var c=norm(input.value);
-  if(!c){ msg.textContent="Wpisz kod dostępu."; input.focus(); return; }
+  if(!c){ retry("Wpisz kod dostępu."); return; }
   if(hashCode(c)===currentHash()){
     try{ localStorage.setItem(LS_OK,currentHash()); }catch(e){}
     msg.textContent="";
     unlock();
   }else{
-    msg.textContent="Nieprawidłowy kod dostępu.";
     input.value="";
     if(card){ card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake"); }
-    input.focus();
+    retry("Nieprawidłowy kod dostępu.");
   }
 }
 document.getElementById("accessBtn").addEventListener("click",submit);
@@ -6662,10 +6672,21 @@ three/build/three.module.js:
 </script>
 <script>
 "use strict";
-window.addEventListener("error", function (e) {
+/* Komunikat błędu jest tylko informacją: nie przechwytuje dotyku
+   (pointer-events:none w CSS), leży pod modalami kodu i klawiaturą
+   gry oraz sam znika po kilku sekundach — nigdy nie blokuje
+   wpisywania kodu ani gry. */
+var __errTimer = null;
+window.__showErr = function (message) {
   var b = document.getElementById("errBox");
+  if (!b) return;
   b.style.display = "block";
-  b.textContent = "Coś poszło nie tak w świecie gry: " + (e.message || "nieznany błąd");
+  b.textContent = "Coś poszło nie tak w świecie gry: " + (message || "nieznany błąd");
+  clearTimeout(__errTimer);
+  __errTimer = setTimeout(function () { b.style.display = "none"; }, 7000);
+};
+window.addEventListener("error", function (e) {
+  window.__showErr(e.message || "nieznany błąd");
 });
 
 /* ============ STAN GRY ============ */
@@ -12008,9 +12029,7 @@ function animate(frameNow){
   }catch(err){
     if(!errorShown){
       errorShown=true;
-      var b=document.getElementById("errBox");
-      b.style.display="block";
-      b.textContent="Coś poszło nie tak w świecie gry: "+err.message;
+      if(typeof window.__showErr==="function") window.__showErr(err.message);
     }
   }finally{
     requestAnimationFrame(animate);
@@ -12248,13 +12267,20 @@ requestAnimationFrame(animate);
     return {name:document.getElementById("loginName").value.trim(),
             pass:document.getElementById("loginPass").value};
   }
+  /* błąd logowania: komunikat + pozioma klawiatura gry na właściwym
+     polu, żeby dało się poprawić wpis bez szukania pola */
+  function loginRetry(fieldId,text){
+    loginMsg.textContent=text;
+    var f=document.getElementById(fieldId);
+    if(f&&window.__gameKeyboard) window.__gameKeyboard.open(f,text);
+  }
   document.getElementById("createAccountBtn").addEventListener("click",function(){
     ensureAudio();
     var inp=loginInput();
-    if(inp.name.length<3){ loginMsg.textContent="Nazwa gracza musi mieć co najmniej 3 znaki."; return; }
-    if(inp.pass.length<4){ loginMsg.textContent="Hasło musi mieć co najmniej 4 znaki."; return; }
+    if(inp.name.length<3){ loginRetry("loginName","Nazwa gracza musi mieć co najmniej 3 znaki."); return; }
+    if(inp.pass.length<4){ loginRetry("loginPass","Hasło musi mieć co najmniej 4 znaki."); return; }
     var acc=accounts(), key=inp.name.toLowerCase();
-    if(acc[key]){ loginMsg.textContent="Konto o tej nazwie już istnieje — zaloguj się."; return; }
+    if(acc[key]){ loginRetry("loginName","Konto o tej nazwie już istnieje — zaloguj się."); return; }
     acc[key]={name:inp.name,pass:hashPass(inp.pass),created:Date.now(),admin:isMarcus(inp.name)};
     if(!lsSet(LS_ACCOUNTS,acc)){ loginMsg.textContent="Ta przeglądarka blokuje zapis konta — graj jako gość."; return; }
     finishLogin(inp.name,true);
@@ -12262,8 +12288,8 @@ requestAnimationFrame(animate);
   document.getElementById("loginBtn").addEventListener("click",function(){
     ensureAudio();
     var inp=loginInput(), acc=accounts(), key=inp.name.toLowerCase();
-    if(!acc[key]){ loginMsg.textContent="Nie ma takiego konta — utwórz je przyciskiem obok."; return; }
-    if(acc[key].pass!==hashPass(inp.pass)){ loginMsg.textContent="Błędne hasło dla konta "+acc[key].name+"."; return; }
+    if(!acc[key]){ loginRetry("loginName","Nie ma takiego konta — utwórz je przyciskiem obok."); return; }
+    if(acc[key].pass!==hashPass(inp.pass)){ loginRetry("loginPass","Błędne hasło dla konta "+acc[key].name+"."); return; }
     finishLogin(acc[key].name,false);
   });
   document.getElementById("guestBtn").addEventListener("click",function(){
@@ -14926,26 +14952,42 @@ gameLogo.addEventListener("pointerdown",function(){
 });
 
 /* --- panele i opcje admina: tworzone dopiero po wpisaniu kodu --- */
+/* Bezpieczne wstawianie: przyciski HUD są przenoszone między strefami
+   interfejsu (np. settingsHudBtn mieszka teraz w górnym pasku, nie
+   w #clock), więc insertBefore z cudzym węzłem rzucał NotFoundError
+   i przerywał odblokowanie admina w połowie. Wstawiamy tylko, gdy
+   węzeł odniesienia naprawdę jest dzieckiem rodzica; inaczej dokładamy
+   na końcu rodzica. Montowanie jest idempotentne — ponowna próba po
+   błędzie dokańcza brakujące elementy zamiast dublować istniejące. */
+function safeInsert(parent,node,ref){
+  if(!parent||!node) return;
+  if(ref&&ref.parentNode===parent) parent.insertBefore(node,ref);
+  else parent.appendChild(node);
+}
 function mountAdminUI(){
-  if(document.getElementById("adminStartBtn")) return;
   var stage=document.getElementById("stage");
 
-  var badge=document.createElement("span");
-  badge.id="adminBadge";
-  badge.style.cssText="display:none;color:#ff9ae6;font-size:11px;letter-spacing:.08em";
-  badge.textContent=" · ADMIN";
-  var survivalName=document.getElementById("survivalName");
-  if(survivalName) survivalName.appendChild(badge);
+  if(!document.getElementById("adminBadge")){
+    var badge=document.createElement("span");
+    badge.id="adminBadge";
+    badge.style.cssText="display:none;color:#ff9ae6;font-size:11px;letter-spacing:.08em";
+    badge.textContent=" · ADMIN";
+    var survivalName=document.getElementById("survivalName");
+    if(survivalName) survivalName.appendChild(badge);
+  }
 
-  var adminBtn=document.createElement("button");
-  adminBtn.id="adminBtn"; adminBtn.type="button";
-  adminBtn.textContent="Tryb admina: wyłączony";
-  adminBtn.addEventListener("click",function(){ ensureAudio(); setAdmin(!S.admin,true); });
-  var clock=document.getElementById("clock");
-  var settingsHud=document.getElementById("settingsHudBtn");
-  if(clock) clock.insertBefore(adminBtn,settingsHud);
+  if(!document.getElementById("adminBtn")){
+    var adminBtn=document.createElement("button");
+    adminBtn.id="adminBtn"; adminBtn.type="button";
+    adminBtn.textContent="Tryb admina: wyłączony";
+    adminBtn.addEventListener("click",function(){ ensureAudio(); setAdmin(!S.admin,true); });
+    /* settingsHudBtn został przeniesiony do górnego paska menu —
+       przycisk admina dokładamy do #clock bez węzła odniesienia */
+    safeInsert(document.getElementById("clock"),adminBtn,
+      document.getElementById("settingsHudBtn"));
+  }
 
-  var team=document.createElement("div");
+  var team=document.getElementById("team")||document.createElement("div");
   team.className="hud plate"; team.id="team";
   team.setAttribute("aria-label","Towarzysz AI Echo");
   team.innerHTML=
@@ -14958,28 +15000,30 @@ function mountAdminUI(){
       "<button class=\"teamBtn\" data-cmd=\"wait\" type=\"button\">Czekaj</button>"+
       "<button class=\"teamBtn\" data-cmd=\"attack\" type=\"button\">Atakuj</button>"+
     "</div>";
-  var controls=document.getElementById("controls");
-  if(stage&&controls) stage.insertBefore(team,controls);
-  else if(stage) stage.appendChild(team);
+  if(!team.parentNode) safeInsert(stage,team,document.getElementById("controls"));
   team.querySelectorAll(".teamBtn").forEach(function(btn){
+    if(btn.__bound) return; btn.__bound=true;
     btn.addEventListener("click",function(){ ensureAudio(); setAsikMode(btn.getAttribute("data-cmd")); });
   });
 
-  var startBtn=document.createElement("button");
-  startBtn.id="adminStartBtn"; startBtn.type="button";
-  startBtn.textContent="Tryb admina Marcusa: wyłączony — włącz, aby grać z Echo";
-  startBtn.addEventListener("click",function(){ ensureAudio(); setAdmin(!S.admin,false); playSound("camera"); });
-  var start=document.getElementById("start");
-  var diagWrap=document.getElementById("diagWrap");
-  if(start) start.insertBefore(startBtn,diagWrap);
+  if(!document.getElementById("adminStartBtn")){
+    var startBtn=document.createElement("button");
+    startBtn.id="adminStartBtn"; startBtn.type="button";
+    startBtn.textContent="Tryb admina Marcusa: wyłączony — włącz, aby grać z Echo";
+    startBtn.addEventListener("click",function(){ ensureAudio(); setAdmin(!S.admin,false); playSound("camera"); });
+    safeInsert(document.getElementById("start"),startBtn,
+      document.getElementById("diagWrap"));
+  }
 
-  var brainBtn=document.createElement("button");
-  brainBtn.id="brainBtn"; brainBtn.type="button";
-  brainBtn.setAttribute("aria-label","Otwórz panel mózgu NEON-a: METASeed, Q-BRAIN 4D, QPY Spatial, samokrytyka i księga decyzji");
-  brainBtn.innerHTML="<span class=\"pulseDot\" aria-hidden=\"true\"></span>MÓZG NEON-a";
-  if(stage) stage.appendChild(brainBtn);
+  if(!document.getElementById("brainBtn")){
+    var brainBtn=document.createElement("button");
+    brainBtn.id="brainBtn"; brainBtn.type="button";
+    brainBtn.setAttribute("aria-label","Otwórz panel mózgu NEON-a: METASeed, Q-BRAIN 4D, QPY Spatial, samokrytyka i księga decyzji");
+    brainBtn.innerHTML="<span class=\"pulseDot\" aria-hidden=\"true\"></span>MÓZG NEON-a";
+    if(stage) stage.appendChild(brainBtn);
+  }
 
-  var brainWrap=document.createElement("div");
+  var brainWrap=document.getElementById("brainWrap")||document.createElement("div");
   brainWrap.id="brainWrap"; brainWrap.setAttribute("role","dialog");
   brainWrap.setAttribute("aria-modal","true");
   brainWrap.setAttribute("aria-label","Mózg NEON-a — METASeed, Q-BRAIN 4D, QPY Spatial, Self-Critical Intelligence, Algorithmic Responsibility");
@@ -15008,7 +15052,7 @@ function mountAdminUI(){
         "</div>"+
       "</div>"+
     "</div>";
-  if(stage) stage.appendChild(brainWrap);
+  if(stage&&!brainWrap.parentNode) stage.appendChild(brainWrap);
   if(typeof window.__bindBrainUI==="function") window.__bindBrainUI();
 
   /* wiersz kodu w ustawieniach — też dopiero po odblokowaniu */
@@ -15064,32 +15108,46 @@ function closeCode(){
 function unlockAdmin(){
   window.__adminUnlocked=true;
   document.body.classList.add("admin-unlocked");
-  mountAdminUI();
+  /* Modal kodu zamykamy NAJPIERW: żaden błąd przy montowaniu paneli
+     nie może zostawić Marcusa uwięzionego w polu kodu. Każdy krok
+     jest osobno zabezpieczony, a mountAdminUI jest idempotentne,
+     więc ewentualna ponowna próba dokańcza brakujące panele. */
+  closeCode();
+  try{ mountAdminUI(); }catch(e){}
   window.__playerName="Marcus"; window.__accountReady=true;
   var title=document.getElementById("titleScreen");
   if(title) title.classList.remove("open");
   document.body.classList.remove("ui-paused");
-  if(typeof window.__loadGame==="function") window.__loadGame(false);
-  setAdmin(true,false);
+  try{ if(typeof window.__loadGame==="function") window.__loadGame(false); }catch(e){}
+  try{ setAdmin(true,false); }catch(e){}
   var line=document.getElementById("accountLine");
   if(line) line.textContent="Konto: Marcus · ADMINISTRATOR (Echo) · panele NEON-a odblokowane";
   var play=document.getElementById("playBtn");
   if(play) play.textContent="Graj";
-  say("<b>Tryb admina odblokowany.</b> Echo jest z Tobą, a przycisk MÓZG NEON-a i opcje admina są teraz widoczne tylko dla Ciebie.",7000);
-  closeCode();
+  try{ say("<b>Tryb admina odblokowany.</b> Echo jest z Tobą, a przycisk MÓZG NEON-a i opcje admina są teraz widoczne tylko dla Ciebie.",7000); }catch(e){}
+}
+/* Błędny albo za krótki kod: komunikat w modalu i od razu pozioma
+   klawiatura gry z tym komunikatem, żeby dało się wpisać ponownie
+   bez stukania w pole. */
+function rejectCode(text){
+  if(msg) msg.textContent=text;
+  if(input) input.value="";
+  if(input&&window.__gameKeyboard) window.__gameKeyboard.open(input,text);
 }
 function submitCode(){
   if(!input) return;
   var code=input.value.trim();
-  if(code.length<4){ msg.textContent="Kod musi mieć co najmniej 4 znaki."; return; }
+  if(code.length<4){ rejectCode("Kod musi mieć co najmniej 4 znaki."); return; }
   var stored=storedCode();
   if(!stored){
+    /* pierwsze użycie: zapisujemy kod i odblokowujemy; gdy przeglądarka
+       blokuje zapis, kod i tak działa w tej sesji */
     try{ localStorage.setItem(LS_CODE,hashCode(code)); }catch(e){}
     unlockAdmin();
     return;
   }
   if(hashCode(code)===stored) unlockAdmin();
-  else { msg.textContent="Nieprawidłowy kod."; input.value=""; }
+  else rejectCode("Nieprawidłowy kod.");
 }
 function openCode(){
   if(wrap) return;
@@ -15101,7 +15159,7 @@ function openCode(){
     "<div id=\"adminCodeCard\">"+
       "<h2>KOD ADMINA</h2>"+
       "<p id=\"adminCodeHint\"></p>"+
-      "<input id=\"adminCodeInput\" type=\"password\" maxlength=\"24\" autocomplete=\"off\" aria-label=\"Kod admina\">"+
+      "<input id=\"adminCodeInput\" type=\"password\" maxlength=\"24\" autocomplete=\"off\" readonly inputmode=\"none\" aria-label=\"Kod admina\">"+
       "<div id=\"adminCodeMsg\" role=\"status\" aria-live=\"polite\"></div>"+
       "<div id=\"adminCodeBtns\">"+
         "<button id=\"adminCodeCancel\" type=\"button\">Anuluj</button>"+
@@ -15119,7 +15177,16 @@ function openCode(){
   wrap.querySelector("#adminCodeCancel").addEventListener("click",closeCode);
   input.addEventListener("keydown",function(e){ if(e.key==="Enter") submitCode(); e.stopPropagation(); });
   wrap.addEventListener("pointerdown",function(e){ if(e.target===wrap) closeCode(); });
-  setTimeout(function(){ if(input) input.focus(); },80);
+  /* Pozioma klawiatura gry pokazuje się automatycznie, od razu po
+     otwarciu pola kodu — wprost, bez polegania na programowym
+     fokusie (iOS potrafi go zignorować albo pokazać klawiaturę
+     systemową w pionie). Fokus tylko jako zapas, gdyby klawiatury
+     gry nie było. */
+  setTimeout(function(){
+    if(!input) return;
+    if(window.__gameKeyboard) window.__gameKeyboard.open(input);
+    else input.focus();
+  },60);
 }
 function longPress(el){
   if(!el) return;
@@ -19192,7 +19259,9 @@ function buildKeys(){
     symbols?"Klawiatura liter":"Klawiatura cyfr i symboli"));
   bottom.appendChild(makeKey("SPACJA"," ","kbSpace","Spacja"));
   bottom.appendChild(makeKey("⌫","BKSP","kbWide kbFn","Usuń znak"));
-  bottom.appendChild(makeKey("Zatwierdź ✓","CONFIRM","kbConfirm","Zatwierdź wpisany tekst"));
+  var confirmLabel=field&&field.id==="adminCodeInput"?"Odblokuj ✓":
+    field&&field.id==="accessInput"?"Wejdź ✓":"Zatwierdź ✓";
+  bottom.appendChild(makeKey(confirmLabel,"CONFIRM","kbConfirm","Zatwierdź wpisany tekst"));
   keysEl.appendChild(bottom);
 }
 function makeKey(text,action,cls,aria){
@@ -19228,6 +19297,13 @@ function backspace(){
   render();
 }
 function open(f,errorMsg){
+  /* to samo pole już otwarte (np. focusin otworzył klawiaturę, a potem
+     przychodzi komunikat o błędnym kodzie): aktualizujemy tylko
+     komunikat, bez kasowania bufora */
+  if(field===f&&wrap.classList.contains("open")){
+    if(errorMsg) msgEl.textContent=errorMsg;
+    return;
+  }
   field=f; buffer=f.value||""; originalValue=buffer;
   maxLen=f.maxLength>0?f.maxLength:0;
   isPassword=(f.type||"").toLowerCase()==="password";
@@ -19265,17 +19341,26 @@ function confirm(){
   var btnId=SUBMIT_BTN[f.id];
   if(btnId){
     var btn=document.getElementById(btnId);
-    if(btn) btn.click();
-    /* błędny kod: klawiatura wraca z komunikatem, bez klawiatury systemowej */
-    setTimeout(function(){
-      if(f.id==="accessInput"&&!window.__accessGranted&&document.body.contains(f)){
+    /* Błąd w obsłudze przycisku nie może zostawić gracza bez
+       klawiatury ani z zablokowanym polem — łapiemy go tutaj,
+       a niżej decydujemy na podstawie stanu DOM, czy wpisywanie
+       ma trwać dalej. */
+    try{ if(btn) btn.click(); }catch(e){}
+    /* Błędny kod: klawiatura wraca od razu (synchronicznie, bez
+       wyścigu z focusin/setTimeout) z komunikatem z formularza.
+       Sukces poznajemy po DOM: brama dostępu zniknęła / modal
+       kodu admina został usunięty — nie po flagach, które mogły
+       zostać ustawione przed błędem w połowie odblokowania. */
+    if(f.id==="accessInput"&&document.body.contains(f)){
+      var gate=document.getElementById("accessGate");
+      if(gate&&!gate.classList.contains("gone")){
         var m=document.getElementById("accessMsg");
         open(f,m?m.textContent:"");
-      }else if(f.id==="adminCodeInput"&&!window.__adminUnlocked&&document.body.contains(f)){
-        var am=document.getElementById("adminCodeMsg");
-        open(f,am?am.textContent:"");
       }
-    },60);
+    }else if(f.id==="adminCodeInput"&&document.body.contains(f)){
+      var am=document.getElementById("adminCodeMsg");
+      open(f,am?am.textContent:"");
+    }
   }
 }
 function cancel(){
@@ -19350,7 +19435,7 @@ document.addEventListener("paste",function(e){
   t.replace(/[\r\n]+/g," ").split("").forEach(insert);
 },true);
 
-window.__gameKeyboard={open:function(f){ if(isTextField(f)) open(f); },
+window.__gameKeyboard={open:function(f,msg){ if(isTextField(f)) open(f,msg); },
   isOpen:function(){ return !!field; },confirm:confirm,cancel:cancel};
 })();
 </script>
