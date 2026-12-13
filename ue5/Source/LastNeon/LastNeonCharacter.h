@@ -1,0 +1,129 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "LastNeonTypes.h"
+#include "LastNeonCharacter.generated.h"
+
+class USpringArmComponent;
+class UCameraComponent;
+class UInputAction;
+class UInputMappingContext;
+struct FInputActionValue;
+class USurvivalComponent;
+class UProgressionComponent;
+class UFateComponent;
+class UInventoryComponent;
+
+/**
+ * Postać gracza Last Neon.
+ * Trzy kamery na jednym przycisku: FPP -> TPP -> izometryczna.
+ * Enhanced Input: akcje tworzone w kodzie, klawisze mapowane w konstruktorze.
+ */
+UCLASS()
+class LASTNEON_API ALastNeonCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	ALastNeonCharacter();
+
+	virtual void BeginPlay() override;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+	virtual void Tick(float DeltaTime) override;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<USpringArmComponent> CameraBoom;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<UCameraComponent> FollowCamera;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<UCameraComponent> FirstPersonCamera;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<USpringArmComponent> IsoBoom;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<UCameraComponent> IsoCamera;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LastNeon")
+	TObjectPtr<USurvivalComponent> SurvivalComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LastNeon")
+	TObjectPtr<UProgressionComponent> ProgressionComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LastNeon")
+	TObjectPtr<UFateComponent> FateComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LastNeon")
+	TObjectPtr<UInventoryComponent> InventoryComponent;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
+	float WalkSpeed = 450.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
+	float SprintSpeed = 750.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
+	float MeleeDamage = 25.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
+	float InteractRange = 320.0f;
+
+	UFUNCTION(BlueprintCallable, Category = "Camera")
+	void CycleCamera();
+
+	UFUNCTION(BlueprintPure, Category = "Camera")
+	ELastNeonCameraMode GetCameraMode() const { return CameraMode; }
+
+	UFUNCTION(BlueprintCallable, Category = "LastNeon")
+	void CastSpell();
+
+	UFUNCTION(BlueprintCallable, Category = "LastNeon")
+	void EatFood();
+
+protected:
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputMappingContext> DefaultMappingContext;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> MoveAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> LookAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> JumpAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SprintAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> CameraAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> InteractAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> AttackAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SpellAction;
+
+	void Move(const FInputActionValue& Value);
+	void Look(const FInputActionValue& Value);
+	void StartSprint();
+	void StopSprint();
+	void Interact();
+	void Attack();
+
+private:
+	void ApplyCameraMode();
+	FVector GetCameraForward() const;
+	FVector GetCameraRight() const;
+	bool TraceForward(FHitResult& OutHit) const;
+
+	ELastNeonCameraMode CameraMode = ELastNeonCameraMode::ThirdPerson;
+	bool bSprinting = false;
+};

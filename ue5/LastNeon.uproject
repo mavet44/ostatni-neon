@@ -1,0 +1,27 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.4",
+	"Category": "Games",
+	"Description": "Last Neon — survival MMORPG w neonowej postapokalipsie z magią. Studio Amazing Legacy (człowiek + AI). Świat Meta Universum, bóg świata NEON.",
+	"Modules": [
+		{
+			"Name": "LastNeon",
+			"Type": "Runtime",
+			"LoadingPhase": "Default",
+			"AdditionalDependencies": [
+				"Engine",
+				"UMG",
+				"EnhancedInput"
+			]
+		}
+	],
+	"Plugins": [
+		{ "Name": "EnhancedInput", "Enabled": true },
+		{ "Name": "UMG", "Enabled": true },
+		{ "Name": "Niagara", "Enabled": true },
+		{ "Name": "Water", "Enabled": true },
+		{ "Name": "PCG", "Enabled": true },
+		{ "Name": "ModelingToolsEditorMode", "Enabled": true, "TargetAllowList": [ "Editor" ] },
+		{ "Name": "OnlineSubsystem", "Enabled": true }
+	]
+}

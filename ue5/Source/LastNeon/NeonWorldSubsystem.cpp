@@ -1,0 +1,390 @@
+#include "NeonWorldSubsystem.h"
+#include "Engine/DirectionalLight.h"
+#include "Kismet/GameplayStatics.h"
+#include "HttpModule.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include "TimerManager.h"
+
+void UNeonWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	InitializeWorldState();
+}
+
+void UNeonWorldSubsystem::InitializeWorldState()
+{
+	WorldGeneration = 0;
+
+	auto MakeSpecies = [](const TCHAR* Name, float Fitness, const TCHAR* Trait)
+	{
+		FNeonSpeciesState S;
+		S.Name = Name;
+		S.Fitness = Fitness;
+		S.Traits.Add(Trait);
+		return S;
+	};
+	Species.Add(MakeSpecies(TEXT("Neonowy wilk"), 1.0f, TEXT("nocny łowca")));
+	Species.Add(MakeSpecies(TEXT("Rdzawy golem"), 1.0f, TEXT("wytrzymałość")));
+	Species.Add(MakeSpecies(TEXT("Świetlik runiczny"), 1.0f, TEXT("świetlista aura")));
+
+	auto MakeRegion = [](ELastNeonRegion Region, int32 Neon, int32 Magic, int32 Danger, int32 Vegetation)
+	{
+		FNeonRegionState R;
+		R.Region = Region;
+		R.NeonLevel = Neon;
+		R.MagicLevel = Magic;
+		R.Danger = Danger;
+		R.Vegetation = Vegetation;
+		return R;
+	};
+	Regions.Add(MakeRegion(ELastNeonRegion::BielskoBiala, 2, 2, 1, 3));
+	Regions.Add(MakeRegion(ELastNeonRegion::Krakow, 3, 2, 3, 1));
+	Regions.Add(MakeRegion(ELastNeonRegion::Wroclaw, 2, 1, 2, 0));
+	Regions.Add(MakeRegion(ELastNeonRegion::Warszawa, 4, 3, 4, 1));
+	Regions.Add(MakeRegion(ELastNeonRegion::Gdansk, 3, 4, 3, 1));
+
+	LastEvolutionDate = FDateTime::Now().GetDate();
+	GenerateDailyEvent();
+}
+
+void UNeonWorldSubsystem::StartWorldClock()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(WorldClockTimer, this, &UNeonWorldSubsystem::UpdateSunAndMoon, 1.0f, true);
+		UpdateSunAndMoon();
+		RequestWorldStateFromCore();
+	}
+}
+
+float UNeonWorldSubsystem::GetWorldHour() const
+{
+	const FDateTime Now = FDateTime::Now();
+	return Now.GetHour() + Now.GetMinute() / 60.0f + Now.GetSecond() / 3600.0f;
+}
+
+bool UNeonWorldSubsystem::IsNight() const
+{
+	const float Hour = GetWorldHour();
+	return Hour < 6.0f || Hour >= 20.0f;
+}
+
+void UNeonWorldSubsystem::UpdateSunAndMoon()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	// Czwarty wymiar: słońce i księżyc podążają za prawdziwym zegarem.
+	const float Hour = GetWorldHour();
+	const float SunPitch = -((Hour - 6.0f) / 12.0f) * 180.0f; // wschód 6:00, zachód 18:00
+	const bool bDay = Hour >= 6.0f && Hour < 20.0f;
+
+	if (ADirectionalLight* Sun = Cast<ADirectionalLight>(UGameplayStatics::GetActorOfClass(World, ADirectionalLight::StaticClass())))
+	{
+		Sun->SetActorRotation(FRotator(bDay ? SunPitch : SunPitch + 180.0f, -35.0f, 0.0f));
+		if (ULightComponent* LightComp = Sun->GetLightComponent())
+		{
+			LightComp->SetIntensity(bDay ? 3.0f : 0.35f);
+			LightComp->SetLightColor(bDay ? FColor(255, 244, 214) : FColor(120, 160, 255));
+		}
+	}
+
+	// Nowy dzień = nowy cykl ewolucji świata.
+	const FDateTime Today = FDateTime::Now().GetDate();
+	if (Today != LastEvolutionDate)
+	{
+		LastEvolutionDate = Today;
+		RunEvolutionCycle();
+	}
+}
+
+void UNeonWorldSubsystem::GenerateDailyEvent()
+{
+	const FDateTime Now = FDateTime::Now();
+	FRandomStream Stream(Now.GetYear() * 372 + Now.GetMonth() * 31 + Now.GetDay());
+
+	static const TArray<TPair<FString, FString>> EventPool = {
+		{ TEXT("Burza neonowa"), TEXT("Neonowe wyładowania rozświetlają ruiny. Stworzenia są niespokojne.") },
+		{ TEXT("Przebudzenie run"), TEXT("Runy pulsują magią. Świetliki krążą nad ruinami.") },
+		{ TEXT("Migracja stworzeń"), TEXT("Stada przemieszczają się w stronę cieplejszych ruin i neonowych schronień.") },
+		{ TEXT("Anomalia magiczna"), TEXT("Magia gęstnieje w powietrzu. Zaklęcia są silniejsze, ale mniej stabilne.") },
+		{ TEXT("Cisza po upadku"), TEXT("Spokojny dzień. Dobry czas na zbieranie i budowę.") }
+	};
+
+	const int32 Index = Stream.RandRange(0, EventPool.Num() - 1);
+	TodaysEvent.Title = EventPool[Index].Key;
+	TodaysEvent.Description = EventPool[Index].Value;
+	TodaysEvent.Region = static_cast<ELastNeonRegion>(Stream.RandRange(0, 4));
+	TodaysEvent.OccurredAt = Now;
+	OnWorldEvent.Broadcast(TodaysEvent);
+}
+
+float UNeonWorldSubsystem::ScoreEvolutionVariant(int32 VariantIndex, const FRandomStream& Stream) const
+{
+	// Samokrytycyzm NEON-a: ocena wariantów przed decyzją.
+	// 0 = łagodny (ryzyko stagnacji), 1 = zrównoważony, 2 = odważny (ryzyko destabilizacji).
+	float Score = 0.0f;
+	for (const FNeonSpeciesState& S : Species)
+	{
+		Score += S.Fitness;
+		if (S.Fitness < 0.7f && VariantIndex == 2)
+		{
+			Score -= 2.0f; // odważny wariant grozi wymarciem słabego gatunku
+		}
+	}
+	if (VariantIndex == 0)
+	{
+		Score -= 1.0f; // stagnacja
+	}
+	if (VariantIndex == 1)
+	{
+		Score += 1.5f; // równowaga rozwoju i bezpieczeństwa
+	}
+	return Score + Stream.FRandRange(0.0f, 0.25f);
+}
+
+void UNeonWorldSubsystem::ApplyEvolutionVariant(int32 VariantIndex, FRandomStream& Stream)
+{
+	const float MutationScale = VariantIndex == 0 ? 0.04f : (VariantIndex == 1 ? 0.09f : 0.18f);
+
+	for (FNeonSpeciesState& S : Species)
+	{
+		const float Drift = Stream.FRandRange(-MutationScale, MutationScale);
+		S.Fitness = FMath::Clamp(S.Fitness + Drift, 0.3f, 2.0f);
+
+		if (S.Fitness > 1.15f && Stream.FRand() < 0.35f)
+		{
+			static const TArray<FString> TraitPool = {
+				TEXT("odporność na mróz"), TEXT("cichy krok"), TEXT("kamuflaż neonowy"),
+				TEXT("świetlista aura"), TEXT("szybka regeneracja"), TEXT("wrażliwość na magię")
+			};
+			const FString NewTrait = TraitPool[Stream.RandRange(0, TraitPool.Num() - 1)];
+			if (!S.Traits.Contains(NewTrait))
+			{
+				S.Traits.Add(NewTrait);
+			}
+		}
+	}
+
+	// Nowy gatunek co kilka pokoleń (ochrona niszy: start z fitness 1.02).
+	if (WorldGeneration % 3 == 0 && Species.Num() < 8)
+	{
+		static const TArray<FString> NewSpeciesPool = {
+			TEXT("Kruk runiczny"), TEXT("Neonowy jeleń"), TEXT("Rdzawy pająk"), TEXT("Mglisty upiór")
+		};
+		const FString Name = NewSpeciesPool[Stream.RandRange(0, NewSpeciesPool.Num() - 1)];
+		bool bExists = false;
+		for (const FNeonSpeciesState& S : Species)
+		{
+			bExists |= S.Name == Name;
+		}
+		if (!bExists)
+		{
+			FNeonSpeciesState NewSpecies;
+			NewSpecies.Name = Name;
+			NewSpecies.Fitness = 1.02f;
+			NewSpecies.Traits.Add(TEXT("nowa nisza"));
+			Species.Add(NewSpecies);
+		}
+	}
+
+	// Regiony zmieniają się ewolucyjnie, nie rewolucyjnie.
+	for (FNeonRegionState& R : Regions)
+	{
+		R.NeonLevel = FMath::Clamp(R.NeonLevel + Stream.RandRange(-1, 1), 0, 10);
+		R.MagicLevel = FMath::Clamp(R.MagicLevel + Stream.RandRange(-1, 1), 0, 10);
+		R.Danger = FMath::Clamp(R.Danger + Stream.RandRange(-1, 1), 0, 10);
+		R.Vegetation = FMath::Clamp(R.Vegetation + Stream.RandRange(-1, 1), 0, 10);
+	}
+}
+
+void UNeonWorldSubsystem::RunEvolutionCycle()
+{
+	WorldGeneration++;
+
+	const FDateTime Now = FDateTime::Now();
+	FRandomStream Stream(Now.GetYear() * 10000 + Now.GetMonth() * 100 + Now.GetDay() + WorldGeneration * 7919);
+
+	// Samokrytycyzm: wygeneruj 3 warianty, oceń ryzyka, wybierz najlepszy.
+	int32 BestVariant = 1;
+	float BestScore = -FLT_MAX;
+	for (int32 Variant = 0; Variant < 3; ++Variant)
+	{
+		const float Score = ScoreEvolutionVariant(Variant, Stream);
+		if (Score > BestScore)
+		{
+			BestScore = Score;
+			BestVariant = Variant;
+		}
+	}
+
+	ApplyEvolutionVariant(BestVariant, Stream);
+	GenerateDailyEvent();
+
+	OnNeonMessage.Broadcast(
+		TEXT("NEON — ewolucja świata"),
+		FString::Printf(TEXT("Pokolenie %d. Wydarzenie: %s. Świat Meta Universum żyje i uczy się."), WorldGeneration, *TodaysEvent.Title));
+}
+
+void UNeonWorldSubsystem::OnPlayerDeed(AActor* Player, ELastNeonDeed Deed, float MoralityScore)
+{
+	SendDeedToCore(Player, Deed, MoralityScore);
+
+	// Lokalna reakcja fabularna NEON-a (działa też offline).
+	if (Deed == ELastNeonDeed::DefiledNeonCore)
+	{
+		OnNeonMessage.Broadcast(TEXT("NEON"), TEXT("Dotknąłeś mojego rdzenia, śmiertelniku. Twój los właśnie się zmienił."));
+	}
+	else if (Deed == ELastNeonDeed::OfferedToNeon)
+	{
+		OnNeonMessage.Broadcast(TEXT("NEON"), TEXT("Przyjmuję twoją ofiarę. Świat pamięta czystych."));
+	}
+	else if (MoralityScore <= -30.0f)
+	{
+		OnNeonMessage.Broadcast(TEXT("NEON"), TEXT("Twoje czyny obciążają twój los. Odkupienie jest możliwe — jeśli zechcesz."));
+	}
+}
+
+FLastNeonQuestState UNeonWorldSubsystem::GetFateQuestForPlayer(float MoralityScore) const
+{
+	FLastNeonQuestState Quest;
+	Quest.bSharedForAllPlayers = false;
+
+	if (MoralityScore >= 30.0f)
+	{
+		Quest.QuestId = TEXT("Fate_Pure_Guardian");
+		Quest.Title = TEXT("Strażnik czystych");
+		Quest.Objective = TEXT("NEON powierza ci ochronę ocalałych. Pomóż 3 ocalałym.");
+	}
+	else if (MoralityScore <= -30.0f)
+	{
+		Quest.QuestId = TEXT("Fate_Guilty_Redemption");
+		Quest.Title = TEXT("Droga odkupienia");
+		Quest.Objective = TEXT("NEON daje ci szansę: zwróć to, co zabrałeś, i pomóż ocalałym.");
+	}
+	else
+	{
+		Quest.QuestId = TEXT("Fate_Neutral_Path");
+		Quest.Title = TEXT("Ścieżka losu");
+		Quest.Objective = TEXT("Twoje wybory zdecydują o losie. Pomagaj albo bierz — NEON patrzy.");
+	}
+	return Quest;
+}
+
+TArray<FLastNeonQuestState> UNeonWorldSubsystem::GetSharedQuests() const
+{
+	auto MakeQuest = [](const TCHAR* Id, const TCHAR* Title, const TCHAR* Objective)
+	{
+		FLastNeonQuestState Q;
+		Q.QuestId = FName(Id);
+		Q.Title = Title;
+		Q.Objective = Objective;
+		Q.bSharedForAllPlayers = true;
+		Q.bCompleted = false;
+		return Q;
+	};
+
+	return {
+		MakeQuest(TEXT("Shared_FirstSteps"), TEXT("Pierwsze kroki"), TEXT("Zbierz 5 drewna i zbuduj ognisko.")),
+		MakeQuest(TEXT("Shared_NeonHouse"), TEXT("Dom NEON-a"), TEXT("Odwiedź Dom NEON-a koło Bielska-Białej.")),
+		MakeQuest(TEXT("Shared_SurviveNight"), TEXT("Przetrwaj noc"), TEXT("Przeżyj pierwszą noc w Meta Universum."))
+	};
+}
+
+FNeonRegionState UNeonWorldSubsystem::GetRegionState(ELastNeonRegion Region) const
+{
+	for (const FNeonRegionState& R : Regions)
+	{
+		if (R.Region == Region)
+		{
+			return R;
+		}
+	}
+	return FNeonRegionState();
+}
+
+void UNeonWorldSubsystem::SendDeedToCore(AActor* Player, ELastNeonDeed Deed, float MoralityScore)
+{
+	if (NeonCoreEndpoint.IsEmpty())
+	{
+		return; // tryb offline bety — lokalna symulacja powyżej wystarcza
+	}
+
+	TSharedPtr<FJsonObject> Payload = MakeShareable(new FJsonObject());
+	Payload->SetStringField(TEXT("deed"), StaticEnum<ELastNeonDeed>()->GetNameStringByValue(static_cast<int64>(Deed)));
+	Payload->SetNumberField(TEXT("morality"), MoralityScore);
+	Payload->SetStringField(TEXT("player"), Player ? Player->GetName() : TEXT("unknown"));
+
+	FString Body;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Body);
+	FJsonSerializer::Serialize(Payload.ToSharedRef(), Writer);
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(NeonCoreEndpoint + TEXT("/deed"));
+	Request->SetVerb(TEXT("POST"));
+	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Request->SetContentAsString(Body);
+	Request->ProcessRequest();
+}
+
+void UNeonWorldSubsystem::RequestWorldStateFromCore()
+{
+	if (NeonCoreEndpoint.IsEmpty())
+	{
+		return;
+	}
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(NeonCoreEndpoint + TEXT("/world-state"));
+	Request->SetVerb(TEXT("GET"));
+	Request->OnProcessRequestComplete().BindUObject(this, &UNeonWorldSubsystem::OnCoreWorldStateResponse);
+	Request->ProcessRequest();
+}
+
+void UNeonWorldSubsystem::OnCoreWorldStateResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful)
+{
+	if (!bWasSuccessful || !Response.IsValid() || Response->GetResponseCode() != 200)
+	{
+		// Rdzeń niedostępny — świat działa dalej na lokalnej symulacji.
+		return;
+	}
+
+	TSharedPtr<FJsonObject> Json;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+	if (!FJsonSerializer::Deserialize(Reader, Json) || !Json.IsValid())
+	{
+		return;
+	}
+
+	double Generation = 0.0;
+	if (Json->TryGetNumberField(TEXT("generation"), Generation))
+	{
+		WorldGeneration = static_cast<int32>(Generation);
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* SpeciesArray = nullptr;
+	if (Json->TryGetArrayField(TEXT("species"), SpeciesArray))
+	{
+		Species.Reset();
+		for (const TSharedPtr<FJsonValue>& Value : *SpeciesArray)
+		{
+			const TSharedPtr<FJsonObject>* Obj = nullptr;
+			if (Value->TryGetObject(Obj) && Obj && (*Obj).IsValid())
+			{
+				FNeonSpeciesState State;
+				(*Obj)->TryGetStringField(TEXT("name"), State.Name);
+				double Fitness = 1.0;
+				if ((*Obj)->TryGetNumberField(TEXT("fitness"), Fitness))
+				{
+					State.Fitness = static_cast<float>(Fitness);
+				}
+				Species.Add(State);
+			}
+		}
+	}
+}
