@@ -306,7 +306,7 @@
   html.landscape-layout #start {
     display:grid; text-align:left; background:rgba(8,24,32,.94);
     grid-template-columns:minmax(0,42%) minmax(0,1fr);
-    grid-template-areas:"title class" "desc class" "play class" "download region" "admin region" "landscape region";
+    grid-template-areas:"title class" "desc class" "play class" "download region" "admin region" "landscape region" "diag region";
     column-gap:16px; row-gap:6px; align-content:center;
     padding:10px 16px;
   }
@@ -533,6 +533,21 @@
   html.landscape-layout #downloadBtn { min-height:40px; padding:8px 7px; font-size:11.5px; }
   html.landscape-layout #downloadNote { font-size:10.5px; padding:6px 8px; margin-top:5px; }
   html.landscape-layout #downloadNote a { padding:8px; font-size:12px; min-height:38px; margin-top:5px; }
+  /* diagnostyka absolutna: autotest przycisków i silnika z menu startowego */
+  #diagWrap { position:relative; z-index:2; margin-top:8px; }
+  #diagBtn { width:100%; min-height:42px; padding:8px; border-radius:11px; pointer-events:auto;
+    border:1px solid rgba(127,224,178,.6); background:rgba(46,158,107,.22); color:#c9f5dd;
+    font-size:12.5px; font-weight:900; line-height:1.25; }
+  #diagBtn:active { background:rgba(46,158,107,.45); }
+  #diagResult { display:none; margin-top:7px; padding:8px 10px; border-radius:10px; text-align:left;
+    background:rgba(8,24,32,.92); border:1px solid rgba(127,224,178,.5);
+    font-size:11.5px; line-height:1.45; max-height:180px; overflow-y:auto; }
+  #diagResult.show { display:block; }
+  #diagResult .diagHead { font-weight:900; color:#7fe0b2; margin-bottom:4px; }
+  #diagResult .ok { color:#a9f0c9; } #diagResult .warn { color:#ffd98a; } #diagResult .bad { color:#ffb59a; }
+  html.landscape-layout #diagWrap { grid-area:diag; margin-top:0; }
+  html.landscape-layout #diagBtn { min-height:36px; padding:6px 7px; font-size:11px; }
+  html.landscape-layout #diagResult { font-size:10.5px; max-height:150px; }
 </style>
 <script>
 /* Gra działa tylko w poziomie — nie ma trybu pionowego.
@@ -701,6 +716,10 @@
   </div>
   <button id="adminStartBtn" type="button">Tryb admina Marcusa: wyłączony — włącz, aby grać z Echo</button>
   <button id="landscapeBtn" type="button" aria-label="Gra działa tylko w poziomie. Obróć telefon bokiem. Przycisk opcjonalnie włącza pełny ekran.">Tylko poziom — obróć telefon bokiem</button>
+  <div id="diagWrap">
+    <button id="diagBtn" type="button">Diagnostyka gry — sprawdź przyciski i silnik</button>
+    <div id="diagResult" role="status" aria-live="polite"></div>
+  </div>
   <div id="classSelect">
     <div class="regionTitle">Klasa postaci Marcusa</div>
     <div class="regionGrid" id="classGrid">
@@ -8966,13 +8985,118 @@ function goLandscape(){
       var fp;
       try{ fp=el.requestFullscreen({navigationUI:"hide"}); }
       catch(e){ fp=el.requestFullscreen(); }
-      if(fp && fp.catch) fp.catch(function(){
-        try{ var retry=el.requestFullscreen(); if(retry && retry.catch) retry.catch(function(){}); }catch(e){}
+      var lock=function(){
+        try{
+          if(screen.orientation&&screen.orientation.lock){
+            var lp=screen.orientation.lock("landscape");
+            if(lp&&lp.catch) lp.catch(function(){});
+          }
+        }catch(e){}
+      };
+      if(fp&&fp.then) fp.then(lock).catch(function(){
+        try{ var retry=el.requestFullscreen(); if(retry&&retry.then) retry.then(lock).catch(function(){}); }catch(e){}
       });
+      else lock();
     }
   }catch(e){}
 }
-document.getElementById("landscapeBtn").addEventListener("click",function(){ try{ ensureAudio(); }catch(e){} goLandscape(); playSound("camera"); });
+document.getElementById("landscapeBtn").addEventListener("click",function(){
+  try{ ensureAudio(); }catch(e){}
+  goLandscape(); playSound("camera");
+  /* informacja zwrotna także tam, gdzie pełny ekran jest niedostępny (iPhone) */
+  var btn=this, old=btn.textContent;
+  btn.textContent=window.__forcedLandscape ?
+    "Poziom włączony — gra sama obróciła ekran. Możesz grać!" :
+    "Ekran w poziomie — pełny ekran przełącza ten przycisk.";
+  setTimeout(function(){ btn.textContent=old; }, 2600);
+});
+/* ===== DIAGNOSTYKA ABSOLUTNA: autotest każdego przycisku i silnika =====
+   Sprawdza na urządzeniu gracza: silnik 3D, obecność i osiągalność
+   wszystkich przycisków, dźwięk, pobieranie pliku, dotyk i płynność. */
+function runDiagnostics(){
+  var box=document.getElementById("diagResult");
+  var btn=document.getElementById("diagBtn");
+  box.classList.add("show");
+  box.innerHTML='<div class="diagHead">Diagnostyka w toku… mierzę płynność silnika.</div>';
+  btn.disabled=true;
+  var checks=[];
+  function add(ok,label,detail){ checks.push({ok:ok,label:label,detail:detail||""}); }
+  try{
+    add(typeof THREE!=="undefined","Silnik 3D (Three.js) wczytany");
+    var canvas=renderer&&renderer.domElement;
+    add(!!(canvas&&canvas.width>0&&canvas.height>0),"Obraz świata 3D",
+      canvas?canvas.width+"×"+canvas.height+" px":"brak canvas");
+    var gl=null; try{ gl=renderer.getContext(); }catch(e){}
+    add(!!gl,"WebGL aktywny",gl?("maks. tekstura "+gl.getParameter(gl.MAX_TEXTURE_SIZE)):"");
+    var ids=["playBtn","downloadBtn","adminStartBtn","landscapeBtn","diagBtn",
+      "previewBtn","adminBtn","questToggle","tutNext","tutSkip","camModeBtn","camRight",
+      "jumpBtn","sprintBtn","spellBtn","eatBtn","attackBtn","buildBtn","collectBtn","closePanel"];
+    var missing=ids.filter(function(id){ return !document.getElementById(id); });
+    add(missing.length===0,"Wszystkie przyciski gry obecne ("+ids.length+")",
+      missing.length?"brakuje: "+missing.join(", "):"menu, HUD, akcje, kamera, panel");
+    var groups=[[".classBtn","klasy postaci"],[".regionBtn[data-region]","rejony startowe"],
+      [".teamBtn","polecenia Echo"],[".tab","zakładki panelu"]];
+    groups.forEach(function(g){
+      var n=document.querySelectorAll(g[0]).length;
+      add(n>0,"Przyciski: "+g[1]+" ("+n+")");
+    });
+    /* czy przyciski menu da się faktycznie dotknąć (nic ich nie zasłania) */
+    var reach=["playBtn","downloadBtn","adminStartBtn","landscapeBtn","diagBtn"], blocked=[];
+    reach.forEach(function(id){
+      var el=document.getElementById(id), r=el.getBoundingClientRect();
+      var cx=r.left+r.width/2, cy=r.top+r.height/2;
+      if(cx<0||cy<0||cx>window.innerWidth||cy>window.innerHeight) return;
+      var hit=document.elementFromPoint(cx,cy);
+      if(hit!==el&&!el.contains(hit)) blocked.push(id);
+    });
+    add(blocked.length===0,"Przyciski menu osiągalne dotykiem",
+      blocked.length?"zasłonięte: "+blocked.join(", "):"nic ich nie zasłania");
+    ensureAudio();
+    add(!!(window.AudioContext||window.webkitAudioContext),"Dźwięk (Web Audio)",
+      audioCtx?("stan: "+audioCtx.state):"niedostępny");
+    var blobOk=false;
+    try{ var u=URL.createObjectURL(new Blob(["test"],{type:"text/plain"}));
+      blobOk=!!u; URL.revokeObjectURL(u); }catch(e){}
+    add(blobOk,"Pobieranie gry jako plik HTML",blobOk?"Blob + link gotowe":"przeglądarka blokuje");
+    add(!!window.PointerEvent,"Sterowanie dotykiem i myszą (Pointer Events)",
+      ("ontouchstart" in window)?"ekran dotykowy wykryty":"mysz / klawiatura");
+    add(!!document.documentElement.requestFullscreen,"Pełny ekran",
+      document.documentElement.requestFullscreen?"dostępny":"niedostępny — gra sama obraca ekran do poziomu");
+    add(!!(S&&player),"Stan gry i awatar Marcusa",
+      "klasa: "+(S.classId||"?")+", rejon: "+(S.startRegion||"?"));
+    add(resources.length>0&&npcs.length>0,"Świat zaludniony",
+      resources.length+" zasobów, "+npcs.length+" NPC, "+wolves.length+" wilków");
+    var err=document.getElementById("errBox");
+    add(err.style.display!=="block","Brak błędów silnika",err.textContent||"czysto");
+  }catch(e){
+    add(false,"Diagnostyka przerwana błędem",e.message);
+  }
+  /* płynność: klatki przez 1,2 s */
+  var frames=0, t0=performance.now();
+  function tick(){
+    frames++;
+    if(performance.now()-t0<1200){ requestAnimationFrame(tick); return; }
+    var fps=Math.round(frames/((performance.now()-t0)/1000));
+    checks.push({ok:fps>=20,warn:fps>=10&&fps<20,label:"Płynność silnika",
+      detail:fps+" klatek/s"+(fps<20?" — słabsze urządzenie, gra może zwalniać":"")});
+    var passed=checks.filter(function(c){ return c.ok; }).length;
+    window.__diagResults=checks;
+    box.innerHTML='<div class="diagHead">Diagnostyka absolutna: '+passed+"/"+checks.length+
+      (passed===checks.length?" — przyciski obecne i osiągalne, silnik działa. NEON potwierdza.":
+        " — sprawdź pozycje oznaczone ! i ✗ poniżej.")+"</div>"+
+      checks.map(function(c){
+        var mark=c.ok?"✓":(c.warn?"!":"✗"), cls=c.ok?"ok":(c.warn?"warn":"bad");
+        return '<div class="'+cls+'">'+mark+" "+c.label+(c.detail?" — "+c.detail:"")+"</div>";
+      }).join("");
+    btn.disabled=false;
+    playSound(passed===checks.length?"quest":"error");
+  }
+  requestAnimationFrame(tick);
+}
+document.getElementById("diagBtn").addEventListener("click",function(){
+  try{ ensureAudio(); }catch(e){}
+  runDiagnostics();
+});
 function startGame(){
   if(S.started) return;
   S.started=true;
@@ -9024,16 +9148,20 @@ refreshQuest();
 updateSky();
 updateClock();
 drawMinimap();
-var lastTime=performance.now(), errorShown=false;
+var lastTime=performance.now(), errorShown=false, lastTitleFrame=0;
 function animate(){
   try{
     var now=performance.now();
+    /* menu startowe: render co ~33 ms zamiast co klatkę — przyciski menu
+       reagują od razu także na słabszych telefonach, świat dalej żyje */
+    if(!S.started&&now-lastTitleFrame<33) return;
+    lastTitleFrame=now;
     var dt=Math.min(0.05,(now-lastTime)/1000);
     lastTime=now;
     var t=now/1000;
     updateClock();
     skyAcc+=dt;
-    if(skyAcc>0.4){ skyAcc=0; updateSky(); renderer.shadowMap.needsUpdate=true; }
+    if(skyAcc>0.9){ skyAcc=0; updateSky(); renderer.shadowMap.needsUpdate=true; }
     updatePlayer(dt);
     updateCompanion(dt,t);
     updateNpcs(dt,t);
