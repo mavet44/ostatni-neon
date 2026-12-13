@@ -19013,5 +19013,325 @@ setInterval(function(){
 })();
 </script>
 
+<style id="game-keyboard">
+/* ===== WŁASNA KLAWIATURA GRY (pozioma, w scenie #stage) =====
+   Systemowa klawiatura iOS nie obraca się razem z grą obróconą w CSS,
+   więc gra ma własną klawiaturę ekranową: mieszka w #stage, obraca się
+   razem z grą i zawsze jest pozioma. Żadne pole tekstowe nie otwiera
+   klawiatury systemowej (readonly + inputmode="none" + przechwycenie
+   dotknięcia) — wpisywanie odbywa się wyłącznie tutaj. */
+#kbWrap{position:absolute;inset:0;z-index:200;display:none;flex-direction:column;
+  background:rgba(5,5,8,.9);backdrop-filter:blur(10px);
+  padding:max(10px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px))
+          max(10px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));
+  touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#kbWrap.open{display:flex}
+#kbInner{flex:1;display:flex;flex-direction:column;width:min(1020px,100%);margin:0 auto;min-height:0}
+#kbHead{display:flex;align-items:center;gap:10px}
+#kbLabel{flex:none;font-size:14px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;color:#d8d8de}
+#kbMsg{flex:1;min-width:0;font-size:13px;font-weight:700;color:#ffb3b3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#kbCancel{flex:none;min-height:42px;padding:8px 18px;border-radius:4px;background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.45);color:#f5f5f7;font-size:15px;font-weight:800}
+#kbCancel:active{background:rgba(255,255,255,.25)}
+#kbDisplayRow{display:flex;align-items:stretch;gap:10px;margin:8px 0 10px}
+#kbDisplay{flex:1;min-width:0;display:flex;align-items:center;min-height:56px;padding:8px 16px;
+  background:rgba(8,8,12,.92);border:1px solid rgba(255,255,255,.55);border-radius:4px;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.35)}
+#kbText{flex:1;min-width:0;white-space:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+  font-size:27px;font-weight:800;letter-spacing:.04em;color:#fff;line-height:1.2}
+#kbText::-webkit-scrollbar{display:none}
+#kbText .kbPlaceholder{color:rgba(245,245,247,.4);font-size:20px;font-weight:600;letter-spacing:0}
+#kbCaret{flex:none;width:3px;height:30px;margin-left:3px;background:#fff;animation:kbBlink 1.05s steps(1) infinite}
+@keyframes kbBlink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){#kbCaret{animation:none}}
+#kbShow{flex:none;display:none;min-height:56px;padding:8px 16px;border-radius:4px;background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.45);color:#f5f5f7;font-size:15px;font-weight:800}
+#kbShow.on{display:block}
+#kbShow:active{background:rgba(255,255,255,.25)}
+#kbKeys{flex:1;display:flex;flex-direction:column;gap:7px;min-height:0}
+.kbRow{flex:1;display:flex;gap:7px;justify-content:center;min-height:0}
+.kbKey{flex:1;min-width:0;min-height:40px;padding:0;border-radius:4px;cursor:pointer;
+  background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.3);color:#f5f5f7;
+  font-family:inherit;font-size:21px;font-weight:800;line-height:1;touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent}
+.kbKey:active{background:rgba(255,255,255,.42);color:#0a0a0c}
+.kbKey.kbWide{flex:1.7;font-size:16px;letter-spacing:.05em}
+.kbKey.kbSpace{flex:4.6;font-size:15px;letter-spacing:.22em;color:rgba(245,245,247,.75)}
+.kbKey.kbFn{background:rgba(255,255,255,.05);font-size:16px}
+.kbKey.kbShiftOn{background:#f5f5f7;color:#0a0a0c;border-color:#fff}
+.kbKey.kbConfirm{flex:2.1;background:linear-gradient(180deg,#ffffff,#c9c9d2);border-color:#fff;
+  color:#101013;font-size:18px;font-weight:900;letter-spacing:.04em}
+.kbKey.kbConfirm:active{background:#fff;color:#000}
+@media (max-height:430px){
+  #kbDisplay{min-height:46px}#kbText{font-size:23px}#kbShow{min-height:46px}
+  #kbCancel{min-height:38px}.kbKey{font-size:19px;min-height:34px}
+  #kbKeys{gap:5px}.kbRow{gap:5px}#kbDisplayRow{margin:6px 0 7px}
+}
+</style>
+<script>
+/* ===== WŁASNA POZIOMA KLAWIATURA GRY =====
+   Zastępuje klawiaturę systemową we wszystkich polach tekstowych:
+   kod dostępu, logowanie (nazwa/hasło), kod admina, nowy kod dostępu,
+   kod promocyjny, czat gry i czat NEON-a. Klawiatura jest rysowana
+   w scenie gry (#stage), więc na telefonie w pionie obraca się razem
+   z grą i jest pozioma, duża i wygodna pod kciuki.
+   Zatwierdź wpisuje tekst do pola; dla kodu dostępu, kodu admina
+   i czatów od razu wysyła/submituje, dla logowania i ustawień wraca
+   do formularza. Anuluj odrzuca zmiany. Klawiatura fizyczna (desktop)
+   też działa, gdy nakładka jest otwarta. */
+(function(){
+"use strict";
+var stage=document.getElementById("stage")||document.body;
+var TEXT_TYPES={text:1,password:1,search:1,email:1,tel:1,url:1,number:1};
+var LABELS={accessInput:"Kod dostępu",loginName:"Nazwa gracza",loginPass:"Hasło",
+  chatInput:"Czat gry",brainInput:"Czat z NEON-em",adminCodeInput:"Kod admina",
+  accessCodeNew:"Nowy kod dostępu",promoInput:"Kod promocyjny"};
+var SUBMIT_BTN={accessInput:"accessBtn",adminCodeInput:"adminCodeOk",
+  chatInput:"chatSend",brainInput:"brainSend"};
+
+var wrap=document.createElement("div");
+wrap.id="kbWrap"; wrap.setAttribute("role","dialog");
+wrap.setAttribute("aria-modal","true"); wrap.setAttribute("aria-label","Klawiatura gry");
+wrap.innerHTML=
+  '<div id="kbInner">'+
+    '<div id="kbHead"><div id="kbLabel">Wpisywanie</div><div id="kbMsg" role="status" aria-live="polite"></div>'+
+    '<button id="kbCancel" type="button">Anuluj</button></div>'+
+    '<div id="kbDisplayRow"><div id="kbDisplay"><div id="kbText"></div><div id="kbCaret" aria-hidden="true"></div></div>'+
+    '<button id="kbShow" type="button">Pokaż</button></div>'+
+    '<div id="kbKeys"></div>'+
+  '</div>';
+stage.appendChild(wrap);
+var labelEl=wrap.querySelector("#kbLabel"), msgEl=wrap.querySelector("#kbMsg"),
+    textEl=wrap.querySelector("#kbText"), showBtn=wrap.querySelector("#kbShow"),
+    keysEl=wrap.querySelector("#kbKeys");
+
+var field=null, buffer="", originalValue="", maxLen=0, isPassword=false, showText=false,
+    upperOnly=false, shift=0 /* 0=off 1=jednorazowy 2=caps lock */, symbols=false,
+    lastGesture=0;
+
+function isTextField(el){
+  return el&&el.tagName==="INPUT"&&TEXT_TYPES[(el.type||"text").toLowerCase()];
+}
+function sealField(el){ /* żadnej klawiatury systemowej */
+  if(!isTextField(el)) return;
+  el.readOnly=true;
+  el.setAttribute("inputmode","none");
+}
+function sealAll(root){
+  (root||document).querySelectorAll("input").forEach(sealField);
+}
+sealAll(document);
+if(window.MutationObserver){
+  new MutationObserver(function(muts){
+    muts.forEach(function(m){
+      m.addedNodes.forEach(function(n){
+        if(n.nodeType!==1) return;
+        if(n.tagName==="INPUT") sealField(n);
+        else if(n.querySelectorAll) sealAll(n);
+      });
+    });
+  }).observe(document.body,{childList:true,subtree:true});
+}
+
+var ROWS_LETTERS=[
+  ["1234567890"],
+  ["qwertyuiop"],
+  ["asdfghjkl"],
+  ["SHIFT","zxcvbnm","BKSP"],
+  ["ąćęłńóśźż"]
+];
+var ROWS_SYMBOLS=[
+  ["1234567890"],
+  ["!@#$%^&*()"],
+  ["-_=+[]{};:'\""],
+  ["SHIFT",",.<>/?\\|:","BKSP"],
+  ["`~€£¥§°•·"]
+];
+function buildKeys(){
+  keysEl.innerHTML="";
+  var rows=symbols?ROWS_SYMBOLS:ROWS_LETTERS;
+  rows.forEach(function(row){
+    var r=document.createElement("div"); r.className="kbRow";
+    row.forEach(function(part){
+      if(part==="SHIFT"||part==="BKSP"){
+        r.appendChild(makeKey(part==="SHIFT"?"⇧ Shift":"⌫",part,
+          "kbWide kbFn"+(part==="SHIFT"&&shift>0?" kbShiftOn":""),
+          part==="SHIFT"?(shift===2?"Wielkie litery: caps lock":shift===1?"Wielka litera":"Shift — wielkie litery"):"Usuń znak"));
+      }else{
+        part.split("").forEach(function(ch){
+          var shown=(!symbols&&shift>0)?ch.toUpperCase():ch;
+          r.appendChild(makeKey(shown,ch,"",null));
+        });
+      }
+    });
+    keysEl.appendChild(r);
+  });
+  var bottom=document.createElement("div"); bottom.className="kbRow";
+  bottom.appendChild(makeKey(symbols?"ABC":"123","MODE","kbWide kbFn",
+    symbols?"Klawiatura liter":"Klawiatura cyfr i symboli"));
+  bottom.appendChild(makeKey("SPACJA"," ","kbSpace","Spacja"));
+  bottom.appendChild(makeKey("⌫","BKSP","kbWide kbFn","Usuń znak"));
+  bottom.appendChild(makeKey("Zatwierdź ✓","CONFIRM","kbConfirm","Zatwierdź wpisany tekst"));
+  keysEl.appendChild(bottom);
+}
+function makeKey(text,action,cls,aria){
+  var b=document.createElement("button");
+  b.type="button"; b.className="kbKey"+(cls?" "+cls:"");
+  b.textContent=text; b.dataset.action=action;
+  if(aria) b.setAttribute("aria-label",aria);
+  return b;
+}
+function render(){
+  if(buffer){
+    textEl.textContent=(isPassword&&!showText)?buffer.replace(/./g,"•"):buffer;
+  }else{
+    var ph=field?(field.getAttribute("placeholder")||""):"";
+    textEl.innerHTML=ph?'<span class="kbPlaceholder"></span>':"";
+    if(ph) textEl.firstChild.textContent=ph;
+  }
+  textEl.scrollLeft=textEl.scrollWidth;
+  showBtn.classList.toggle("on",isPassword);
+  showBtn.textContent=showText?"Ukryj":"Pokaż";
+}
+function insert(ch){
+  if(maxLen>0&&buffer.length>=maxLen) return;
+  if(upperOnly) ch=ch.toUpperCase();
+  else if(!symbols&&shift>0&&/[a-ząćęłńóśźż]/i.test(ch)) ch=ch.toUpperCase();
+  buffer+=ch;
+  if(shift===1){ shift=0; buildKeys(); }
+  render();
+}
+function backspace(){
+  if(!buffer) return;
+  buffer=buffer.slice(0,-1);
+  render();
+}
+function open(f,errorMsg){
+  field=f; buffer=f.value||""; originalValue=buffer;
+  maxLen=f.maxLength>0?f.maxLength:0;
+  isPassword=(f.type||"").toLowerCase()==="password";
+  showText=false; symbols=false;
+  upperOnly=(f.getAttribute("autocapitalize")==="characters");
+  if(upperOnly) shift=2;
+  else if(!buffer&&(f.id==="chatInput"||f.id==="brainInput")) shift=1;
+  else shift=0;
+  labelEl.textContent=LABELS[f.id]||f.getAttribute("aria-label")||"Wpisywanie";
+  msgEl.textContent=errorMsg||"";
+  wrap.setAttribute("aria-label","Klawiatura gry — "+labelEl.textContent);
+  buildKeys(); render();
+  wrap.classList.add("open");
+  document.body.classList.add("kb-open");
+  window.__gameKeyboardOpen=true;
+  if(document.activeElement&&document.activeElement.blur) document.activeElement.blur();
+}
+function close(){
+  wrap.classList.remove("open");
+  document.body.classList.remove("kb-open");
+  window.__gameKeyboardOpen=false;
+  field=null; buffer="";
+}
+function confirm(){
+  if(!field) return;
+  var f=field, value=buffer;
+  close();
+  f.value=value;
+  f.dispatchEvent(new Event("input",{bubbles:true}));
+  f.dispatchEvent(new Event("change",{bubbles:true}));
+  if(f.id==="loginName"){ /* nazwa -> od razu hasło */
+    var pass=document.getElementById("loginPass");
+    if(pass){ open(pass); return; }
+  }
+  var btnId=SUBMIT_BTN[f.id];
+  if(btnId){
+    var btn=document.getElementById(btnId);
+    if(btn) btn.click();
+    /* błędny kod: klawiatura wraca z komunikatem, bez klawiatury systemowej */
+    setTimeout(function(){
+      if(f.id==="accessInput"&&!window.__accessGranted&&document.body.contains(f)){
+        var m=document.getElementById("accessMsg");
+        open(f,m?m.textContent:"");
+      }else if(f.id==="adminCodeInput"&&!window.__adminUnlocked&&document.body.contains(f)){
+        var am=document.getElementById("adminCodeMsg");
+        open(f,am?am.textContent:"");
+      }
+    },60);
+  }
+}
+function cancel(){
+  if(field) field.value=originalValue;
+  close();
+}
+wrap.querySelector("#kbCancel").addEventListener("click",cancel);
+showBtn.addEventListener("click",function(){ showText=!showText; render(); });
+
+/* klawisze: pointerdown = szybka reakcja i multitouch pod kciuki;
+   przytrzymanie ⌫ kasuje seriami */
+var repeatTimer=null, repeatDelay=null;
+function stopRepeat(){ clearTimeout(repeatDelay); clearInterval(repeatTimer); repeatTimer=repeatDelay=null; }
+keysEl.addEventListener("pointerdown",function(e){
+  var b=e.target.closest?e.target.closest(".kbKey"):null;
+  if(!b) return;
+  e.preventDefault();
+  var a=b.dataset.action;
+  if(a==="CONFIRM"){ confirm(); return; }
+  if(a==="MODE"){ symbols=!symbols; buildKeys(); return; }
+  if(a==="SHIFT"){ shift=shift===0?1:(shift===1?2:0); buildKeys(); return; }
+  if(a==="BKSP"){
+    backspace(); stopRepeat();
+    repeatDelay=setTimeout(function(){ repeatTimer=setInterval(backspace,55); },420);
+    return;
+  }
+  insert(a);
+});
+["pointerup","pointercancel","pointerleave"].forEach(function(ev){
+  keysEl.addEventListener(ev,stopRepeat);
+});
+wrap.addEventListener("pointerdown",function(e){
+  if(!(e.target.closest&&e.target.closest("button"))) e.preventDefault();
+});
+
+/* przechwycenie pól: dotknięcie pola otwiera klawiaturę gry,
+   systemowa nigdy się nie pokazuje */
+["pointerdown","touchstart","click","keydown"].forEach(function(ev){
+  document.addEventListener(ev,function(){ lastGesture=Date.now(); },true);
+});
+document.addEventListener("pointerdown",function(e){
+  if(wrap.contains(e.target)) return;
+  if(isTextField(e.target)){
+    e.preventDefault();
+    sealField(e.target);
+    if(field!==e.target) open(e.target);
+  }
+},true);
+document.addEventListener("focusin",function(e){
+  if(!isTextField(e.target)||wrap.contains(e.target)) return;
+  sealField(e.target);
+  e.target.blur(); /* fokus na polu = ryzyko klawiatury systemowej */
+  /* programowy fokus po geście gracza (przycisk czatu, długie
+     przytrzymanie logo, Pokaż kod) otwiera klawiaturę gry;
+     autofokus przy starcie gry nie otwiera niczego sam */
+  if(field!==e.target&&Date.now()-lastGesture<2500) open(e.target);
+},true);
+
+/* klawiatura fizyczna na desktopie działa w nakładce, gra nie dostaje klawiszy */
+window.addEventListener("keydown",function(e){
+  if(!field) return;
+  e.preventDefault(); e.stopPropagation();
+  if(e.key==="Enter") confirm();
+  else if(e.key==="Escape") cancel();
+  else if(e.key==="Backspace") backspace();
+  else if(e.key&&e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey) insert(e.key);
+},true);
+document.addEventListener("paste",function(e){
+  if(!field) return;
+  e.preventDefault();
+  var t=(e.clipboardData&&e.clipboardData.getData("text"))||"";
+  t.replace(/[\r\n]+/g," ").split("").forEach(insert);
+},true);
+
+window.__gameKeyboard={open:function(f){ if(isTextField(f)) open(f); },
+  isOpen:function(){ return !!field; },confirm:confirm,cancel:cancel};
+})();
+</script>
 </body>
 </html>
