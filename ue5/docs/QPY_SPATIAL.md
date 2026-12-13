@@ -184,13 +184,13 @@ Węzły osi czasu, projekcji i decyzji przy Domu NEON-a łączą QPY z Q-BRAIN. 
 
 Marcus jako admin może programować NEON-a gestem w przestrzeni:
 
-- postawić węzeł w miejscu, w którym stoi;
-- przesunąć węzeł;
-- zmienić promień pola;
-- połączyć węzły krawędzią;
-- usunąć węzeł;
-- zobaczyć konflikty pól;
-- wykonać program w bieżącym miejscu.
+- postawić węzeł w miejscu, w którym stoi (`NeonQPYAddNode`);
+- połączyć węzły krawędzią (`NeonQPYConnect`);
+- zobaczyć konflikty pól (`NeonQPYConflicts`);
+- wykonać program w bieżącym miejscu (`NeonQPYEvaluate`);
+- pokazać albo ukryć wizualizację programu (`NeonQPYShow` / `NeonQPYHide`).
+
+Przesuwanie i usuwanie węzłów oraz edycja promienia pola w edytorze świata są kolejnym krokiem narzędzi admina; rdzeń QPY już waliduje geometrię, unikalność id i konflikty po każdej zmianie.
 
 W UE5 węzły są świecącymi strukturami geometrycznymi, pola są półprzezroczystymi bryłami, a krawędzie i ścieżki migracji są liniami prowadzącymi przez świat. Gracze widzą struktury NEON-a jako zjawiska neonowej magii świata; etykiety węzłów i edycja programu są dostępne tylko adminowi Marcusowi.
 
