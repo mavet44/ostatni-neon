@@ -1570,7 +1570,7 @@ html.landscape-layout #camModeBtn{height:max(44px,calc(44px*var(--ctl-scale)))}
     <div class="regionNote">Świat to archipelag wysp rozdzielonych morzem: wyspa górska Tatr, wyspa jezior Mazurskich, wyspa Puszczy Białowieskiej, wyspy miejskie i wyspy sejsmiczne. Między wyspami płyniesz łodzią z portów, przechodzisz mostami albo portalami NEON-a. Trzęsienia ziemi od początku gry, ale tylko w strefach sejsmicznych (Małopolska, Mazowsze, Pomorze Gdańskie) — Bielsko-Biała i Wrocław są bezpieczne, więc dom stoi tam spokojnie. Przycisk <b>Mapa świata</b> w grze pokazuje cały świat i testowe teleporty. Dom NEON-a stoi koło Bielska-Białej.</div>
     <div class="credit">© Amazing Legacy · Meta Universum</div>
   </div>
-  <div class="keys">Telefon: joystick + przycisk Zbierz &nbsp;·&nbsp; Klawiatura: WASD / strzałki, E — zbierz, Spacja — skok, Shift — bieg<br>Klawisz <b>C</b> lub duży przycisk kamery przełącza widok: FPP → TPP → izometryczny. F — atak, Q — zaklęcie, R — jedz. Przeciągnij ekran, aby się rozglądać.</div>
+  <div class="keys">Telefon: joystick (pełne wychylenie = bieg) + duży przycisk kontekstowy po prawej; ekwipunek i menu na górze ekranu &nbsp;·&nbsp; Klawiatura: WASD / strzałki, E — akcja, Spacja — skok, Shift — bieg<br>Klawisz <b>C</b> lub przycisk kamery w łuku akcji przełącza widok: FPP → TPP → izometryczny. F — atak, Q — zaklęcie, R — jedz. Przeciągnij ekran, aby się rozglądać.</div>
 </div>
 
 
@@ -1743,7 +1743,7 @@ html.landscape-layout #camModeBtn{height:max(44px,calc(44px*var(--ctl-scale)))}
       <div class="setRow"><label>Wielkość sterowania dotykowego</label><div class="sliderRow"><input type="range" id="setCtlScale" min="70" max="140" step="5" aria-label="Wielkość sterowania dotykowego"><span class="sliderVal" id="setCtlScaleVal">100</span></div></div>
       <div class="setRow"><label>Przezroczystość sterowania</label><div class="sliderRow"><input type="range" id="setCtlOpacity" min="35" max="100" step="5" aria-label="Przezroczystość sterowania"><span class="sliderVal" id="setCtlOpacityVal">90</span></div></div>
     </div>
-    <p class="setNote">HUD w rozłącznych strefach bez nakładania: cienkie paski zdrowia, głodu, energii i many w lewym górnym rogu, jednolinijkowy tracker zadań pod nimi (stuknij, aby rozwinąć szczegóły, zasoby, zegar i historię powiadomień), mała okrągła minimapa w prawym górnym rogu, jedno powiadomienie naraz na górze-środku, joystick w lewym dolnym rogu, przyciski akcji i narzędzi w prawym dolnym rogu, hotbar na dole-środku, a dialogi Echo i NEON-a jednym paskiem nad hotbarem. Interfejs znika sam po 4 sekundach bezczynności i pojawia się po dotknięciu ekranu. Panele otwierają się jako pełnoekranowe nakładki modalne — HUD wtedy znika i nigdy nie ma dwóch paneli naraz.</p>
+    <p class="setNote">HUD w rozłącznych strefach bez nakładania: paski stanu w lewym górnym rogu i jednolinijkowy tracker zadań pod nimi, na górze-środku rząd ikon menu (Menu, Mapa, Plecak, Broń, Czat, Ustawienia) i ekwipunek, minimapa w prawym górnym rogu, joystick w lewym dolnym rogu, a w prawym dolnym tylko akcje: duży przycisk kontekstowy oraz Atak, Skok, Zaklęcie, Unik i Kamera. Bieg to pełne wychylenie joysticka do krawędzi, celowanie to przytrzymanie przycisku kontekstowego. Interfejs znika sam po 4 sekundach bezczynności i pojawia się po dotknięciu ekranu. Panele otwierają się jako pełnoekranowe nakładki modalne — HUD wtedy znika i nigdy nie ma dwóch paneli naraz.</p>
   </div>
   <div class="setSection" data-cat="czulosc">
     <h3>Czułość</h3>
@@ -7483,7 +7483,7 @@ var QUESTS=[
   {text:"Postaw Schronienie — wilki go unikają", goal:1, reward:40, prog:function(){return builtState.schronienie?1:0;}},
   {text:"Porozmawiaj z 3 ocalałymi na pustkowiach", goal:3, reward:45, prog:function(){return Object.keys(S.stats.talked).length;}},
   {text:"Zcraftuj przedmiot (zakładka Crafting)", goal:1, reward:50, prog:function(){return S.stats.crafted;}},
-  {text:"Zbuduj Domek (przycisk Buduj i zarabiaj)", goal:1, reward:50, prog:function(){return builtState.domek?1:0;}},
+  {text:"Zbuduj Domek (Menu na górze → Buduj i zarabiaj)", goal:1, reward:50, prog:function(){return builtState.domek?1:0;}},
   {text:"Zbierz 3 kryształy energii — nocą dają podwójnie", goal:3, reward:60, prog:function(){return S.stats.crystal;}},
   {text:"Zarób łącznie 200 monet", goal:200, reward:80, prog:function(){return Math.floor(S.totalEarned);}},
   {text:"Postaw 3 budynki w swoim świecie", goal:3, reward:150, prog:function(){return S.stats.built;}},
@@ -8261,7 +8261,7 @@ var RECIPES=[
   {id:"pancerz", name:"Pancerz z kory", desc:"Ugryzienia wilków i upadki zadają o 40% mniej obrażeń.", cost:{scrap:6, berry:2},
    owned:function(){return !!S.armor;},
    icon:'<svg viewBox="0 0 24 24"><path d="M12 2l8 3v7c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V5Z" fill="#8a6238"/><path d="M12 5v14" stroke="#5b3a22" stroke-width="2"/></svg>'},
-  {id:"mikstura", name:"Mikstura jagodowa", desc:"Wypij ją przyciskiem jedzenia, gdy zabraknie jagód: +45 zdrowia.", cost:{berry:3},
+  {id:"mikstura", name:"Mikstura jagodowa", desc:"Wypij ją z ekwipunku na górze ekranu, gdy zabraknie jagód: +45 zdrowia.", cost:{berry:3},
    icon:'<svg viewBox="0 0 24 24"><path d="M10 3h4v4l3 4v8a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-8l3-4Z" fill="#c94f7c"/><path d="M10 3h4" stroke="#7a5230" stroke-width="2.4"/></svg>'},
   {id:"amulet", name:"Amulet runiczny", desc:"Magiczny artefakt: zaklęcie Neonowa Nova zadaje większe obrażenia, a mana wraca szybciej.", cost:{crystal:2, scrap:3},
    owned:function(){return S.amulet;},
@@ -8313,7 +8313,7 @@ function craftItem(r){
     say("<b>Różdżka neonowa gotowa!</b> Zaklęcia kosztują teraz mniej many.");
   } else if(r.id==="mikstura"){
     S.potions++;
-    say("<b>Mikstura jagodowa</b> w plecaku ("+S.potions+"). Wypijesz ją przyciskiem jedzenia.");
+    say("<b>Mikstura jagodowa</b> w plecaku ("+S.potions+"). Wypijesz ją z ekwipunku na górze ekranu.");
   }
   playSound("build");
   gainXp(18);
@@ -9246,7 +9246,7 @@ function useAttack(){
       S.meat+=1;
       neonDeed("defend",2,{quiet:true});
       addCoins(18, bestWolf.mesh.position.clone().add(new THREE.Vector3(0,2,0)));
-      say("<b>Zmutowany wilk pokonany!</b> +18 monet i mięso (zjesz je przyciskiem jedzenia). Noc jest trochę bezpieczniejsza.");
+      say("<b>Zmutowany wilk pokonany!</b> +18 monet i mięso (zjesz je z ekwipunku na górze ekranu). Noc jest trochę bezpieczniejsza.");
       gainXp(25);
       checkQuests();
     } else {
@@ -9320,8 +9320,29 @@ function updatePlayer(dt){
   if(keys["d"]||keys["arrowright"]) input.add(right);
   if(keys["a"]||keys["arrowleft"]) input.sub(right);
   var moving=input.lengthSq()>0.001;
-  var sprinting=(sprintHeld||keys["shift"]||Math.hypot(joyF,joyR)>1.05-SETTINGS.sprintSens/100*0.45)&&moving&&S.energy>2;
-  var speed=6.3*(1+0.18*(S.boots-1)+0.06*S.skills.speed+((S.classId==="lowca"||S.classId==="hybryda")?0.1:0))*(sprinting?1.55:1)*(window.__terrainFactor||1);
+  /* joystick analogowy: lekkie wychylenie = wolne chodzenie, większe =
+     szybszy chód, a pełne wychylenie do krawędzi (przytrzymany ruch)
+     przechodzi płynnie w bieg zużywający energię. Bez przycisku Bieg. */
+  var joyMag=Math.min(1,Math.hypot(joyF,joyR));
+  var sprintThr=1.02-SETTINGS.sprintSens/100*0.2; /* czułość sprintu z ustawień */
+  var sprinting=(sprintHeld||keys["shift"]||joyMag>=sprintThr)&&moving&&S.energy>2;
+  window.__sprinting=sprinting;
+  /* jedna ciągła krzywa prędkości wg wychylenia: martwa strefa (0,14,
+     postać stoi) → wolny chód 0,35 → szybki chód 1,0 przy progu sprintu
+     → bieg 1,55 przy pełnym wychyleniu do krawędzi. Klawiatura: chód 1,0,
+     Shift: bieg 1,55. */
+  var keyMove=keys["w"]||keys["a"]||keys["s"]||keys["d"]||
+    keys["arrowup"]||keys["arrowdown"]||keys["arrowleft"]||keys["arrowright"];
+  var analog;
+  if(keyMove) analog=sprinting?1.55:1;
+  else if(joyMag<=0.14) analog=0.35*(joyMag/0.14);
+  else if(joyMag<sprintThr)
+    analog=0.35+0.65*(joyMag-0.14)/Math.max(0.01,sprintThr-0.14);
+  else{
+    analog=1+0.55*Math.min(1,(joyMag-sprintThr)/Math.max(0.01,1-sprintThr));
+    if(!sprinting) analog=1; /* bez energii pełne wychylenie = szybki chód */
+  }
+  var speed=6.3*(1+0.18*(S.boots-1)+0.06*S.skills.speed+((S.classId==="lowca"||S.classId==="hybryda")?0.1:0))*analog*(window.__terrainFactor||1);
   if(moving){
     input.normalize();
     player.position.add(input.multiplyScalar(speed*dt));
@@ -9387,7 +9408,7 @@ function updatePlayer(dt){
   else S.energy=Math.min(100,S.energy+dt*10);
   if(S.hunger<26&&!hungerWarned){
     hungerWarned=true;
-    say("Robisz się głodny. Zjedz jagody albo mięso przyciskiem jedzenia.");
+    say("Robisz się głodny. Zjedz jagody albo mięso z ekwipunku na górze ekranu.");
   }
   if(S.hunger>45) hungerWarned=false;
   if(S.hunger<=0){
@@ -10281,12 +10302,12 @@ companion.visible=false;
 
 /* tutorial krok po kroku */
 var TUTORIAL=[
-  {event:"move",title:"Poruszanie się",text:"Marcus, poruszaj się joystickiem w lewym dolnym rogu (na klawiaturze WASD lub strzałki). Przeciągnij ekran, aby się rozglądać. Spróbuj przejść kilka kroków."},
-  {event:"camera",title:"Trzy kamery, jeden przycisk",text:"Duży przycisk KAMERA przełącza widok w cyklu: FPP (z oczu) → TPP (zza pleców) → izometryczny (z góry). Naciśnij go raz — albo klawisz C."},
-  {event:"gather",title:"Zbieranie surowców",text:"Podejdź do drzewa, skały, krzewu albo wraku. Duży zielony przycisk pokaże, co możesz zrobić — naciśnij go, aby zebrać surowce."},
+  {event:"move",title:"Poruszanie się",text:"Marcus, poruszaj się joystickiem w lewym dolnym rogu: lekkie wychylenie to chód, pełne wychylenie do krawędzi to bieg (na klawiaturze WASD lub strzałki, Shift to bieg). Przeciągnij ekran, aby się rozglądać. Spróbuj przejść kilka kroków."},
+  {event:"camera",title:"Trzy kamery, jeden przycisk",text:"Mały przycisk kamery w łuku akcji w prawym dolnym rogu przełącza widok w cyklu: FPP (z oczu) → TPP (zza pleców) → izometryczny (z góry). Naciśnij go raz — albo klawisz C. Przytrzymanie dużego przycisku akcji to celowanie."},
+  {event:"gather",title:"Zbieranie surowców",text:"Podejdź do drzewa, skały, krzewu albo skrzyni. Przy celowniku pojawi się podpowiedź, a duży przycisk w prawym dolnym rogu zmieni się w akcję — np. Zetnij albo Zbierz. Naciśnij go, aby zebrać surowce."},
   {event:"destroy",title:"Niszczenie obiektów",text:"Drzewa, skały, skrzynie i wraki mają wytrzymałość. Uderzaj dalej, aż obiekt runie i rozpadnie się na części — tak zdobywasz drewno, gruz i złom."},
-  {event:"craft",title:"Crafting i budowanie",text:"Przycisk „Buduj i zarabiaj” otwiera panel: budynki, crafting (ognisko, topór, artefakty), ulepszenia i rynek. Otwórz go i zajrzyj do zakładki Crafting."},
-  {event:"eat",title:"Jedzenie i przetrwanie",text:"Pilnuj pasków zdrowia, głodu, energii i many pod imieniem Marcus. Jagody i mięso zjesz przyciskiem jedzenia (klawisz R). Nocą uważaj na zmutowane wilki i zielone strefy promieniowania."},
+  {event:"craft",title:"Crafting i budowanie",text:"Na górze ekranu masz ekwipunek i ikony menu. Menu → „Buduj i zarabiaj” otwiera panel: budynki, crafting (ognisko, topór, artefakty), ulepszenia i rynek. Otwórz go i zajrzyj do zakładki Crafting."},
+  {event:"eat",title:"Jedzenie i przetrwanie",text:"Pilnuj pasków zdrowia, głodu, energii i many w lewym górnym rogu. Jagody i mięso zjesz z ekwipunku na górze ekranu (klawisz R). Nocą uważaj na zmutowane wilki i zielone strefy promieniowania."},
   {event:"quest",title:"Zadania, los i zarabianie",text:"Zadania wspólne widzisz po lewej — mają je wszyscy gracze. Ale NEON, bóg Meta Universum, analizuje Twoje czyny i dostraja fabułę: w wyborach losu możesz pomagać i ratować albo kraść i niszczyć. Wskaźnik Los pokazuje, czy idziesz drogą niewinnego i czystego, czy winnego i nieczystego — NPC, rynek i wilki reagują na to. Dom NEON-a stoi koło Bielska-Białej."}
 ];
 var tutIdx=-1;
@@ -11589,7 +11610,7 @@ updateGfx=function(dt,t){
       fp2.mesh.rotation.z=-player.rotation.y;
       fp2.life=0; fp2.mesh.visible=true;
       fp2.mesh.material.opacity=0.5+GFX.precipI*0.3;
-      if(sprintHeld||keys["shift"]) spawnPuff(px,pz,0.65);
+      if(window.__sprinting) spawnPuff(px,pz,0.65);
     }
     if(prevJumpY>0.45&&jumpY===0){
       for(var pf=0;pf<6;pf++)
@@ -12067,9 +12088,9 @@ requestAnimationFrame(animate);
     if(t.indexOf("wilk")>=0) return "Wilki wychodzą nocą. Trzymaj się ogniska albo schronienia i miej Atak pod ręką.";
     if(t.indexOf("zadani")>=0||t.indexOf("fabuł")>=0) return "Fabułę główną masz w trackerze po lewej. Zadania wspólne są dla wszystkich, ale Twój los zależy od wyborów.";
     if(t.indexOf("map")>=0||t.indexOf("gdzie")>=0||t.indexOf("lokacj")>=0) return "Na minimapie masz miasta i punkty: obóz ocalałych, Puszczę, rzekę Wisłę, port, kopalnię złomu i strefy niebezpieczne.";
-    if(t.indexOf("bud")>=0) return "Buduj przyciskiem Buduj po lewej — schronienie, chata, ogród, warsztat i wieża radiowa zarabiają same.";
+    if(t.indexOf("bud")>=0) return "Buduj z menu na górze ekranu (Menu → Buduj i zarabiaj) — schronienie, chata, ogród, warsztat i wieża radiowa zarabiają same.";
     if(t.indexOf("cześć")>=0||t.indexOf("hej")>=0||t.indexOf("witaj")>=0) return "Cześć, Marcus! Last Neon czeka — zbieraj, buduj i wybieraj mądrze.";
-    if(t.indexOf("pomoc")>=0||t.indexOf("jak grać")>=0) return "Joystick po lewej, akcje po prawej, hotbar na dole. Zbieraj surowce, wykonuj zadania z trackera i pilnuj zdrowia oraz głodu.";
+    if(t.indexOf("pomoc")>=0||t.indexOf("jak grać")>=0) return "Ekwipunek i menu masz na górze ekranu, joystick w lewym dolnym rogu (pełne wychylenie = bieg), a akcje w prawym dolnym — duży przycisk sam zmienia się wg tego, przy czym stoisz. Pilnuj zdrowia i głodu.";
     return "Słyszę Cię, Marcus. Meta Universum zapisuje każde słowo — a NEON analizuje czyny, nie obietnice.";
   }
   function sendChat(){
@@ -18482,7 +18503,7 @@ background:linear-gradient(180deg,#ffffff,#bdbdc6);color:#101013;font-weight:900
       <li><b>Sprywatyzowany dostęp</b> — gra otwiera się tylko po wpisaniu kodu dostępu Beta 2.1; bez kodu nie da się wejść do menu ani gry. Kod jest zapamiętywany na urządzeniu, a Marcus może go zmienić w ustawieniach admina.</li>
       <li><b>Interfejs zmniejszony do minimum absolutnego</b> — cienkie paski zdrowia, głodu, energii i many w rogu, mała minimapa, tracker zadań w jednej linijce oraz małe, półprzezroczyste joystick i przyciski akcji. Maksimum ekranu dla świata gry.</li>
       <li><b>Auto-ukrywanie HUD</b> — interfejs znika sam po 4 sekundach bezczynności i pojawia się po dotknięciu ekranu.</li>
-      <li><b>Strefy bez nakładania</b> — paski stanu i tracker zadań w lewym górnym rogu, minimapa w prawym górnym, jedno powiadomienie naraz na górze-środku (historia w rozwiniętym trackerze), joystick i przyciski akcji w dolnych rogach, hotbar na dole-środku, dialogi Echo i NEON-a jednym paskiem nad hotbarem. Panele są pełnoekranowymi nakładkami modalnymi i ukrywają HUD; środek ekranu zawsze wolny.</li>
+      <li><b>Nowy interfejs bez nakładania</b> — paski stanu i tracker zadań w lewym górnym rogu, ekwipunek i rząd ikon menu na górze-środku, minimapa w prawym górnym, dół ekranu tylko do sterowania: joystick po lewej (lekkie wychylenie = chód, pełne do krawędzi = bieg), a po prawej duży przycisk kontekstowy (Zetnij, Atak, Rozmawiaj, Wsiądź…) z podpowiedzią przy celowniku oraz Atak, Skok, Zaklęcie, Unik i Kamera. Środek ekranu zawsze wolny.</li>
     </ul>
     <h3>GRAFIKA BETA 2.0 — DZISIEJSZY STANDARD AAA</h3>
     <ul>
@@ -19331,6 +19352,590 @@ document.addEventListener("paste",function(e){
 
 window.__gameKeyboard={open:function(f){ if(isTextField(f)) open(f); },
   isOpen:function(){ return !!field; },confirm:confirm,cancel:cancel};
+})();
+</script>
+<style id="hud-top-actions">
+/* ===== INTERFEJS OD NOWA: GÓRA = EKWIPUNEK + MENU, DÓŁ = STEROWANIE =====
+   Rozłączne strefy, zero nakładania, środek ekranu wolny:
+   - lewy górny róg: tylko cienkie paski stanu (+ małe ikony statusów),
+     pod nimi jednolinijkowy tracker zadań;
+   - góra-środek: rząd małych ikon menu (Menu, Mapa, Plecak, Broń, Czat,
+     Ustawienia), a pod nim ekwipunek (sloty z liczbami) w jednym rzędzie;
+   - prawy górny róg: tylko czytelna okrągła minimapa;
+   - lewy dolny róg: tylko joystick analogowy (lekkie wychylenie = chód,
+     pełne do krawędzi = bieg, podwójne stuknięcie przełącza bieg);
+   - prawy dolny róg: tylko akcje — duży przycisk kontekstowy (Zetnij /
+     Atak / Rozmawiaj / Podnieś / Pij / Wsiądź wg tego, przy czym stoi
+     gracz; przytrzymanie = celowanie) i łuk: Kamera, Skok, Zaklęcie,
+     Unik, Atak. Skok i Atak zawsze dostępne;
+   - dół-środek: tylko zwinięty pasek dialogu NEON-a/Echo albo czatu,
+     rozwijany stuknięciem. Podpowiedź kontekstowa przy celowniku.
+   Wszystko inne (Buduj i zarabiaj, Jedzenie, Pełny ekran, panele NEON-a
+   admina) mieszka w pełnoekranowym menu spod ikony Menu.
+   Interfejs monochromatyczny, przezroczysty, znika po 4 s bezczynności. */
+/* przyciski zastąpione gestami/kontekstem znikają z HUD (funkcje działają) */
+#collectBtn,#camRight,#aimBtn,#sprintBtn,#buildDockBtn,#utilRow,
+#boatBtn,#corpseBtn{display:none!important}
+#actions .btnRow{display:none!important}
+
+/* --- góra-środek: menu + ekwipunek między paskami a minimapą --- */
+#topBar{position:fixed;z-index:43;top:6px;
+  left:calc(148px + env(safe-area-inset-left,0px));
+  right:calc(84px + env(safe-area-inset-right,0px));
+  display:none;flex-direction:column;align-items:center;gap:4px;
+  pointer-events:none;transition:opacity .6s ease}
+html.forced-landscape #topBar{
+  left:calc(148px + env(safe-area-inset-top,0px));
+  right:calc(84px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+body.playing #topBar{display:flex}
+#topMenuRow{display:flex;gap:4px;pointer-events:auto;max-width:100%}
+#topBar .topBtn{width:46px;height:40px;min-height:40px;flex:0 1 46px;min-width:34px;
+  margin:0;padding:3px 1px 2px;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:1px;border-radius:9px;clip-path:none;
+  background:rgba(8,8,10,.42);border:1px solid rgba(255,255,255,.32);color:#f5f5f7;
+  font-size:8px;font-weight:800;letter-spacing:.02em;backdrop-filter:blur(5px);
+  opacity:calc(var(--ctl-opacity)*.85)}
+#topBar .topBtn svg{width:17px;height:17px;flex:none}
+#topBar .topBtn span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#topBar .topBtn:active{opacity:1;background:rgba(255,255,255,.24)}
+#topBar #bigMapBtn{background:rgba(8,8,10,.42)!important;
+  border:1px solid rgba(255,255,255,.32)!important;color:#f5f5f7!important}
+#topBar #hotbar{position:static;transform:none;pointer-events:auto;margin:0;
+  padding:3px;gap:3px;border-radius:10px;background:rgba(5,5,7,.38);
+  border:1px solid rgba(255,255,255,.18)}
+#topBar .hbSlot{width:32px;height:36px;min-height:36px}
+#topBar .hbSlot svg{width:16px;height:16px}
+
+/* --- prawy górny róg: tylko czytelna minimapa --- */
+#minimap{width:64px;height:64px}
+html.landscape-layout #minimap{width:64px;height:64px}
+
+/* --- statusy jako małe ikony przy paskach stanu (nie przyciski) --- */
+#statusIcons{display:none;gap:4px;margin-top:4px;align-items:center;flex-wrap:wrap}
+#statusIcons.show{display:flex}
+#statusIcons .stIcon{display:inline-flex;align-items:center;gap:2px;font-size:8px;
+  font-weight:800;color:#fff;background:rgba(255,255,255,.13);
+  border:1px solid rgba(255,255,255,.4);border-radius:99px;padding:1px 5px 1px 3px}
+#statusIcons svg{width:11px;height:11px;flex:none}
+
+/* --- powiadomienia pod górnym paskiem, jedno naraz --- */
+#notifyStack{top:94px;bottom:auto}
+html.landscape-layout #notifyStack{top:94px;bottom:auto}
+
+/* --- prawy dolny róg: łuk akcji + duży przycisk kontekstowy --- */
+#actions{position:relative;width:196px;height:192px;flex:none;
+  transform:scale(min(var(--ctl-scale),1.15));transform-origin:bottom right}
+#actionArc{position:absolute;inset:0;pointer-events:none}
+#actionArc button{pointer-events:auto;position:absolute;margin:0;border-radius:50%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;
+  background:rgba(8,8,10,.42);border:1.5px solid rgba(255,255,255,.36);color:#f5f5f7;
+  font-weight:900;backdrop-filter:blur(5px);opacity:calc(var(--ctl-opacity)*.82);
+  padding:2px;clip-path:none}
+#actionArc button:active{opacity:1;background:rgba(255,255,255,.26)}
+#actions #camModeBtn{left:134px;top:6px;width:44px;height:44px;min-width:44px;
+  min-height:44px;font-size:9px}
+#actions #camModeBtn svg{width:15px;height:15px}
+#actions .camModeText{align-items:center}
+#actions #jumpBtn{left:87px;top:15px;width:44px;height:44px;min-height:44px;font-size:8.5px}
+#actions #spellBtn{left:46px;top:42px;width:44px;height:44px;min-height:44px;font-size:8px}
+#actions #spellBtn .spellIco{font-size:13px;line-height:1}
+#actions #dodgeBtn{left:19px;top:83px;width:44px;height:44px;min-height:44px;font-size:8.5px}
+#actions .roundBtn svg{width:14px;height:14px}
+#actions #attackBtn{left:7px;top:127px;width:50px;height:50px;min-height:50px;font-size:11px}
+#actionArc #ctxBtn{left:116px;top:112px;width:80px;height:80px;min-height:80px;
+  border-width:2px;color:#101013;opacity:calc(var(--ctl-opacity)*.96);
+  background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.94),rgba(148,148,156,.8) 76%)}
+#actionArc #ctxBtn:active{background:radial-gradient(circle at 35% 30%,#fff,rgba(190,190,198,.9) 76%)}
+#ctxBtn .ctxMain{font-size:15px;line-height:1.05}
+#ctxBtn .ctxSub{font-size:8px;font-weight:800;opacity:.72;max-width:68px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#actionArc #ctxBtn.dim{opacity:.36;background:rgba(8,8,10,.42);color:#f5f5f7}
+#actionArc #ctxBtn.aiming{box-shadow:0 0 0 3px rgba(255,255,255,.65)}
+
+/* --- podpowiedź kontekstowa przy celowniku --- */
+#ctxHint{position:fixed;z-index:42;left:50%;top:calc(50% + 18px);
+  transform:translateX(-50%);display:none;padding:3px 10px;border-radius:99px;
+  background:rgba(8,8,10,.55);border:1px solid rgba(255,255,255,.35);color:#f5f5f7;
+  font-size:11px;font-weight:800;white-space:nowrap;pointer-events:none;
+  backdrop-filter:blur(4px);transition:opacity .3s ease;text-shadow:0 1px 3px #000}
+#ctxHint.show{display:block}
+body:not(.playing) #ctxHint{display:none!important}
+
+/* --- joystick: bieg przy pełnym wychyleniu / podwójnym stuknięciu --- */
+#joy.sprint{border-color:rgba(255,255,255,.92);box-shadow:0 0 0 3px rgba(255,255,255,.25)}
+#joy.sprint::after{content:"BIEG";left:50%;right:auto;top:5px;width:auto;height:auto;
+  transform:translateX(-50%);background:none;font-size:8px;font-weight:900;
+  letter-spacing:.12em;color:#fff;text-shadow:0 1px 3px #000}
+#joy.sprint #joyKnob{background:radial-gradient(circle at 35% 30%,#ffffff,#8a8a92 75%)}
+
+/* --- dół-środek: zwinięty pasek NEON-a/czatu, rozwijany stuknięciem --- */
+#speech{bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  width:min(340px,calc(100% - 560px));min-width:200px}
+html.forced-landscape #speech{bottom:10px}
+#speech.expanded{max-height:46%;overflow-y:auto;text-align:left}
+#speechHist{display:none;margin-top:6px;padding-top:6px;
+  border-top:1px solid rgba(255,255,255,.25);font-size:10.5px;opacity:.92}
+#speech.expanded #speechHist{display:block}
+body.chat-open.playing #chatBar{
+  bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  width:min(340px,calc(100% - 560px));min-width:200px}
+html.forced-landscape body.chat-open.playing #chatBar{bottom:10px}
+body.chat-open #chatBar{opacity:1!important}
+#chatBar.expanded #chatLog{max-height:120px;overflow-y:auto}
+#choice,#tutorial{
+  bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  width:min(340px,calc(100% - 560px));min-width:230px}
+html.landscape-layout #choice,html.landscape-layout #tutorial{
+  bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  width:min(340px,calc(100% - 560px))}
+html.forced-landscape #choice,html.forced-landscape #tutorial{bottom:10px}
+
+/* --- pełnoekranowe menu spod ikony Menu --- */
+#menuWrap{position:fixed;inset:0;z-index:56;display:none;align-items:center;
+  justify-content:center;background:rgba(4,4,6,.7);backdrop-filter:blur(5px);padding:12px}
+#menuWrap.open{display:flex}
+#menuCard{width:min(640px,96%);max-height:94%;overflow-y:auto;
+  background:rgba(12,12,15,.94);border:1px solid rgba(255,255,255,.35);
+  border-radius:14px;padding:14px;color:#f5f5f7}
+#menuHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+#menuHead h2{margin:0;font-size:17px;letter-spacing:.06em}
+#menuClose{width:40px;height:40px;min-height:40px;border-radius:50%;flex:none;
+  background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.4);
+  color:#f5f5f7;font-size:16px;font-weight:900}
+#menuGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#menuGrid .menuTile,#menuGrid #buildBtn,#menuGrid #eatBtn,
+#menuGrid #fullscreenHudBtn,#menuAdmin #brainBtn,#menuAdmin #adminBtn{
+  height:72px;min-height:72px;width:100%;margin:0;padding:8px 6px;
+  display:flex!important;flex-direction:column;align-items:center;justify-content:center;
+  gap:4px;border-radius:11px;background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.3);color:#f5f5f7;font-size:12.5px;
+  font-weight:900;text-align:center;clip-path:none;opacity:1}
+#menuGrid .menuTile svg{width:22px;height:22px}
+#menuGrid .menuTile:active,#menuGrid #buildBtn:active,#menuGrid #eatBtn:active{
+  background:rgba(255,255,255,.22)}
+#menuAdmin{margin-top:12px;display:none}
+#menuAdmin.show{display:block}
+#menuAdmin h3{margin:0 0 8px;font-size:12px;letter-spacing:.1em;opacity:.85}
+#menuAdminGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#menuWrap #team{position:static;width:auto;display:block;margin-top:8px;padding:8px;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.25);border-radius:11px}
+#menuWrap #team .barRow{display:flex}
+#menuWrap #teamBtns{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:6px}
+
+/* --- auto-ukrywanie po 4 s i ukrywanie pod panelami/menu --- */
+body.hud-idle #topBar{opacity:0!important;pointer-events:none!important}
+body.hud-idle #topBar button{pointer-events:none!important}
+body.hud-idle #ctxHint,body.panel-open #ctxHint,body.menu-open #ctxHint{opacity:0!important}
+body.panel-open #topBar,body.menu-open #topBar,body.menu-open #survival,
+body.menu-open #quest,body.menu-open #minimapWrap,body.menu-open #controls,
+body.menu-open #notifyStack,body.menu-open #speech,body.menu-open #chatBar,
+body.menu-open #crosshair{opacity:0!important;pointer-events:none!important}
+@media (prefers-reduced-motion:reduce){#topBar,#ctxHint{transition:none}}
+
+/* --- węższe ekrany: strefy kurczą się, nadal rozłączne --- */
+@media (max-width:760px){
+  #minimap,html.landscape-layout #minimap{width:56px;height:56px}
+  #topBar{left:calc(134px + env(safe-area-inset-left,0px));
+    right:calc(76px + env(safe-area-inset-right,0px))}
+  html.forced-landscape #topBar{
+    left:calc(134px + env(safe-area-inset-top,0px));
+    right:calc(76px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  #topBar .topBtn{width:42px;height:38px;flex-basis:42px}
+  #actions{transform:scale(calc(min(var(--ctl-scale),1.15)*.92))}
+}
+@media (max-width:560px){#menuGrid{grid-template-columns:repeat(2,1fr)}}
+#quest.expanded{max-height:calc(100% - 196px)}
+body:has(#quest.expanded) #notifyStack{opacity:0!important;pointer-events:none!important}
+</style>
+<script>
+/* ===== Nowy interfejs: góra = ekwipunek + menu, dół = sterowanie =====
+   Przenosi istniejące przyciski (z ich handlerami) do nowych stref:
+   Mapa/Plecak/Broń/Czat/Ustawienia i ekwipunek na górę ekranu,
+   Buduj/Jedzenie/Pełny ekran i panele NEON-a admina do pełnoekranowego
+   menu, a po prawej zostawia tylko łuk akcji z dużym przyciskiem
+   kontekstowym. Kontekst (drzewo/wróg/NPC/przedmiot/woda/łódź) wykrywa
+   z mechanik gry, podpowiedź pokazuje przy celowniku. */
+(function(){
+"use strict";
+var G=window;
+var stage=document.getElementById("stage");
+if(!stage) return;
+function el(id){ return document.getElementById(id); }
+var ICONS={
+  menu:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  map:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5 13 13l-4.5 2.5L11 11Z"/></svg>',
+  pack:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 21V9a5 5 0 0 1 10 0v12Z"/><path d="M9 21v-6h6v6M10 9V6a2 2 0 0 1 4 0v3"/></svg>',
+  sword:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 19 17 7M14 4l6 6-3 1-4-4ZM5 15l4 4M3 21l3-1-2-2Z"/></svg>',
+  chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 5h16v11H9l-5 4Z"/></svg>',
+  gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>'
+};
+function setTopBtn(btn,icon,label){
+  if(!btn) return;
+  btn.classList.add("topBtn");
+  btn.classList.remove("utilBtn");
+  btn.innerHTML=ICONS[icon]+"<span>"+label+"</span>";
+  btn.setAttribute("aria-label",label);
+}
+
+/* --- pełnoekranowe menu --- */
+var menuWrap=document.createElement("div");
+menuWrap.id="menuWrap";
+menuWrap.setAttribute("role","dialog");
+menuWrap.setAttribute("aria-modal","true");
+menuWrap.setAttribute("aria-label","Menu gry Last Neon");
+menuWrap.innerHTML=
+  '<div id="menuCard"><div id="menuHead"><h2>MENU</h2>'+
+  '<button id="menuClose" type="button" aria-label="Zamknij menu">✕</button></div>'+
+  '<div id="menuGrid"></div>'+
+  '<div id="menuAdmin"><h3>NEON · ADMIN</h3><div id="menuAdminGrid"></div></div></div>';
+stage.appendChild(menuWrap);
+var menuGrid=el("menuGrid"), menuAdmin=el("menuAdmin"), menuAdminGrid=el("menuAdminGrid");
+function closeMenu(){
+  menuWrap.classList.remove("open");
+  document.body.classList.remove("menu-open");
+}
+function openMenu(){
+  document.body.classList.remove("hud-idle","chat-open");
+  var quest=el("quest");
+  if(quest) quest.classList.remove("expanded");
+  menuWrap.classList.add("open");
+  document.body.classList.add("menu-open");
+}
+el("menuClose").addEventListener("click",closeMenu);
+menuWrap.addEventListener("pointerdown",function(e){
+  if(e.target===menuWrap) closeMenu();
+});
+menuWrap.addEventListener("click",function(e){
+  var btn=e.target.closest?e.target.closest("button"):null;
+  if(btn&&btn.id!=="menuClose") closeMenu();
+},true);
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape") closeMenu();
+});
+function proxyTile(icon,label,targetId){
+  var tile=document.createElement("button");
+  tile.type="button"; tile.className="menuTile";
+  tile.innerHTML=ICONS[icon]+"<span>"+label+"</span>";
+  tile.setAttribute("aria-label",label);
+  tile.addEventListener("click",function(){
+    closeMenu();
+    var target=el(targetId);
+    if(target) target.click();
+  });
+  return tile;
+}
+var buildBtn=el("buildBtn"), eatBtn=el("eatBtn"), fullscreenBtn=el("fullscreenHudBtn");
+if(fullscreenBtn) fullscreenBtn.textContent="Pełny ekran";
+[proxyTile("pack","Plecak","backpackBtn"),
+ proxyTile("sword","Broń i karma","arsenalBtn"),
+ buildBtn,
+ proxyTile("map","Mapa świata","bigMapBtn"),
+ proxyTile("chat","Czat","chatToggleBtn"),
+ proxyTile("gear","Ustawienia","settingsHudBtn"),
+ eatBtn, fullscreenBtn].forEach(function(node){
+  if(node) menuGrid.appendChild(node);
+});
+
+/* --- górny pasek: ikony menu + ekwipunek --- */
+var topBar=document.createElement("div");
+topBar.id="topBar";
+var topRow=document.createElement("div");
+topRow.id="topMenuRow";
+topBar.appendChild(topRow);
+var menuBtn=document.createElement("button");
+menuBtn.type="button"; menuBtn.id="menuBtn";
+setTopBtn(menuBtn,"menu","Menu");
+menuBtn.addEventListener("click",openMenu);
+topRow.appendChild(menuBtn);
+[["bigMapBtn","map","Mapa"],["backpackBtn","pack","Plecak"],
+ ["arsenalBtn","sword","Broń"],["chatToggleBtn","chat","Czat"],
+ ["settingsHudBtn","gear","Ustawienia"]].forEach(function(spec){
+  var btn=el(spec[0]);
+  if(btn){ setTopBtn(btn,spec[1],spec[2]); topRow.appendChild(btn); }
+});
+var hotbar=el("hotbar");
+if(hotbar) topBar.appendChild(hotbar);
+stage.appendChild(topBar);
+
+/* --- prawy dolny róg: łuk akcji + duży przycisk kontekstowy --- */
+var actions=el("actions");
+var arc=document.createElement("div");
+arc.id="actionArc";
+["camModeBtn","jumpBtn","spellBtn","dodgeBtn","attackBtn"].forEach(function(id){
+  var btn=el(id);
+  if(btn) arc.appendChild(btn);
+});
+var spellBtn=el("spellBtn");
+if(spellBtn) spellBtn.innerHTML='<span class="spellIco" aria-hidden="true">✦</span><span>Zaklęcie</span>';
+var ctxBtn=document.createElement("button");
+ctxBtn.type="button"; ctxBtn.id="ctxBtn"; ctxBtn.className="dim";
+ctxBtn.innerHTML='<span class="ctxMain">Użyj</span><span class="ctxSub"></span>';
+ctxBtn.setAttribute("aria-label","Akcja kontekstowa — podejdź do obiektu; przytrzymaj, aby celować");
+arc.appendChild(ctxBtn);
+if(actions) actions.appendChild(arc);
+var ctxHint=document.createElement("div");
+ctxHint.id="ctxHint";
+ctxHint.setAttribute("aria-hidden","true");
+stage.appendChild(ctxHint);
+
+/* --- małe ikony statusów przy paskach stanu --- */
+var statusIcons=document.createElement("div");
+statusIcons.id="statusIcons";
+statusIcons.setAttribute("role","status");
+var survival=el("survival");
+if(survival) survival.appendChild(statusIcons);
+var ST_ICONS={
+  food:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="10" cy="15" r="5"/><circle cx="16" cy="17" r="4"/><path d="M4 4l16 16"/></svg>',
+  heart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20s-7-4.3-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.7-9 9-9 9Z"/></svg>',
+  bolt:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 2 5 13h5l-1 9 8-11h-5Z"/></svg>'
+};
+var lastStatusHtml=null;
+function updateStatus(){
+  if(!G.S) return;
+  var icons=[];
+  if(G.S.meat<=0&&G.S.berry<1&&G.S.potions<=0)
+    icons.push([ST_ICONS.food,"Brak jedzenia"]);
+  else if(G.S.hunger<26)
+    icons.push([ST_ICONS.food,"Głód"]);
+  if(G.S.hp<30) icons.push([ST_ICONS.heart,"Zdrowie"]);
+  if(G.S.energy<15) icons.push([ST_ICONS.bolt,"Energia"]);
+  var html=icons.map(function(i){
+    return '<span class="stIcon">'+i[0]+i[1]+"</span>";
+  }).join("");
+  if(html!==lastStatusHtml){
+    lastStatusHtml=html;
+    statusIcons.innerHTML=html;
+    statusIcons.classList.toggle("show",icons.length>0);
+    statusIcons.setAttribute("aria-label",
+      icons.map(function(i){ return i[1]; }).join(", "));
+    layoutZones();
+  }
+}
+
+/* --- geometria stref: tracker pod paskami, powiadomienia pod górą --- */
+function layoutZones(){
+  var quest=el("quest");
+  if(survival&&quest&&survival.offsetHeight)
+    quest.style.top=(6+survival.offsetHeight+6)+"px";
+  var notify=el("notifyStack");
+  if(notify&&topBar.offsetHeight)
+    notify.style.top=(6+topBar.offsetHeight+6)+"px";
+}
+window.addEventListener("resize",layoutZones);
+window.addEventListener("orientationchange",function(){
+  setTimeout(layoutZones,300);
+});
+
+/* --- kontekst: co robi duży przycisk i co pokazuje podpowiedź --- */
+var drinkAt=0;
+function drinkWater(){
+  var now=Date.now();
+  if(now<drinkAt||!G.S) return;
+  drinkAt=now+3000;
+  if(typeof G.ensureAudio==="function") G.ensureAudio();
+  G.S.energy=Math.min(100,G.S.energy+18);
+  G.S.hp=Math.min(G.S.maxHp,G.S.hp+3);
+  if(typeof G.say==="function")
+    G.say("Pijesz wodę z brzegu. Energia +18, zdrowie +3.");
+  if(typeof G.playSound==="function") G.playSound("collect");
+  if(typeof G.refreshHud==="function") G.refreshHud();
+}
+function nearWater(){
+  if(!G.player||!G.AAA||typeof G.AAA.terrainHeight!=="function") return false;
+  var p=G.player.position;
+  var fx=Math.sin(G.player.rotation.y), fz=Math.cos(G.player.rotation.y);
+  var hHere=G.AAA.terrainHeight(p.x,p.z);
+  var hAhead=G.AAA.terrainHeight(p.x+fx*3,p.z+fz*3);
+  return Math.min(hHere,hAhead)<-0.85;
+}
+var RES_CTX={
+  wood:{main:"Zetnij",sub:"drewno",hint:"Drzewo · Zetnij"},
+  stone:{main:"Krusz",sub:"gruz",hint:"Skała · Krusz"},
+  crystal:{main:"Wydobądź",sub:"kryształ",hint:"Kryształ energii · Wydobądź"},
+  berry:{main:"Zbierz",sub:"jagody",hint:"Krzew jagód · Zbierz"},
+  crate:{main:"Przeszukaj",sub:"skrzynia",hint:"Skrzynia · Przeszukaj"}
+};
+var ctxState={main:"Użyj",sub:"",hint:"",dim:true,action:null};
+function computeCtx(){
+  var none={main:"Użyj",sub:"",hint:"",dim:true,action:null};
+  if(!G.S||!G.S.started||!G.player) return none;
+  var p=G.player.position;
+  /* wróg w zasięgu ma pierwszeństwo */
+  if(G.wolves){
+    for(var i=0;i<G.wolves.length;i++){
+      var w=G.wolves[i];
+      if(w.active&&w.hp>0&&
+         Math.hypot(p.x-w.mesh.position.x,p.z-w.mesh.position.z)<3.8)
+        return {main:"Atak",sub:"wilk",hint:"Zmutowany wilk · Atak",
+          dim:false,action:function(){ if(G.useAttack) G.useAttack(); }};
+    }
+  }
+  var target=(typeof G.nearestTarget==="function")?G.nearestTarget():null;
+  if(target&&target.kind==="npc")
+    return {main:"Rozmawiaj",sub:target.npc.def.name,
+      hint:target.npc.def.name+" · Rozmawiaj",dim:false,
+      action:function(){ if(G.useCollect) G.useCollect(); }};
+  var boatBtn=el("boatBtn");
+  if(boatBtn&&boatBtn.style.display==="block")
+    return {main:"Wsiądź",sub:"łódź",
+      hint:boatBtn.textContent.replace(" — wypłyń łodzią","")+" · Wsiądź",
+      dim:false,action:function(){ boatBtn.click(); }};
+  var corpseBtn=el("corpseBtn");
+  if(corpseBtn&&corpseBtn.style.display==="block")
+    return {main:"Przeszukaj",sub:"ciało",
+      hint:"Ciało · Przeszukaj / pochowaj",dim:false,
+      action:function(){ corpseBtn.click(); }};
+  if(target&&target.kind==="neonHome")
+    return {main:"Użyj",sub:"Dom NEON-a",hint:"Dom NEON-a · Użyj",
+      dim:false,action:function(){ if(G.useCollect) G.useCollect(); }};
+  if(target&&target.kind==="firefly")
+    return {main:"Podnieś",sub:"świetlik",hint:"Świetlik · Podnieś",
+      dim:false,action:function(){ if(G.useCollect) G.useCollect(); }};
+  if(target&&target.kind==="resource"){
+    var spec=RES_CTX[target.res.type]||{main:"Zbierz",sub:"",hint:"Zbierz"};
+    var sub=spec.sub+(target.res.maxHp>1?
+      " "+target.res.hp+"/"+target.res.maxHp:"");
+    return {main:spec.main,sub:sub,hint:spec.hint,dim:false,
+      action:function(){ if(G.useCollect) G.useCollect(); }};
+  }
+  if(nearWater())
+    return {main:"Pij",sub:"woda",hint:"Woda · Pij",dim:false,action:drinkWater};
+  return none;
+}
+var aiming=false;
+function renderCtx(){
+  ctxState=computeCtx();
+  ctxBtn.querySelector(".ctxMain").textContent=ctxState.main;
+  ctxBtn.querySelector(".ctxSub").textContent=
+    aiming?"Celowanie…":ctxState.sub;
+  ctxBtn.classList.toggle("dim",ctxState.dim&&!aiming);
+  ctxBtn.setAttribute("aria-label",ctxState.hint?
+    "Akcja: "+ctxState.hint+". Przytrzymaj, aby celować.":
+    "Akcja kontekstowa — podejdź do obiektu; przytrzymaj, aby celować");
+  if(ctxState.hint&&document.body.classList.contains("playing")){
+    ctxHint.textContent=ctxState.hint;
+    ctxHint.classList.add("show");
+  }else{
+    ctxHint.classList.remove("show");
+  }
+}
+/* stuknięcie = akcja kontekstowa, przytrzymanie = celowanie */
+var ctxDownAt=0, aimTimer=null;
+function ctxFire(){
+  if(ctxState.action) ctxState.action();
+}
+ctxBtn.addEventListener("pointerdown",function(e){
+  e.preventDefault();
+  ctxDownAt=Date.now();
+  try{ ctxBtn.setPointerCapture(e.pointerId); }catch(err){}
+  ctxFire();
+  clearTimeout(aimTimer);
+  aimTimer=setTimeout(function(){
+    if(typeof G.camMode==="function"&&G.camMode().id!=="fpp"){
+      var aimBtn=el("aimBtn");
+      if(aimBtn){ aimBtn.click(); aiming=true; ctxBtn.classList.add("aiming"); renderCtx(); }
+    }
+  },380);
+});
+function ctxRelease(){
+  clearTimeout(aimTimer);
+  if(aiming){
+    aiming=false;
+    ctxBtn.classList.remove("aiming");
+    var aimBtn=el("aimBtn");
+    if(aimBtn) aimBtn.click();
+    renderCtx();
+  }
+}
+["pointerup","pointercancel"].forEach(function(ev){
+  ctxBtn.addEventListener(ev,ctxRelease);
+});
+ctxBtn.addEventListener("click",function(e){
+  e.preventDefault();
+  if(Date.now()-ctxDownAt>600) ctxFire(); /* klawiatura: Enter/Spacja */
+});
+
+/* --- bieg: pełne wychylenie joysticka albo podwójne stuknięcie --- */
+var joy=el("joy"), lastJoyDown=0, sprintLatch=false;
+if(joy) joy.addEventListener("pointerdown",function(){
+  var now=Date.now();
+  if(now-lastJoyDown<350){
+    sprintLatch=!sprintLatch;
+    G.sprintHeld=sprintLatch;
+  }
+  lastJoyDown=now;
+});
+function updateSprintRing(){
+  if(!joy) return;
+  var mag=G.joyVec?Math.hypot(G.joyVec.x,G.joyVec.y):0;
+  var thr=1.02-((G.SETTINGS&&G.SETTINGS.sprintSens)||60)/100*0.2;
+  joy.classList.toggle("sprint",sprintLatch||mag>=thr);
+}
+
+/* --- pasek NEON-a/Echo: stuknięcie rozwija historię dialogów --- */
+var speech=el("speech"), dlgHistory=[];
+if(typeof G.__dialogue==="function"){
+  var origDialogue=G.__dialogue;
+  G.__dialogue=function(html,ms){
+    dlgHistory.push(html);
+    if(dlgHistory.length>6) dlgHistory.splice(0,dlgHistory.length-6);
+    return origDialogue(html,ms);
+  };
+}
+function fillSpeechHistory(){
+  if(!speech) return;
+  var hist=el("speechHist");
+  if(!hist){
+    hist=document.createElement("div");
+    hist.id="speechHist";
+    speech.appendChild(hist);
+  }
+  hist.innerHTML=dlgHistory.slice(0,-1).join("<br>");
+}
+document.addEventListener("pointerdown",function(e){
+  if(speech&&e.target.closest&&e.target.closest("#speech")){
+    e.preventDefault();
+    e.stopPropagation();
+    var open=speech.classList.toggle("expanded");
+    if(open){
+      speech.classList.add("show");
+      fillSpeechHistory();
+    }else{
+      speech.classList.remove("show");
+    }
+    return;
+  }
+  var chatBar=el("chatBar");
+  if(chatBar&&e.target.closest&&e.target.closest("#chatLog"))
+    chatBar.classList.toggle("expanded");
+},true);
+
+/* --- panele NEON-a admina mieszkają w menu (tworzone po kodzie) --- */
+function adoptAdmin(){
+  var any=false;
+  var brain=el("brainBtn"), admin=el("adminBtn"), team=el("team");
+  if(brain){ if(brain.parentNode!==menuAdminGrid) menuAdminGrid.appendChild(brain); any=true; }
+  if(admin){ if(admin.parentNode!==menuAdminGrid) menuAdminGrid.appendChild(admin); any=true; }
+  if(team){ if(team.parentNode!==menuAdmin) menuAdmin.appendChild(team); any=true; }
+  menuAdmin.classList.toggle("show",any);
+}
+adoptAdmin();
+if(G.MutationObserver)
+  new MutationObserver(adoptAdmin).observe(stage,{childList:true});
+
+/* --- pętle odświeżania HUD --- */
+renderCtx();
+updateStatus();
+layoutZones();
+setInterval(renderCtx,160);
+setInterval(updateSprintRing,120);
+setInterval(function(){ updateStatus(); layoutZones(); },600);
+setInterval(function(){
+  if(speech&&speech.classList.contains("expanded")){
+    speech.classList.add("show");
+    if(!el("speechHist")) fillSpeechHistory();
+  }
+},500);
 })();
 </script>
 </body>
