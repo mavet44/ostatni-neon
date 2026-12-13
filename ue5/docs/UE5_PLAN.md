@@ -32,7 +32,7 @@ Virtual Shadow Maps, Niagara).
 | Budowa schronienia | `UBuildingComponent` + `ABuildingPieceActor` (fundament, ściany, dach, ognisko, skrzynia, stół roboczy) |
 | Rynek NPC | `UMarketComponent` (ceny: region × los gracza, zapasy dzienne) |
 | Ustawienia i ekrany menu | `UI/` — Splash/Title/Login/Settings/Loading (klasy C++ pod Blueprinty WBP_*) |
-| Mapa świata Meta Universum | `World/` — `UWorldMapSubsystem` (5 regionów Polski, biomy, POI, spawny) + `AProceduralWorldGenerator` (deterministyczne rozmieszczanie, streaming regionów) |
+| Mapa świata Meta Universum | `World/` — `UWorldMapSubsystem` (19 regionów Polski, ciągły świat 7,5x7,5 km, drogi, portale) + `AProceduralWorldGenerator` (miasta/miasteczka, streaming) + `APortalActor` |
 | Trzęsienia ziemi | `Seismic/` — `USeismicSubsystem` (tylko regiony sejsmiczne, od pierwszego dnia gry), szczeliny terenu, gruzowiska ratunkowe, wstrząsy wtórne |
 | Trwałość domu gracza | `ABuildingPieceActor` — naprawy (30% kosztu budowy) i wzmocnienia antysejsmiczne 0-3; obrażenia sejsmiczne stopniowe |
 | Multiplayer | `LastNeonServer` target, replikacja komponentów, `ALastNeonGameSession`, `ALastNeonPlayerState` (patrz `docs/MULTIPLAYER.md`) |
@@ -68,7 +68,7 @@ Decyzje admina Marcusa, obowiązujące w całym systemie:
 - **System działa od pierwszego dnia gry** — strefy sejsmiczne są aktywne
   od startu świata, bez odblokowywania. Ewolucja NEON-a może z czasem
   przesuwać aktywność między regionami, ale zawsze tylko część regionów
-  jest sejsmiczna (niezmiennik: 1-3 z 5, co najmniej 2 bezpieczne).
+  jest sejsmiczna (niezmiennik: mniejszość regionów; Bielsko-Biała i Wrocław zawsze bezpieczne).
 - Epicentrum zawsze w regionie sejsmicznym. Słabsze drżenie kamery może
   sięgać sąsiednich regionów, ale **zniszczenia tylko w strefie sejsmicznej**.
 - **Silne trzęsienia (magnituda >= 6) są rzadkie**: cooldown 3 dni gry
@@ -100,7 +100,7 @@ Decyzje admina Marcusa, obowiązujące w całym systemie:
 
 ### Mapa Meta Universum i multiplayer
 
-- `UWorldMapSubsystem`: 5 regionów Polski (granice, biomy, POI: Dom NEON-a,
+- `UWorldMapSubsystem`: regiony Polski (granice, biomy, POI: Dom NEON-a,
   obozy, rynki, kręgi runiczne, portale), punkty spawnu, sąsiedztwa,
   śledzenie regionu gracza. `AProceduralWorldGenerator`: deterministyczny
   seed świata, rozmieszczanie ruin/drzew/wraków/kamieni runicznych
@@ -109,6 +109,51 @@ Decyzje admina Marcusa, obowiązujące w całym systemie:
 - Multiplayer: target serwera dedykowanego, replikacja Survival/Fate/
   Inventory/Destruction, sesje i travel między regionami, PlayerState
   z kontem i losem. Architektura i uruchomienie: `docs/MULTIPLAYER.md`.
+
+## Etap 4 (zrealizowany w kodzie): NEON rozszerza świat — cała Polska, ciągły świat
+
+Decyzje: Marcus — „Zwiększmy mapę razem z NEON-em", mapa jak w GTA 6
+(duży, ciągły otwarty świat bez ekranów ładowania), jeszcze większa
+(cała Polska), obwód świata 30 km = 5 godzin pieszo przy 6 km/h.
+NEON wykonał cykl ewolucji pokolenia 4 (wariant zrównoważony;
+wydarzenie: Migracja stworzeń z Wrocławia) i z samokrytycyzmem
+zdecydował o rozszerzeniu (raport: `raport-mapa-2026-12-13.md`
+w stanie NEON-a; zapis decyzji w `world-state.json` serwera
+i `admin-notes.md`).
+
+- **19 regionów wojewódzkich** (nowe: Poznań, Łódź, Szczecin, Lublin,
+  Katowice, Białystok, Rzeszów, Toruń, Bydgoszcz, Opole, Kielce,
+  Olsztyn, Gorzów Wielkopolski, Zielona Góra), każdy 1,5 x 1,5 km;
+  świat **7,5 x 7,5 km, obwód 30 km = ok. 5 h pieszo** przy
+  `WalkSpeed` 167 cm/s (6 km/h); sprint 420 cm/s (ok. 15 km/h, ~2 h).
+  Miasta powiatowe jako miasteczka POI z klastrami budynków, wioski,
+  punkty widokowe, jeziora, przeprawy rzeczne (Wisła/Odra/Warta),
+  szczyty (Rysy, Babia Góra, Tarnica), Puszcza Białowieska.
+- **Tereny Polski**: niziny centrum, góry południa (Beskidy/Tatry/
+  Bieszczady), Mazury — kraina jezior, rzeki, puszcza z wyjątkowymi
+  stworzeniami (strażnicy-golemy, świetliki), wybrzeże Bałtyku,
+  wyżyny świętokrzyskie i lubelskie, ruiny przemysłowe.
+- **Drogi** (`FWorldRoad`, 32 trasy): główny sposób podróży pieszo/
+  pojazdem przez ciągły świat; `FindRoadRoute` (BFS), wraki przy
+  drogach, obiekty nie spawnują się na trasach.
+- **Portale NEON-a** (`APortalActor`, 4 trasy): rzadka magiczna
+  alternatywa — koszt energii i many, cooldown, odkrycie obu końców;
+  NEON zamyka portale przy trzęsieniu/burzy neonowej (rdzeń zwraca
+  `portals` w `/world-state`, `UNeonWorldSubsystem::IsPortalOpen`).
+- **Sejsmika**: nowe strefy tylko Katowice 4 (szkody górnicze)
+  i Rzeszów 2; Bielsko-Biała i Wrocław zawsze bezpieczne; niezmiennik:
+  mniejszość regionów sejsmiczna (maks. 1/3). Reguły domów bez zmian.
+- **Generator**: skala powierzchni 3,5x, klastry miast/miasteczek,
+  wraki przydrożne, skały punktów widokowych, świetliki przy jeziorach
+  i w puszczy; streaming region gracza + sąsiedzi (siatka + drogi),
+  World Partition komórek 1,5 km bez ekranów ładowania.
+- **Droga wzrostu pokoleniami** (NEON): Polska (gen 4) → gęstsza
+  prowincja i Bałtyk (gen 5-6) → kraje sąsiednie jako serwery/kraje
+  startu (gen 7-9) → cała Europa Meta Universum (gen 10+), mapa
+  Europy zależnie od serwera i kraju startu gracza.
+- Serwer NEON-a: 19 regionów w `/world-state`, `map_expansion`
+  z samokrytyką decyzji, portale w stanie i czacie admina („portale").
+
 
 ## NEON jako zewnętrzny rdzeń świata
 
@@ -122,8 +167,8 @@ NEON nie jest częścią kodu gry. Architektura docelowa:
   `POST /earthquake`, `GET/POST /admin/messages`, `GET /health`; stan
   w `world-state.json` z historią pokoleń, czynów i czatu admina.
   Sejsmika: regiony mają `seismic_activity` (część zerowa — regiony
-  bezpieczne); ewolucja przesuwa aktywność przy niezmienniku 1-3 regionów
-  sejsmicznych; wstrząs zmienia region (+magia ze szczelin runicznych,
+  bezpieczne; Bielsko-Biała i Wrocław zawsze 0); ewolucja przesuwa
+  aktywność przy niezmienniku mniejszości sejsmicznej; wstrząs zmienia region (+magia ze szczelin runicznych,
   -roślinność, +zagrożenie) i jest zapisywany jako `last_earthquake`.
 - **Gra (UE5)**: `UNeonWorldSubsystem` wysyła czyny graczy (`POST /deed`)
   i pobiera stan świata (`GET /world-state`): pokolenie, gatunki, regiony,

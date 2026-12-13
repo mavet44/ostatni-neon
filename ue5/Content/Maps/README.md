@@ -1,143 +1,178 @@
 # Mapy Last Neon — Meta Universum
 
-## Mapa startowa: `L_Poland_MetaUniversum`
+## Mapa: `L_Poland_MetaUniversum` — ciągły otwarty świat (etap 4)
 
-Pierwszy świat Meta Universum to Polska po upadku cywilizacji: neonowa
-postapokalipsa z magią. Mapa budowana jest w systemie **World Partition**
-(strumieniowanie komórek świata) z podziałem na 5 regionów startowych.
+Etap 4 (decyzja NEON-a z pokolenia 4, razem z adminem Marcusem):
+**jeden duży, ciągły otwarty świat w stylu GTA 6** — cała Polska
+wojewódzka bez ekranów ładowania między regionami. Miasta są gęstymi
+centrami, między nimi miasteczka powiatowe, wioski, lasy, rzeki,
+ruiny i dzicz. World Partition strumieniuje komórki świata wokół
+gracza, więc podróż drogą przez cały kraj odbywa się bez przerw.
+
+### Skala świata: 5 godzin dookoła
+
+- Świat: **7,5 × 7,5 km** (siatka 5 × 5 komórek po 1,5 km),
+  obwód ok. **30 km**.
+- Prędkość chodzenia postaci: ok. **6 km/h** (167 cm/s,
+  `ALastNeonCharacter::WalkSpeed`) → obejście świata dookoła pieszo
+  zajmuje **ok. 5 godzin**. Sprint ok. 15 km/h (420 cm/s) skraca to
+  do ok. 2 godzin.
+- Kod: `UWorldMapSubsystem::GetWorldPerimeterMeters()` i
+  `GetEstimatedPerimeterWalkHours()` liczą obwód i czas z granic świata.
 
 ### Układ regionów
 
-Każdy region zajmuje kwadrat **80000 × 80000 cm (800 m)** w jednostkach UE.
-Osie: `+X` = północ, `+Y` = wschód, `+Z` = góra. Środki regionów:
+19 regionów (wszystkie miasta wojewódzkie), każdy 150000 × 150000 cm
+(1,5 km). Osie: `+X` = północ, `+Y` = wschód. Siatka (wiersze N→S):
 
 ```
-                        +X (północ)
-                             ^
-              [ Gdańsk ]     |        ( 80000,     0)
-                             |
-   [ Wrocław ]               |   [ Warszawa ]
-   (     0, -80000)          |   (     0,  80000)
-                             |
-              [ Bielsko-Biała ] [ Kraków ]
-              (-80000,     0)   (-80000,  80000)
-                             |
-                        +Y (wschód) -->
+północ:  Szczecin      Bydgoszcz     Gdańsk        Olsztyn       Białystok
+         Gorzów Wlkp.  Poznań        Toruń         Warszawa      (dzicz)
+         Zielona Góra  Wrocław       Łódź          Kielce        Lublin
+         (dzicz)       Opole         Katowice      Kraków        Rzeszów
+południe:(góry)        (góry)        Bielsko-Biała (góry)        (góry)
 ```
 
-Komórki siatki bez regionu (środek mapy i narożniki) to **dzicz buforowa**
-między regionami — `UWorldMapSubsystem::GetRegionAtLocation` przypisuje je
-do najbliższego regionu, więc gracz nigdy nie jest „poza światem".
-Definicje regionów (granice, biomy, POI, spawny, sąsiedztwa) są w kodzie:
-`Source/LastNeon/World/WorldMapSubsystem.cpp` (`BuildRegionDefinitions`).
-Teren (Landscape) buduje się w edytorze pod ten układ — kod nie tworzy terenu.
+Komórki bez regionu (południowe pasmo górskie, Podlasie) to dzicz
+buforowa — `GetRegionAtLocation` przypisuje je do najbliższego
+regionu, więc gracz nigdy nie jest poza światem. Definicje regionów
+(granice, biomy, POI, spawny, sąsiedztwa, drogi, portale) są w kodzie:
+`Source/LastNeon/World/WorldMapSubsystem.cpp`.
 
-### Regiony, biomy i sejsmika
+### Tereny Polski (biomy)
 
-**Trzęsienia ziemi występują tylko w regionach sejsmicznych**
-(`SeismicActivity > 0` w stanie NEON-a — decyzja admina Marcusa).
-Startowo sejsmiczne są **Kraków (5), Warszawa (7) i Gdańsk (3)**;
-**Bielsko-Biała i Wrocław mają 0 i są bezpieczne**. NEON przesuwa aktywność
-sejsmiczną między regionami w cyklach ewolucji (zawsze 1–3 regiony
-sejsmiczne z 5), więc tabela pokazuje stan startowy, a żywy stan zawsze
-pochodzi z `UNeonWorldSubsystem` (`IsLocationInSeismicZone` w mapie świata
-pyta NEON-a). Szczeliny runiczne i POI z flagą `bSeismicZoneOnly` istnieją
-tylko w aktywnych strefach sejsmicznych.
+- **Niziny** centrum i wschodu (Łódź — ruiny przemysłowe, Opole,
+  wyżyny lubelskie i świętokrzyskie),
+- **góry południa**: Beskidy i Tatry (Bielsko-Biała: Rysy, Babia Góra),
+  Bieszczady (Rzeszów: Tarnica),
+- **Mazury — kraina jezior** (Olsztyn: Ukiel, Giżycko, Ełk; magia 4),
+- **rzeki**: Wisła (Kraków → Warszawa → Toruń → Gdańsk), Odra
+  (Wrocław, Szczecin), Warta (Poznań, Gorzów) — przeprawy i mosty
+  jako POI `RiverCrossing`,
+- **Puszcza Białowieska** (Białystok): prastary las, roślinność 5,
+  strażnicy-golemy i wyjątkowe stworzenia puszczy,
+- **wybrzeże Bałtyku** (Gdańsk, Szczecin, Świnoujście),
+- **ruiny przemysłowe** Śląska i Łodzi.
 
-| Region | Biom | Neon / Magia / Zagrożenie / Roślinność (start) | Sejsmika (start) | Charakter |
+### Regiony, poziomy i sejsmika
+
+**Trzęsienia ziemi tylko w regionach sejsmicznych** (decyzja admina).
+Strefy: Kraków 5, Warszawa 7, Gdańsk 3, **Katowice 4** (szkody
+górnicze), **Rzeszów 2** (pogórze). **Bielsko-Biała i Wrocław zawsze
+bezpieczne (0)** — NEON nigdy nie budzi tam sejsmiki. Zawsze tylko
+mniejszość regionów jest sejsmiczna (maks. 1/3); żywy stan pochodzi
+z `UNeonWorldSubsystem`/rdzenia NEON-a.
+
+| Region | Biom | Neon/Magia/Zagr./Rośl. (start) | Sejsmika | Miasteczka powiatowe (POI Town) |
 |---|---|---|---|---|
-| Bielsko-Biała | Góry | 2 / 2 / 1 / 3 | **0 — bezpieczny** | Region startowy Marcusa, Dom NEON-a, Beskidy |
-| Kraków | Ruiny miasta | 3 / 2 / 3 / 1 | **5 — strefa sejsmiczna** | Ruiny starego miasta, krąg runiczny Wawelu |
-| Wrocław | Dolina rzeki | 2 / 1 / 2 / 0 | **0 — bezpieczny** | Dolina Odry, migracje stworzeń |
-| Warszawa | Neonowe pustkowie | 4 / 3 / 4 / 1 | **7 — strefa sejsmiczna** | Neonowe centrum, najlepsze łupy, portal |
-| Gdańsk | Wybrzeże | 3 / 4 / 3 / 1 | **3 — strefa sejsmiczna** | Wybrzeże Bałtyku, kruki runiczne, burze neonowe |
+| Bielsko-Biała | Góry | 2/2/1/3 | **0 bezpieczny** | Żywiec, Cieszyn, Pszczyna; Dom NEON-a |
+| Kraków | Ruiny miasta | 3/2/3/1 | **5** | Tarnów, Nowy Sącz, Zakopane |
+| Wrocław | Dolina Odry | 2/1/2/0 | **0 bezpieczny** | Legnica, Wałbrzych, Jelenia Góra |
+| Warszawa | Neonowe pustkowie | 4/3/4/1 | **7** | Płock, Radom, Siedlce, Ostrołęka |
+| Gdańsk | Wybrzeże | 3/4/3/1 | **3** | Gdynia, Słupsk, Tczew |
+| Poznań | Dolina Warty | 3/2/3/3 | 0 | Kalisz, Konin, Leszno, Gniezno |
+| Łódź | Ruiny przemysłowe | 4/2/4/0 | 0 | Piotrków Tryb., Skierniewice, Sieradz |
+| Szczecin | Wybrzeże | 3/3/3/2 | 0 | Koszalin, Stargard, Świnoujście |
+| Lublin | Wyżyny | 2/3/2/3 | 0 | Zamość, Chełm, Biała Podlaska |
+| Katowice | Ruiny przemysłowe | 4/1/4/0 | **4** | Gliwice, Zabrze, Bytom, Rybnik, Częstochowa, Sosnowiec |
+| Białystok | Puszcza | 1/3/2/5 | 0 | Suwałki, Łomża; Puszcza Białowieska |
+| Rzeszów | Góry (Bieszczady) | 2/2/2/3 | **2** | Przemyśl, Krosno, Tarnobrzeg |
+| Toruń | Dolina Wisły | 2/3/2/2 | 0 | Włocławek, Grudziądz |
+| Bydgoszcz | Las (Brda) | 3/2/3/2 | 0 | Inowrocław, Piła |
+| Opole | Niziny | 2/1/2/2 | 0 | Nysa, Kędzierzyn-Koźle |
+| Kielce | Wyżyny | 2/3/3/3 | 0 | Sandomierz, Ostrowiec Św., Starachowice |
+| Olsztyn | Pojezierze (Mazury) | 2/4/2/4 | 0 | Elbląg, Ełk, Giżycko |
+| Gorzów Wielkopolski | Las | 2/2/2/3 | 0 | Żary |
+| Zielona Góra | Las | 2/2/2/4 | 0 | Nowa Sól, Żagań |
 
-### Punkty zainteresowania (POI)
+Każdy region: obóz ocalałych z rynkiem przy mieście, centrum miasta
+(POI `City_*`, gęsty klaster budynków), miasteczka powiatowe i wioska
+(mniejsze klastry), punkt startowy, punkty widokowe i lokacje
+specjalne (kręgi runiczne, anomalie, jeziora, szczyty, przeprawy).
 
-POI definiuje `UWorldMapSubsystem` (nazwy techniczne do zadań i UI):
+### Drogi i portale
 
-| Region | POI |
-|---|---|
-| Bielsko-Biała | **Dom NEON-a** (`NeonHouse_Bielsko`), Obóz Ocalałych, Rynek Bielski, Portal Beskidzki, Ruiny Szyndzielni, punkt startowy |
-| Kraków | Obóz nad Wisłą, Targ na Rynku Głównym, **Krąg Runiczny Wawelu**, Ruiny Starego Miasta, Strefa Anomalii — Kazimierz, Szczelina Runiczna — Podgórze *(tylko strefa sejsmiczna)*, punkt startowy |
-| Wrocław | Obóz na Odrze, Targ Wrocławski, Ruiny Dzielnic Wrocławia, Anomalia Neonowa — Nadodrze, punkt startowy |
-| Warszawa | Obóz Powiśle, Bazar Neonowy, **Portal Warszawski**, Ruiny Śródmieścia, Strefa Anomalii — Centrum, Szczelina Runiczna — Praga *(tylko strefa sejsmiczna)*, punkt startowy |
-| Gdańsk | Obóz Portowy, Targ Rybny, **Krąg Runiczny Wybrzeża**, Ruiny Stoczni, Szczelina Runiczna — Żuraw *(tylko strefa sejsmiczna)*, punkt startowy |
+- **Drogi** (`FWorldRoad`, 32 trasy): autostrady (A1, A2, A4, S3),
+  drogi regionalne i szlaki górskie łączą miasta przez dzicz.
+  Podróż pieszo/pojazdem drogą to główny sposób przemieszczania się;
+  `FindRoadRoute` (BFS) wyznacza trasę między regionami. Obiekty
+  proceduralne nie spawnują się na drogach; przy drogach leżą wraki.
+- **Portale NEON-a** (`APortalActor`, 4 trasy): Bielsko-Biała ↔
+  Warszawa, Gdańsk ↔ Kraków, Poznań ↔ Lublin, Szczecin ↔ Olsztyn.
+  Rzadka, magiczna alternatywa: koszt 30 energii + 20 many, cooldown
+  120 s, wymaga odkrycia obu końców trasy. NEON zamyka portale przy
+  trzęsieniu lub burzy neonowej w regionie trasy (`UNeonWorldSubsystem::
+  IsPortalOpen`, rdzeń serwera zwraca `portals` w `/world-state`).
 
-Każdy region ma obóz ocalałych z rynkiem i punkt startowy przy obozie
-(`GetSpawnPointForRegion`). Obiekty proceduralne (drzewa, skały, ruiny,
-wraki, kamienie runiczne, szczeliny) stawia `AProceduralWorldGenerator`
-z zachowaniem min. 1500 cm od POI i spawnów; ręczne lokacje kluczowe
-(Dom NEON-a, obozy, portale) buduje się w edytorze w pozycjach POI.
+### Droga wzrostu świata (NEON, pokoleniami)
+
+1. **Pokolenie 4 (teraz):** Polska wojewódzka — 19 regionów, 7,5×7,5 km.
+2. **Pokolenia 5–6:** gęstsza prowincja (więcej wiosek i miasteczek
+   powiatowych), wyspy Bałtyku, doliny rzek jako szlaki wodne.
+3. **Pokolenia 7–9:** kraje sąsiednie jako serwery/kraje startu:
+   Czechy, Słowacja, Niemcy wschodnie, Ukraina zachodnia, Litwa.
+4. **Pokolenia 10+:** cała Europa Meta Universum — mapa Europy
+   zależnie od serwera i kraju startu gracza (pierwotny plan Marcusa).
+
+Nowe regiony = nowe komórki siatki + definicje w
+`UWorldMapSubsystem` + wpisy w rdzeniu NEON-a; świat rośnie bez
+zmiany statystyk graczy.
 
 ## World Partition i Data Layers
 
-- **Komórki World Partition: jedna komórka = jeden region** (80000 × 80000 cm).
-  Ustaw rozmiar komórki na 80000 i wyrównaj siatkę do środków regionów,
-  żeby granice komórek pokrywały się z granicami regionów z kodu.
-  Streaming Source: gracz; zakres ładowania ~1 komórka (region gracza
-  + sąsiedzi, jak w generatorze proceduralnym).
-- **Data Layers** (warstwy danych dla aktorów ręcznych na mapie):
-  - `Base` — teren, woda, drogi, oświetlenie (zawsze aktywna),
-  - `POI` — budynki lokacji kluczowych: Dom NEON-a, obozy, rynki, portale,
-  - `SeismicCracks` — ręczne szczeliny/efekty sejsmiczne; aktywna tylko
-    dla regionów sejsmicznych (runtime przełącza system sejsmiczny),
-  - `Creatures` — ręczne gniazda/patrole stworzeń poza generatorem.
-- Aktorzy proceduralni z `AProceduralWorldGenerator` nie są zapisywani
-  w komórkach — generator sam streamuje regiony (region gracza + sąsiedzi
-  do `ActiveRegionRadius`), niezależnie od World Partition.
-- **HLOD**: włącz HLOD dla komórek regionów (ruiny i lasy z daleka),
-  Nanite dla meshy ruin i skał, Lumen dla światła dnia/nocy zgodnego
-  z prawdziwym zegarem. Cel: stabilne 30 FPS na telefonach.
+- **Komórki World Partition: jedna komórka = jeden region**
+  (150000 × 150000 cm). Streaming Source: gracz; zakres ładowania
+  ~1 komórka — region gracza i sąsiedzi ładują się bez ekranów
+  ładowania, jak w generatorze proceduralnym (`ActiveRegionRadius`).
+- **Data Layers**: `Base` (teren, woda, drogi, światło — zawsze),
+  `POI` (miasta, obozy, rynki, portale, mosty), `SeismicCracks`
+  (tylko regiony sejsmiczne), `Creatures` (gniazda ręczne).
+- Aktorzy proceduralni (`AProceduralWorldGenerator`) streamują się
+  niezależnie: region gracza + sąsiedzi (siatka + drogi), deterministyczny
+  seed + pokolenie NEON-a, pamięć zniszczonych obiektów.
+- **HLOD** dla komórek (miasta i lasy z daleka), Nanite dla ruin,
+  Lumen dla dnia/nocy wg prawdziwego zegara. Cel: 30 FPS na telefonach
+  przy świecie 7,5 × 7,5 km.
 
-## Kroki w edytorze (zbudowanie mapy)
+## Kroki w edytorze
 
-1. Utwórz poziom `L_Poland_MetaUniversum` jako **Open World** (World Partition).
-2. Landscape: jeden teren obejmujący siatkę regionów (X od −120000 do 120000,
-   Y od −120000 do 120000) — wysokość terenu dowolna, generator dopasowuje
-   obiekty trace'em w dół (fallback: `Center.Z` regionu = 0).
-3. World Partition: rozmiar komórki 80000, siatka wyrównana do regionów;
-   utwórz Data Layers `Base`, `POI`, `SeismicCracks`, `Creatures`
-   i przypisz ręcznych aktorów do warstw.
-4. **PlayerStart per region**: po jednym (lub kilku) PlayerStart przy obozie
-   każdego regionu, z **tagiem równym nazwie regionu**:
-   `BielskoBiala`, `Krakow`, `Wroclaw`, `Warszawa`, `Gdansk`.
-   Pozycje startowe z kodu: `UWorldMapSubsystem::GetSpawnPointForRegion`.
-   `ALastNeonGameMode::ChoosePlayerStart_Implementation` wybiera start
-   regionu startowego konta; bez tagu wraca do zachowania bazowego.
-5. Postaw **AProceduralWorldGenerator** (dowolna pozycja, np. 0,0,0):
-   ustaw `WorldSeed`, klasy Blueprint obiektów (drzewo/skała/ruina/wrak/
-   kamień runiczny) i stworzeń oraz gęstości. Domyślne klasy C++ działają
-   bez assetów (mesh przypisuje się w Blueprint).
-6. Lokacje kluczowe w pozycjach POI (warstwa `POI`): Dom NEON-a koło
-   Bielska-Białej, obozy z rynkami, portale, kręgi runiczne (aktorzy
-   z tagiem `RuneCircle` przyciągają świetliki).
-7. **NavMesh**: NavMeshBoundsVolume na cały teren regionów; przebuduj
-   nawigację po postawieniu ruin (wilki/golemy używają AI + NavMesh).
-8. Światło: DirectionalLight (słońce/księżyc steruje `UNeonWorldSubsystem`
-   prawdziwym zegarem), SkyAtmosphere, fog; opcjonalnie plugin Water
-   dla Odry, Wisły i wybrzeża Gdańska.
-9. Serwer dedykowany: generator streamuje wokół lokalnego gracza, więc na
-   serwerze ustaw `ActiveRegionRadius = 4` (wszystkie regiony) albo
-   generuj regiony ręcznie — patrz ograniczenia w raporcie mapy świata.
+1. Poziom `L_Poland_MetaUniversum` jako Open World (World Partition),
+   komórka 150000, siatka wyrównana do regionów (środki co 150000 cm,
+   X od −375000 do 375000, Y od −375000 do 375000).
+2. Landscape: jeden ciągły teren 7,5 × 7,5 km — góry na południu
+   (Beskidy/Tatry/Bieszczady), niziny w centrum, pojezierze mazurskie,
+   wybrzeże Bałtyku na północy; rzeki Wisła/Odra/Warta (plugin Water),
+   jeziora Mazur i Puszcza Białowieska jako gęsty las.
+3. Drogi: splajny/landscape roads wzdłuż `FWorldRoad::Waypoints`
+   (32 trasy z kodu), mosty w POI `RiverCrossing`.
+4. PlayerStart per region z tagiem nazwy regionu (`BielskoBiala`,
+   `Krakow`, ..., `ZielonaGora`) przy obozach; pozycje:
+   `GetSpawnPointForRegion`.
+5. `AProceduralWorldGenerator` (0,0,0): seed, klasy Blueprint,
+   gęstości; `APortalActor` w pozycjach POI portali (8 końców tras).
+6. Lokacje kluczowe w pozycjach POI (warstwa `POI`): Dom NEON-a,
+   miasta i miasteczka, kręgi runiczne (tag `RuneCircle`), szczyty,
+   Puszcza Białowieska.
+7. NavMeshBoundsVolume na cały teren; przebudowa nawigacji po ruinach.
+8. Światło: DirectionalLight sterowany prawdziwym zegarem
+   (`UNeonWorldSubsystem`), SkyAtmosphere, fog.
+9. Serwer dedykowany: generator streamuje wokół lokalnego gracza —
+   na serwerze `ActiveRegionRadius = 4` albo generacja ręczna regionów.
 
 ## Sejsmika od pierwszego dnia
 
-Strefy sejsmiczne są aktywne od startu świata (Kraków 5, Warszawa 7,
-Gdańsk 3; Bielsko-Biała i Wrocław bezpieczne) — system trzęsień działa
-od pierwszego dnia gry, bez odblokowywania. Ewolucja NEON-a może z czasem
-przesuwać aktywność między regionami (zawsze tylko część regionów jest
-sejsmiczna). Domy w regionach bezpiecznych są w pełni bezpieczne;
-w sejsmicznych obrażenia są stopniowe, a gracz dokupuje naprawy
-i wzmocnienia antysejsmiczne.
+Strefy sejsmiczne aktywne od startu (Kraków 5, Warszawa 7, Gdańsk 3,
+Katowice 4, Rzeszów 2; Bielsko-Biała i Wrocław zawsze bezpieczne).
+Ewolucja NEON-a przesuwa aktywność, zawsze tylko mniejszość regionów
+jest sejsmiczna. Domy w regionach bezpiecznych są w pełni bezpieczne;
+w sejsmicznych obrażenia stopniowe, naprawy i wzmocnienia
+antysejsmiczne chronią dom gracza.
 
 ## Zasady budowy mapy
 
-- World Partition + HLOD dla wydajności na telefonach (30 FPS).
-- PCG (Procedural Content Generation) docelowo do roślinności i ruin;
-  parametry gęstości generatora są UPROPERTY — te same wartości zasilą
-  graf PCG. Ręczne lokacje kluczowe zawsze w edytorze.
-- Sejsmika tylko w strefach sejsmicznych: szczeliny runiczne i warstwa
-  `SeismicCracks` nigdy w regionach o aktywności 0.
-- W przyszłości: mapa Europy i kolejne światy Meta Universum jako osobne
-  poziomy/serwery (nowe regiony = nowe komórki siatki + definicje w kodzie).
+- Ciągły świat bez ekranów ładowania: World Partition + HLOD + PCG.
+- Drogi są główną podróżą; portale NEON-a to rzadka magia.
+- Sejsmika tylko w strefach sejsmicznych; szczeliny runiczne nigdy
+  w regionach o aktywności 0.
+- Skala: obwód 30 km = 5 h pieszo przy 6 km/h — nie zmieniaj rozmiaru
+  siatki bez przeliczenia skali (`GetEstimatedPerimeterWalkHours`).

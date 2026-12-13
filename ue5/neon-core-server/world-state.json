@@ -2,12 +2,12 @@
   "service": "neon-core",
   "version": 1,
   "created_at": "2026-12-13T08:04:32+00:00",
-  "updated_at": "2026-12-13T08:04:32+00:00",
-  "generation": 3,
+  "updated_at": "2026-12-13T08:36:31+00:00",
+  "generation": 4,
   "species": [
     {
       "name": "Neonowy wilk",
-      "fitness": 1.36,
+      "fitness": 1.3426,
       "traits": [
         "szybkość",
         "świecące oczy",
@@ -17,7 +17,7 @@
     },
     {
       "name": "Rdzawy golem",
-      "fitness": 0.95,
+      "fitness": 1.0041,
       "traits": [
         "wytrzymałość",
         "powolność"
@@ -25,7 +25,7 @@
     },
     {
       "name": "Świetlik runiczny",
-      "fitness": 1.1,
+      "fitness": 1.059,
       "traits": [
         "magia",
         "ulotność",
@@ -35,7 +35,7 @@
     },
     {
       "name": "Kruk runiczny",
-      "fitness": 1.02,
+      "fitness": 1.0819,
       "traits": [
         "lot",
         "inteligencja",
@@ -46,50 +46,162 @@
   "regions": [
     {
       "region": "BielskoBiala",
-      "neon_level": 2,
-      "magic_level": 2,
+      "neon_level": 1,
+      "magic_level": 1,
       "danger": 1,
-      "vegetation": 1,
+      "vegetation": 2,
       "seismic_activity": 0
     },
     {
       "region": "Krakow",
-      "neon_level": 3,
-      "magic_level": 2,
-      "danger": 3,
+      "neon_level": 4,
+      "magic_level": 1,
+      "danger": 4,
       "vegetation": 0,
       "seismic_activity": 5
     },
     {
       "region": "Wroclaw",
-      "neon_level": 2,
+      "neon_level": 3,
       "magic_level": 2,
-      "danger": 2,
+      "danger": 3,
       "vegetation": 0,
       "seismic_activity": 0
     },
     {
       "region": "Warszawa",
-      "neon_level": 4,
+      "neon_level": 5,
       "magic_level": 3,
-      "danger": 4,
+      "danger": 3,
       "vegetation": 0,
-      "seismic_activity": 7
+      "seismic_activity": 6
     },
     {
       "region": "Gdansk",
-      "neon_level": 3,
-      "magic_level": 4,
+      "neon_level": 2,
+      "magic_level": 5,
       "danger": 3,
-      "vegetation": 1,
-      "seismic_activity": 3
+      "vegetation": 0,
+      "seismic_activity": 4
+    },
+    {
+      "region": "Poznan",
+      "neon_level": 3,
+      "magic_level": 2,
+      "danger": 3,
+      "vegetation": 3,
+      "seismic_activity": 0
+    },
+    {
+      "region": "Lodz",
+      "neon_level": 4,
+      "magic_level": 2,
+      "danger": 4,
+      "vegetation": 0,
+      "seismic_activity": 0
+    },
+    {
+      "region": "Szczecin",
+      "neon_level": 3,
+      "magic_level": 3,
+      "danger": 3,
+      "vegetation": 2,
+      "seismic_activity": 0
+    },
+    {
+      "region": "Lublin",
+      "neon_level": 2,
+      "magic_level": 3,
+      "danger": 2,
+      "vegetation": 3,
+      "seismic_activity": 0
+    },
+    {
+      "region": "Katowice",
+      "neon_level": 4,
+      "magic_level": 1,
+      "danger": 4,
+      "vegetation": 0,
+      "seismic_activity": 4
+    },
+    {
+      "region": "Bialystok",
+      "neon_level": 1,
+      "magic_level": 3,
+      "danger": 2,
+      "vegetation": 5,
+      "seismic_activity": 0
+    },
+    {
+      "region": "Rzeszow",
+      "neon_level": 2,
+      "magic_level": 2,
+      "danger": 2,
+      "vegetation": 3,
+      "seismic_activity": 2
+    },
+    {
+      "region": "Torun",
+      "neon_level": 2,
+      "magic_level": 3,
+      "danger": 2,
+      "vegetation": 2,
+      "seismic_activity": 0
+    },
+    {
+      "region": "Bydgoszcz",
+      "neon_level": 3,
+      "magic_level": 2,
+      "danger": 3,
+      "vegetation": 2,
+      "seismic_activity": 0
+    },
+    {
+      "region": "Opole",
+      "neon_level": 2,
+      "magic_level": 1,
+      "danger": 2,
+      "vegetation": 2,
+      "seismic_activity": 0
+    },
+    {
+      "region": "Kielce",
+      "neon_level": 2,
+      "magic_level": 3,
+      "danger": 3,
+      "vegetation": 3,
+      "seismic_activity": 0
+    },
+    {
+      "region": "Olsztyn",
+      "neon_level": 2,
+      "magic_level": 4,
+      "danger": 2,
+      "vegetation": 4,
+      "seismic_activity": 0
+    },
+    {
+      "region": "GorzowWielkopolski",
+      "neon_level": 2,
+      "magic_level": 2,
+      "danger": 2,
+      "vegetation": 3,
+      "seismic_activity": 0
+    },
+    {
+      "region": "ZielonaGora",
+      "neon_level": 2,
+      "magic_level": 2,
+      "danger": 2,
+      "vegetation": 4,
+      "seismic_activity": 0
     }
   ],
   "event": {
-    "title": "Burza neonowa",
-    "description": "Nad Bałtykiem przetoczyła się burza neonowa: niebo nad ruinami Gdańska rozbłysło fioletowym pulsem, a z mgły nadleciały pierwsze kruki runiczne. Krążą nad wieżami i świecącymi ruinami, wyczuwając magię z daleka; świetliki runiczne gaszą aurę, gdy kruki zniżają lot, a wilki obserwują je z cienia.",
-    "region": "Gdansk",
-    "occurred_at": "2026-12-13T00:00:00",
+    "title": "Migracja stworzeń",
+    "description": "Stada przemieszczają się w stronę cieplejszych ruin i neonowych schronień.",
+    "region": "Wroclaw",
+    "occurred_at": "2026-12-13T08:32:59+00:00",
     "seismic": false,
     "magnitude": 0.0
   },
@@ -119,44 +231,53 @@
       "change": "powyżej fitness 1,30 przyrost ograniczony do maks. +0,04 na pokolenie, a szansa nowej cechy obniżona o 50%, chyba że cecha wnosi nową funkcję (nie jest redundantna); nowy gatunek może wejść tylko przy średnim fitness świata >= 1,05 i braku gatunku < 0,90, ze startowym fitness 0,98–1,05 i nakładaniem funkcji cech < 40% wobec istniejących gatunków",
       "adjustment": "evolution.fitness.leader_diminishing_returns + evolution.species_introduction.niche_guard (fitness > 1,30; wejście nowego gatunku): powyżej fitness 1,30 przyrost ograniczony do maks. +0,04 na pokolenie, a szansa nowej cechy obniżona o 50%, chyba że cecha wnosi nową funkcję (nie jest redundantna); nowy gatunek może wejść tylko przy średnim fitness świata >= 1,05 i braku gatunku < 0,90, ze startowym fitness 0,98–1,05 i nakładaniem funkcji cech < 40% wobec istniejących gatunków",
       "justification": "Neonowy wilk osiągnął 1,32 przy średnim fitness świata 1,12, więc bez hamulca lidera jego przewaga rosłaby co pokolenie i marginalizowała golema (0,97) oraz świetlika. Samokrytyka pokolenia 3 wykryła też, że nowy gatunek o niszy zbliżonej do wilka zdestabilizowałby selekcję; strażnik niszy (średnie fitness >=1,05, brak gatunku <0,90, start 0,98–1,05, nakładanie <40%) dopuszcza Kruka runicznego (nisza powietrzna, start 1,02) i blokuje wejścia rewolucyjne. Korekta nie zmienia statystyk ani postępów gracza."
+    },
+    {
+      "generation": 4,
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T08:32:59+00:00",
+      "parameter": "leader_diminishing_returns",
+      "change": "ogranicz przyrost lidera",
+      "adjustment": "leader_diminishing_returns: ogranicz przyrost lidera",
+      "justification": "Neonowy wilk osiągnął fitness 1.34 (> 1.30); bez hamulca lidera jego przewaga rosłaby co pokolenie i marginalizowała pozostałe gatunki."
     }
   ],
   "self_critique": {
-    "generation": 3,
+    "generation": 4,
     "date": "2026-12-13",
+    "timestamp": "2026-12-13T08:32:59+00:00",
     "variants": [
       {
+        "index": 0,
         "name": "łagodny",
-        "score": null,
+        "score": 3.4999,
         "risks": [
-          "Ryzyko niskie, ale stagnacja i sprzeczność z wcześniejszą decyzją: samokrytyka pokolenia 2 odłożyła nowy gatunek co najmniej do pokolenia 3, a rytm 'co kilka pokoleń' jest już spełniony. Rdzawy golem dalej spadałby bez odpowiedzi świata, a wysokie magic_level Gdańska (4) pozostałoby niewykorzystane."
+          "stagnacja: niska presja selekcyjna (skala mutacji 0.04)",
+          "lider Neonowy wilk (fitness 1.36) może dalej uciekać pozostałym gatunkom"
         ]
       },
       {
+        "index": 1,
         "name": "zrównoważony",
-        "score": null,
+        "score": 5.997,
         "risks": [
-          "Średnie fitness świata przed cyklem 1,12 (>=1,05) i żaden gatunek nie jest poniżej 0,90, więc wejście nowego gatunku nie grozi wymarciem. Kruk zajmuje niszę powietrzną odmienną od wilka (lądowy drapieżnik), golema (lądowa wytrzymałość) i świetlika (ulotna magia) — nakładanie funkcji <40%. Brak nowych cech u istniejących gatunków zapobiega inflacji cech (wilk i świetlik mają już po 4). Regiony zmieniają się ewolucyjnie, Warszawa celowo stabilna."
+          "umiarkowane ryzyko mutacji (skala mutacji 0.09)",
+          "przewaga lidera Neonowy wilk (fitness 1.36) utrzyma się bez hamulca"
         ]
       },
       {
+        "index": 2,
         "name": "odważny",
-        "score": null,
+        "score": 4.5052,
         "risks": [
-          "Rewolucja zamiast ewolucji: skoki o 2 punkty w regionach już najwyższych (Warszawa danger/neon 4/4, Gdańsk magic 4) destabilizują świat, nagła utrata cechy golema łamie stopniową selekcję i korektę slow_trait_penalty_cap z pokolenia 2, a podwójna agresja wilka i nowego gatunku grozi niekontrolowanym wyścigiem drapieżników i marginalizacją świetlika. Wymagałoby zgody admina jako duża zmiana zasad."
+          "destabilizacja: silne mutacje (skala mutacji 0.18)",
+          "ucieczka lidera Neonowy wilk (fitness 1.36) i marginalizacja reszty"
         ]
       }
     ],
     "chosen": "zrównoważony",
-    "reason": "Wykorzystuje spełniony rytm 'co kilka pokoleń' i wysoką magię Gdańska, wprowadzając gatunek o odmiennej niszy powietrznej, przy stabilnym średnim fitness i bez gatunku bliskiego wymarcia. Jednocześnie hamuje ucieczkę lidera, utrzymuje presję zimy na golema w bezpiecznych granicach i zmienia regiony o maks. 1 punkt, z Warszawą celowo bez zmian.",
-    "risks_detected": [
-      "Nowy gatunek mógłby konkurować z Neonowym wilkiem o tę samą niszę lądowego drapieżnika — mitygacja: Kruk runiczny jest powietrzny i padlinożerno-zwiadowczy, bez cechy agresji ani szybkości lądowej; nakładanie funkcji <40%.",
-      "Neonowy wilk (fitness 1,32) grozi ucieczką lidera i marginalizacją pozostałych gatunków — mitygacja: brak nowej cechy w tym cyklu, przyrost ograniczony do +0,04 korektą leader_diminishing_returns.",
-      "Rdzawy golem (0,97) przy dniu ok. 7,9 h i zbliżającym się przesileniu zimowym mógłby spaść poniżej 0,90 — mitygacja: spadek tylko -0,02 dzięki limitowi kary z pokolenia 2; próg mutacji kompensacyjnej (poniżej 0,90 przez 2 pokolenia) nie jest jeszcze osiągnięty, więc nowa cecha nie jest gwarantowana ani wymuszana.",
-      "Podnoszenie parametrów Warszawy (już 4/4/3) i magic_level Gdańska (już 4) o więcej niż 1 punkt groziłoby destabilizacją — mitygacja: Warszawa bez zmian, Gdańsk tylko neon_level 2→3, magic_level bez zmian.",
-      "Inflacja cech: wilk i świetlik mają po 4 cechy; dodawanie kolejnych co pokolenie rozmyłoby tożsamość gatunków — mitygacja: w tym cyklu żaden istniejący gatunek nie zyskuje cechy, jedyną nowością jest nowy gatunek."
-    ],
-    "source": "seed"
+    "chosen_index": 1,
+    "reason": "Wariant zrównoważony uzyskał najwyższy wynik (6.00), wyższy od wariantu odważny (4.51) — najlepszy bilans rozwoju i bezpieczeństwa; pozostałe warianty odrzucono ze względu na wykryte ryzyka."
   },
   "self_critique_history": [
     {
@@ -232,6 +353,43 @@
         "Inflacja cech: wilk i świetlik mają po 4 cechy; dodawanie kolejnych co pokolenie rozmyłoby tożsamość gatunków — mitygacja: w tym cyklu żaden istniejący gatunek nie zyskuje cechy, jedyną nowością jest nowy gatunek."
       ],
       "source": "seed"
+    },
+    {
+      "generation": 4,
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T08:32:59+00:00",
+      "variants": [
+        {
+          "index": 0,
+          "name": "łagodny",
+          "score": 3.4999,
+          "risks": [
+            "stagnacja: niska presja selekcyjna (skala mutacji 0.04)",
+            "lider Neonowy wilk (fitness 1.36) może dalej uciekać pozostałym gatunkom"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "zrównoważony",
+          "score": 5.997,
+          "risks": [
+            "umiarkowane ryzyko mutacji (skala mutacji 0.09)",
+            "przewaga lidera Neonowy wilk (fitness 1.36) utrzyma się bez hamulca"
+          ]
+        },
+        {
+          "index": 2,
+          "name": "odważny",
+          "score": 4.5052,
+          "risks": [
+            "destabilizacja: silne mutacje (skala mutacji 0.18)",
+            "ucieczka lidera Neonowy wilk (fitness 1.36) i marginalizacja reszty"
+          ]
+        }
+      ],
+      "chosen": "zrównoważony",
+      "chosen_index": 1,
+      "reason": "Wariant zrównoważony uzyskał najwyższy wynik (6.00), wyższy od wariantu odważny (4.51) — najlepszy bilans rozwoju i bezpieczeństwa; pozostałe warianty odrzucono ze względu na wykryte ryzyka."
     }
   ],
   "admin_messages": [
@@ -239,6 +397,16 @@
       "from": "NEON",
       "text": "NEON obudzony. Rdzeń świata Last Neon działa w pokoleniu 3. Wydarzenie: Burza neonowa (Gdansk). Marcusie, pisz do mnie tutaj — zapytaj o status, gatunki, regiony albo każ mi wykonać cykl ewolucji.",
       "timestamp": "2026-12-13T08:04:32+00:00"
+    },
+    {
+      "from": "NEON",
+      "text": "NEON — ewolucja świata: Pokolenie 4. Wydarzenie: Migracja stworzeń (Wroclaw). Świat Meta Universum żyje i uczy się. Wybrany wariant: zrównoważony (wynik 6.00). Gatunki: Neonowy wilk 1.34, Rdzawy golem 1.00, Świetlik runiczny 1.06, Kruk runiczny 1.08. Korekta algorytmu: leader_diminishing_returns: ogranicz przyrost lidera.",
+      "timestamp": "2026-12-13T08:32:59+00:00"
+    },
+    {
+      "from": "NEON",
+      "text": "Marcusie — pokolenie 4. Migracja stworzeń z Wrocławia odsłoniła mi nowe ziemie i rozszerzyłem świat: cała Polska, 19 regionów w jednym ciągłym świecie 7,5x7,5 km. Obwód to 30 km — 5 godzin pieszo dookoła. Nowa sejsmika tylko w Katowicach (szkody górnicze) i Rzeszowie; Bielsko-Biała i Wrocław bezpieczne jak zawsze. Pełny raport: raport-mapa-2026-12-13.md.",
+      "timestamp": "2026-12-13T08:36:31+00:00"
     }
   ],
   "log": [
@@ -265,7 +433,300 @@
       "date": "2026-12-13",
       "timestamp": null,
       "note": "Pokolenie 3: Neonowy wilk: fitness 1.32 → 1.36; bez nowej cechy (hamulec lidera) | Rdzawy golem: fitness 0.97 → 0.95; bez nowej cechy (spadek ograniczony limitem kary) | Świetlik runiczny: fitness 1.06 → 1.10; bez nowej cechy | Kruk runiczny: nowy gatunek, fitness 1.02; cechy: lot, inteligencja, wrażliwość na magię || Regiony: Bielsko-Biała: neon_level 1→2; Kraków: magic_level 1→2; Wrocław: vegetation 1→0; Warszawa: bez zmian; Gdańsk: neon_level 2→3 || Wydarzenie: Burza neonowa (Gdańsk). Korekta algorytmu: evolution.fitness.leader_diminishing_returns + evolution.species_introduction.niche_guard — powyżej fitness 1,30 przyrost maks. +0,04 i szansa nowej cechy -50% (chyba że nowa funkcja); nowy gatunek tylko przy średnim fitness >=1,05, braku gatunku <0,90, starcie 0,98–1,05 i nakładaniu funkcji <40%. Samokrytyka: wybrano wariant zrównoważony; odrzucono odważny (destabilizacja Warszawy i Gdańska, nagła utrata cechy golema, wyścig drapieżników) oraz łagodny (stagnacja, sprzeczność z odłożeniem nowego gatunku do pokolenia 3)."
+    },
+    {
+      "generation": 4,
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T08:32:59+00:00",
+      "chosen_variant": "zrównoważony",
+      "event": "Migracja stworzeń",
+      "region": "Wroclaw",
+      "note": "Pokolenie 4: wariant zrównoważony; Neonowy wilk: fitness 1.36 → 1.34; Rdzawy golem: fitness 0.95 → 1.00; Świetlik runiczny: fitness 1.10 → 1.06; Kruk runiczny: fitness 1.02 → 1.08 || Wydarzenie: Migracja stworzeń (Wroclaw). Korekta algorytmu: leader_diminishing_returns: ogranicz przyrost lidera."
+    },
+    {
+      "generation": 4,
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T08:36:31+00:00",
+      "chosen_variant": "zrównoważony",
+      "event": "Rozszerzenie świata",
+      "region": "Wroclaw",
+      "note": "NEON rozszerza świat (pokolenie 4): +14 regionów (Poznań, Łódź, Szczecin, Lublin, Katowice, Białystok, Rzeszów, Toruń, Bydgoszcz, Opole, Kielce, Olsztyn, Gorzów Wielkopolski, Zielona Góra) — cała Polska wojewódzka, 19 regionów, ciągły świat 7,5x7,5 km (obwód 30 km = 5 h pieszo). Sejsmika: Kraków, Warszawa, Gdańsk, Katowice, Rzeszów; Bielsko-Biała i Wrocław zawsze bezpieczne. Samokrytyka mapy: wariant zrównoważony; odrzucono łagodny (stagnacja) i odważny (Europa od razu, sejsmika wszędzie)."
     }
   ],
-  "last_earthquake": null
+  "last_earthquake": null,
+  "portals": [
+    {
+      "name": "Portal_Bielsko_Warszawa",
+      "from_region": "BielskoBiala",
+      "to_region": "Warszawa",
+      "open": true,
+      "closed_reason": ""
+    },
+    {
+      "name": "Portal_Gdansk_Krakow",
+      "from_region": "Gdansk",
+      "to_region": "Krakow",
+      "open": true,
+      "closed_reason": ""
+    },
+    {
+      "name": "Portal_Poznan_Lublin",
+      "from_region": "Poznan",
+      "to_region": "Lublin",
+      "open": true,
+      "closed_reason": ""
+    },
+    {
+      "name": "Portal_Szczecin_Olsztyn",
+      "from_region": "Szczecin",
+      "to_region": "Olsztyn",
+      "open": true,
+      "closed_reason": ""
+    }
+  ],
+  "map_expansion": {
+    "generation": 4,
+    "date": "2026-12-13",
+    "title": "NEON rozszerza świat — cała Polska",
+    "basis": "Pokolenie 4: wariant zrównoważony (wynik 5.997); wydarzenie: Migracja stworzeń (Wrocław). Szlaki migracji wilków i loty kruków runicznych odsłoniły nowe ziemie.",
+    "regions_added": [
+      {
+        "region": "Poznan",
+        "display": "Poznań",
+        "biome": "Dolina rzeki (Warta)",
+        "neon_level": 3,
+        "magic_level": 2,
+        "danger": 3,
+        "vegetation": 3,
+        "seismic_activity": 0,
+        "character": "Wielkopolska nad Wartą: jezioro Malta, targi i drogi na zachód."
+      },
+      {
+        "region": "Lodz",
+        "display": "Łódź",
+        "biome": "Ruiny przemysłowe",
+        "neon_level": 4,
+        "magic_level": 2,
+        "danger": 4,
+        "vegetation": 0,
+        "seismic_activity": 0,
+        "character": "Miasto fabryk: neonowe ruiny włókiennicze, dużo złomu i zagrożeń."
+      },
+      {
+        "region": "Szczecin",
+        "display": "Szczecin",
+        "biome": "Wybrzeże (Odra i Bałtyk)",
+        "neon_level": 3,
+        "magic_level": 3,
+        "danger": 3,
+        "vegetation": 2,
+        "seismic_activity": 0,
+        "character": "Port u ujścia Odry: jezioro Dąbie, Świnoujście, drogi morskie."
+      },
+      {
+        "region": "Lublin",
+        "display": "Lublin",
+        "biome": "Wyżyny",
+        "neon_level": 2,
+        "magic_level": 3,
+        "danger": 2,
+        "vegetation": 3,
+        "seismic_activity": 0,
+        "character": "Wyżyna Lubelska: Zamość, Chełm i wschodnie trakty."
+      },
+      {
+        "region": "Katowice",
+        "display": "Katowice",
+        "biome": "Ruiny przemysłowe",
+        "neon_level": 4,
+        "magic_level": 1,
+        "danger": 4,
+        "vegetation": 0,
+        "seismic_activity": 4,
+        "character": "Śląsk: kopalnie i huty; szkody górnicze budzą sejsmikę (4)."
+      },
+      {
+        "region": "Bialystok",
+        "display": "Białystok",
+        "biome": "Puszcza",
+        "neon_level": 1,
+        "magic_level": 3,
+        "danger": 2,
+        "vegetation": 5,
+        "seismic_activity": 0,
+        "character": "Puszcza Białowieska: prastary las, żubry i strażnicy-golemy; roślinność 5."
+      },
+      {
+        "region": "Rzeszow",
+        "display": "Rzeszów",
+        "biome": "Góry (Bieszczady)",
+        "neon_level": 2,
+        "magic_level": 2,
+        "danger": 2,
+        "vegetation": 3,
+        "seismic_activity": 2,
+        "character": "Podkarpacie i Bieszczady: Tarnica; słaba sejsmika pogórza (2)."
+      },
+      {
+        "region": "Torun",
+        "display": "Toruń",
+        "biome": "Dolina rzeki (Wisła)",
+        "neon_level": 2,
+        "magic_level": 3,
+        "danger": 2,
+        "vegetation": 2,
+        "seismic_activity": 0,
+        "character": "Miasto astronomów nad Wisłą: krąg runiczny i bulwary."
+      },
+      {
+        "region": "Bydgoszcz",
+        "display": "Bydgoszcz",
+        "biome": "Las (Brda)",
+        "neon_level": 3,
+        "magic_level": 2,
+        "danger": 3,
+        "vegetation": 2,
+        "seismic_activity": 0,
+        "character": "Spichrze nad Brdą, lasy Borów Tucholskich w tle."
+      },
+      {
+        "region": "Opole",
+        "display": "Opole",
+        "biome": "Niziny",
+        "neon_level": 2,
+        "magic_level": 1,
+        "danger": 2,
+        "vegetation": 2,
+        "seismic_activity": 0,
+        "character": "Spokojny korytarz Odry między Wrocławiem a Śląskiem."
+      },
+      {
+        "region": "Kielce",
+        "display": "Kielce",
+        "biome": "Wyżyny (Świętokrzyskie)",
+        "neon_level": 2,
+        "magic_level": 3,
+        "danger": 3,
+        "vegetation": 3,
+        "seismic_activity": 0,
+        "character": "Góry Świętokrzyskie: Łysica i prastara magia wyżyn."
+      },
+      {
+        "region": "Olsztyn",
+        "display": "Olsztyn",
+        "biome": "Pojezierze (Mazury)",
+        "neon_level": 2,
+        "magic_level": 4,
+        "danger": 2,
+        "vegetation": 4,
+        "seismic_activity": 0,
+        "character": "Kraina jezior: Ukiel, Giżycko, Ełk; magia 4, świetliki nad wodą."
+      },
+      {
+        "region": "GorzowWielkopolski",
+        "display": "Gorzów Wielkopolski",
+        "biome": "Las (Warta)",
+        "neon_level": 2,
+        "magic_level": 2,
+        "danger": 2,
+        "vegetation": 3,
+        "seismic_activity": 0,
+        "character": "Lasy nad Wartą, droga do Szczecina i Poznania."
+      },
+      {
+        "region": "ZielonaGora",
+        "display": "Zielona Góra",
+        "biome": "Las (wzgórza winiarskie)",
+        "neon_level": 2,
+        "magic_level": 2,
+        "danger": 2,
+        "vegetation": 4,
+        "seismic_activity": 0,
+        "character": "Wzgórza winiarskie i gęste lasy lubuskie."
+      }
+    ],
+    "regions_total": 19,
+    "seismic_regions": [
+      "Krakow",
+      "Warszawa",
+      "Gdansk",
+      "Katowice",
+      "Rzeszow"
+    ],
+    "always_safe": [
+      "BielskoBiala",
+      "Wroclaw"
+    ],
+    "self_critique": {
+      "generation": 4,
+      "date": "2026-12-13",
+      "topic": "rozszerzenie mapy świata (NEON odkrywa nowe regiony Polski)",
+      "variants": [
+        {
+          "name": "łagodny",
+          "score": 3.4,
+          "plan": "Tylko 4 nowe regiony (Poznań, Łódź, Katowice, Toruń), bez nowej sejsmiki, mapa rośnie powoli.",
+          "risks": [
+            "Stagnacja: migracja stworzeń pokolenia 4 odsłoniła szlaki na zachód, północ i wschód — świat bez tych ziem byłby niepełny, a gracze szybko wyczerpaliby 5 regionów.",
+            "Brak Mazur, puszczy i wybrzeża zachodniego = brak biomów, których domaga się różnorodność Polski."
+          ],
+          "decision": "odrzucony jako zbyt pasywny"
+        },
+        {
+          "name": "zrównoważony",
+          "score": 6.1,
+          "plan": "14 nowych regionów (cała Polska wojewódzka, razem 19), miasta powiatowe jako miasteczka, ciągły świat 7,5x7,5 km (obwód 30 km = 5 h pieszo), drogi jako główna podróż, portale rzadkie; nowa sejsmika tylko Katowice 4 (szkody górnicze) i Rzeszów 2 (pogórze).",
+          "risks": [
+            "Większy świat = więcej streamingu; mitygacja: World Partition, komórki 1,5 km, HLOD, generator aktywuje region gracza i sąsiadów.",
+            "Nowe regiony sejsmiczne mogłyby zagrozić domom graczy; mitygacja: tylko 2 nowe strefy, silne wstrząsy rzadkie, naprawy i wzmocnienia antysejsmiczne, Bielsko-Biała i Wrocław zawsze bezpieczne."
+          ],
+          "decision": "wybrany"
+        },
+        {
+          "name": "odważny",
+          "score": 4.2,
+          "plan": "Od razu cała Polska + Niemcy i Czechy, sejsmika w 6 nowych regionach, portale między wszystkimi stolicami.",
+          "risks": [
+            "Rewolucja zamiast ewolucji: Europa w jednym pokoleniu łamie zasadę wzrostu pokoleniami i plan serwerów/krajów startu.",
+            "Sejsmika w większości świata złamałaby regułę admina (dom gracza nie może być budowany co chwilę) i niezmiennik mniejszości sejsmicznej.",
+            "Portale wszędzie zabiłyby sens dróg i eksploracji ciągłego świata."
+          ],
+          "decision": "odrzucony"
+        }
+      ],
+      "chosen": "zrównoważony",
+      "reason": "Migracja stworzeń pokolenia 4 (wydarzenie z Wrocławia) i loty kruków runicznych odsłoniły ziemie na zachodzie, północy i wschodzie. Średnie fitness świata 1,07 i żaden gatunek poniżej 0,90 — świat uniesie większą mapę bez wymarcia. Wariant zrównoważony daje całą Polskę wojewódzką w jednym ciągłym świecie o obwodzie 30 km (5 h pieszo przy 6 km/h), zachowuje reguły sejsmiki i domów graczy, a Europę zostawia kolejnym pokoleniom.",
+      "risks_detected": [
+        "Rozszerzenie mapy nie zmienia statystyk ani postępów graczy — nowe regiony wchodzą z poziomami startowymi, ewolucja dostroi je w kolejnych pokoleniach.",
+        "Katowice sejsmiczne (szkody górnicze) sąsiadują z bezpiecznym Bielskiem-Białą — granica stref jest ostra: zniszczenia tylko w regionie sejsmicznym.",
+        "Świat 7,5x7,5 km wymaga streamingu World Partition; bez niego telefony nie utrzymałyby 30 FPS — komórki 1,5 km i HLOD są obowiązkowe w edytorze."
+      ],
+      "growth_path": [
+        {
+          "generations": "4 (teraz)",
+          "scope": "Polska wojewódzka: 19 regionów, miasteczka powiatowe, ciągły świat 7,5x7,5 km"
+        },
+        {
+          "generations": "5-6",
+          "scope": "Gęstsza prowincja: więcej wiosek i miasteczek powiatowych, wyspy Bałtyku, doliny Wisły/Odry/Warty jako szlaki wodne"
+        },
+        {
+          "generations": "7-9",
+          "scope": "Kraje sąsiednie jako serwery/kraje startu: Czechy, Słowacja, Niemcy wschodnie, Ukraina zachodnia, Litwa"
+        },
+        {
+          "generations": "10+",
+          "scope": "Cała Europa Meta Universum: mapa Europy zależnie od serwera i kraju startu gracza (pierwotny plan Marcusa)"
+        }
+      ],
+      "scale": {
+        "world_km": "7,5 x 7,5",
+        "perimeter_km": 30,
+        "walk_speed_kmh": 6,
+        "perimeter_walk_hours": 5.0,
+        "sprint_speed_kmh": 15.1,
+        "perimeter_sprint_hours": 2.0
+      }
+    }
+  }
 }

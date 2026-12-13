@@ -8,8 +8,18 @@
 /**
  * Typy mapy świata Meta Universum (projekt Last Neon).
  *
- * Mapa Polski składa się z 5 regionów (ELastNeonRegion), z których każdy
- * zajmuje kwadrat 80000 x 80000 cm (800 m) w jednostkach UE. Układ osi:
+ * Mapa Polski (etap 4, decyzja NEON-a z pokolenia 4) składa się z 19
+ * regionów (ELastNeonRegion — wszystkie miasta wojewódzkie), z których
+ * każdy zajmuje kwadrat 150000 x 150000 cm (1,5 km) w jednostkach UE.
+ * SKALA ŚWIATA (decyzja admina Marcusa): cały świat to 7,5 x 7,5 km,
+ * obwód ok. 30 km — przy prędkości chodzenia ok. 6 km/h (167 cm/s)
+ * obejście świata dookoła pieszo zajmuje ok. 5 godzin; sprint
+ * (ok. 15 km/h) skraca to do ok. 2 godzin.
+ * Świat jest JEDNYM CIĄGŁYM otwartym światem w stylu GTA 6: regiony
+ * łączą się terenem (drogi, lasy, rzeki, wybrzeże Bałtyku), miasta są
+ * gęstymi centrami, a między nimi leżą miasteczka powiatowe, wioski,
+ * dzicz i ruiny. Nie ma ekranów ładowania między regionami — World
+ * Partition strumieniuje komórki świata wokół gracza. Układ osi:
  * +X = północ, +Y = wschód, +Z = góra (konwencja UE). Definicje regionów
  * buduje UWorldMapSubsystem; ten nagłówek zawiera wyłącznie typy danych.
  *
@@ -17,7 +27,8 @@
  * w regionach sejsmicznych (SeismicActivity > 0 w stanie NEON-a).
  * Startowo sejsmiczne są Kraków (5), Warszawa (7) i Gdańsk (3);
  * Bielsko-Biała i Wrocław mają 0 i są bezpieczne. NEON może przesuwać
- * aktywność między regionami (zawsze 1-3 regiony sejsmiczne z 5),
+ * aktywność między regionami (zawsze tylko mniejszość regionów jest
+ * sejsmiczna; Bielsko-Biała i Wrocław zawsze bezpieczne),
  * dlatego żywy stan zawsze bierzemy z UNeonWorldSubsystem, a wartości
  * Base* w definicji regionu są jedynie stanem startowym / awaryjnym.
  */
@@ -31,7 +42,12 @@ enum class EWorldBiome : uint8
 	Coast			UMETA(DisplayName = "Wybrzeże"),
 	Mountains		UMETA(DisplayName = "Góry"),
 	NeonWasteland	UMETA(DisplayName = "Neonowe pustkowie"),
-	RiverValley		UMETA(DisplayName = "Dolina rzeki")
+	RiverValley		UMETA(DisplayName = "Dolina rzeki"),
+	Plains			UMETA(DisplayName = "Niziny"),
+	Lakes			UMETA(DisplayName = "Pojezierze"),
+	IndustrialRuins	UMETA(DisplayName = "Ruiny przemysłowe"),
+	Highlands		UMETA(DisplayName = "Wyżyny"),
+	PrimevalForest	UMETA(DisplayName = "Puszcza")
 };
 
 /** Rodzaj punktu zainteresowania (POI) na mapie Meta Universum. */
@@ -45,7 +61,13 @@ enum class EPOIType : uint8
 	Portal			UMETA(DisplayName = "Portal"),
 	Ruins			UMETA(DisplayName = "Ruiny"),
 	AnomalyZone		UMETA(DisplayName = "Strefa anomalii"),
-	SpawnPoint		UMETA(DisplayName = "Punkt startowy")
+	SpawnPoint		UMETA(DisplayName = "Punkt startowy"),
+	Town			UMETA(DisplayName = "Miasteczko"),
+	Village			UMETA(DisplayName = "Wioska"),
+	Viewpoint		UMETA(DisplayName = "Punkt widokowy"),
+	LakeShore		UMETA(DisplayName = "Brzeg jeziora"),
+	RiverCrossing	UMETA(DisplayName = "Przeprawa rzeczna"),
+	MountainPeak	UMETA(DisplayName = "Szczyt górski")
 };
 
 /**
@@ -124,9 +146,104 @@ struct FRegionSpawnSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawn")
 	int32 FireflyCount = 12;
 
+	/** Budynki miasteczek powiatowych (klastry ruin wokół POI Town). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawn")
+	int32 TownBuildingCount = 24;
+
+	/** Wraki przy drogach regionu (podróż drogą ma swoje znaleziska). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawn")
+	int32 RoadsideWreckCount = 14;
+
+	/** Skały i ruiny przy punktach widokowych. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawn")
+	int32 ViewpointRockCount = 6;
+
 	/** Kruki runiczne — Gdańsk albo regiony o wysokiej magii (MagicLevel >= 4). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawn")
 	int32 CrowCount = 3;
+};
+
+
+/** Rodzaj drogi łączącej regiony ciągłego świata. */
+UENUM(BlueprintType)
+enum class EWorldRoadType : uint8
+{
+	Highway		UMETA(DisplayName = "Autostrada"),
+	Regional	UMETA(DisplayName = "Droga regionalna"),
+	Trail		UMETA(DisplayName = "Szlak")
+};
+
+/**
+ * Droga między regionami — główny sposób podróży w ciągłym świecie
+ * (pieszo lub pojazdem, bez ekranów ładowania). Waypoints prowadzą
+ * z centrum miasta regionu A przez dzicz buforową do miasta regionu B.
+ */
+USTRUCT(BlueprintType)
+struct FWorldRoad
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName Name = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	ELastNeonRegion FromRegion = ELastNeonRegion::BielskoBiala;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	ELastNeonRegion ToRegion = ELastNeonRegion::Krakow;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EWorldRoadType Type = EWorldRoadType::Regional;
+
+	/** Punkty trasy w świecie (miasto A -> dzicz -> miasto B). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<FVector> Waypoints;
+
+	/** Długość trasy w cm (suma odcinków Waypoints). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float LengthCm = 0.0f;
+};
+
+/**
+ * Trasa portalu NEON-a — rzadka, magiczna alternatywa dla podróży drogą.
+ * Portal kosztuje energię i manę, ma cooldown, a NEON może go zamknąć
+ * przy wydarzeniach świata (trzęsienie, burza neonowa).
+ */
+USTRUCT(BlueprintType)
+struct FPortalRoute
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName Name = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	ELastNeonRegion FromRegion = ELastNeonRegion::BielskoBiala;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	ELastNeonRegion ToRegion = ELastNeonRegion::Warszawa;
+
+	/** Pozycja portalu w regionie FromRegion. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FVector FromLocation = FVector::ZeroVector;
+
+	/** Pozycja portalu w regionie ToRegion (cel podróży). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FVector ToLocation = FVector::ZeroVector;
+
+	/** Koszt podróży portalem. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float EnergyCost = 30.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float ManaCost = 20.0f;
+
+	/** Cooldown portalu po podróży (sekundy). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float CooldownSeconds = 120.0f;
 };
 
 /**
@@ -146,9 +263,9 @@ struct FRegionDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FString DisplayName;
 
-	/** Granice regionu (80000 x 80000 cm). Przynależność punktu liczona w XY. */
+	/** Granice regionu (150000 x 150000 cm = 1,5 km). Przynależność punktu liczona w XY. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	FBox Bounds = FBox(FVector(-40000.0f, -40000.0f, -5000.0f), FVector(40000.0f, 40000.0f, 20000.0f));
+	FBox Bounds = FBox(FVector(-75000.0f, -75000.0f, -5000.0f), FVector(75000.0f, 75000.0f, 30000.0f));
 
 	/** Środek regionu; Z = wysokość odniesienia terenu (generator robi trace). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
@@ -176,7 +293,8 @@ struct FRegionDefinition
 	/**
 	 * Startowa aktywność sejsmiczna 0-10. > 0 = strefa sejsmiczna
 	 * (tylko tam trzęsienia ziemi i szczeliny runiczne).
-	 * Start: Kraków 5, Warszawa 7, Gdańsk 3; Bielsko-Biała i Wrocław 0.
+	 * Start (etap 4): Kraków 5, Warszawa 7, Gdańsk 3, Katowice 4,
+	 * Rzeszów 2; pozostałe regiony 0 (Bielsko-Biała i Wrocław zawsze 0).
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	int32 BaseSeismicActivity = 0;
@@ -209,6 +327,13 @@ inline FString GetWorldBiomeDisplayName(EWorldBiome Biome)
 	case EWorldBiome::Mountains:		return TEXT("Góry");
 	case EWorldBiome::NeonWasteland:	return TEXT("Neonowe pustkowie");
 	case EWorldBiome::RiverValley:		return TEXT("Dolina rzeki");
+	case EWorldBiome::Plains:			return TEXT("Niziny");
+	case EWorldBiome::Lakes:			return TEXT("Pojezierze");
+	case EWorldBiome::IndustrialRuins:	return TEXT("Ruiny przemysłowe");
+	case EWorldBiome::Highlands:		return TEXT("Wyżyny");
+	case EWorldBiome::PrimevalForest:	return TEXT("Puszcza");
+	case EWorldBiome::Highlands:		return TEXT("Wyżyny");
+	case EWorldBiome::PrimevalForest:	return TEXT("Puszcza");
 	default:							return TEXT("Meta Universum");
 	}
 }
@@ -226,6 +351,14 @@ inline FString GetPOITypeDisplayName(EPOIType Type)
 	case EPOIType::Ruins:			return TEXT("Ruiny");
 	case EPOIType::AnomalyZone:		return TEXT("Strefa anomalii");
 	case EPOIType::SpawnPoint:		return TEXT("Punkt startowy");
+	case EPOIType::Town:			return TEXT("Miasteczko");
+	case EPOIType::Village:			return TEXT("Wioska");
+	case EPOIType::Viewpoint:		return TEXT("Punkt widokowy");
+	case EPOIType::LakeShore:		return TEXT("Brzeg jeziora");
+	case EPOIType::RiverCrossing:	return TEXT("Przeprawa rzeczna");
+	case EPOIType::MountainPeak:	return TEXT("Szczyt górski");
+	case EPOIType::RiverCrossing:	return TEXT("Przeprawa rzeczna");
+	case EPOIType::MountainPeak:	return TEXT("Szczyt górski");
 	default:						return TEXT("Punkt zainteresowania");
 	}
 }
@@ -239,10 +372,24 @@ inline FName GetLastNeonRegionTagName(ELastNeonRegion Region)
 	switch (Region)
 	{
 	case ELastNeonRegion::BielskoBiala:	return FName(TEXT("BielskoBiala"));
-	case ELastNeonRegion::Krakow:		return FName(TEXT("Krakow"));
-	case ELastNeonRegion::Wroclaw:		return FName(TEXT("Wroclaw"));
-	case ELastNeonRegion::Warszawa:		return FName(TEXT("Warszawa"));
-	case ELastNeonRegion::Gdansk:		return FName(TEXT("Gdansk"));
+	case ELastNeonRegion::Krakow:	return FName(TEXT("Krakow"));
+	case ELastNeonRegion::Wroclaw:	return FName(TEXT("Wroclaw"));
+	case ELastNeonRegion::Warszawa:	return FName(TEXT("Warszawa"));
+	case ELastNeonRegion::Gdansk:	return FName(TEXT("Gdansk"));
+	case ELastNeonRegion::Poznan:	return FName(TEXT("Poznan"));
+	case ELastNeonRegion::Lodz:	return FName(TEXT("Lodz"));
+	case ELastNeonRegion::Szczecin:	return FName(TEXT("Szczecin"));
+	case ELastNeonRegion::Lublin:	return FName(TEXT("Lublin"));
+	case ELastNeonRegion::Katowice:	return FName(TEXT("Katowice"));
+	case ELastNeonRegion::Bialystok:	return FName(TEXT("Bialystok"));
+	case ELastNeonRegion::Rzeszow:	return FName(TEXT("Rzeszow"));
+	case ELastNeonRegion::Torun:	return FName(TEXT("Torun"));
+	case ELastNeonRegion::Bydgoszcz:	return FName(TEXT("Bydgoszcz"));
+	case ELastNeonRegion::Opole:	return FName(TEXT("Opole"));
+	case ELastNeonRegion::Kielce:	return FName(TEXT("Kielce"));
+	case ELastNeonRegion::Olsztyn:	return FName(TEXT("Olsztyn"));
+	case ELastNeonRegion::GorzowWielkopolski:	return FName(TEXT("GorzowWielkopolski"));
+	case ELastNeonRegion::ZielonaGora:	return FName(TEXT("ZielonaGora"));
 	default:							return FName(TEXT("BielskoBiala"));
 	}
 }

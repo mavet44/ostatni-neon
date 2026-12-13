@@ -13,10 +13,16 @@ class USceneComponent;
 /**
  * Proceduralny generator świata Meta Universum (stawiany na mapie).
  *
- * Wypełnia regiony Polski obiektami zniszczalnymi (drzewa, skały, ruiny,
- * wraki, kamienie runiczne) i stworzeniami (neonowe wilki, rdzawe golemy,
- * świetliki i kruki runiczne) na podstawie definicji z UWorldMapSubsystem
- * oraz żywego stanu regionów z UNeonWorldSubsystem.
+ * Wypełnia regiony Polski (etap 4: 19 regionów po 2 x 2 km w jednym
+ * ciągłym świecie w stylu GTA 6) obiektami zniszczalnymi (drzewa, skały,
+ * ruiny, wraki, kamienie runiczne, klastry budynków miasteczek
+ * powiatowych, wraki przy drogach, skały punktów widokowych)
+ * i stworzeniami (neonowe wilki, rdzawe golemy, świetliki i kruki
+ * runiczne) na podstawie definicji z UWorldMapSubsystem oraz żywego
+ * stanu regionów z UNeonWorldSubsystem. Miasta są gęstymi centrami
+ * (klastry wokół POI Town centrum miasta), miasteczka i wioski mają
+ * mniejsze klastry, a między nimi ciągnie się dzicz, lasy i drogi.
+ * Obiekty nie spawnują się na drogach (min. odległość od trasy drogi).
  *
  * Determinizm: układ regionu wynika z FRandomStream o seedzie
  * WorldSeed + indeksRegionu * 100003 + pokolenieŚwiata (NEON).
@@ -69,6 +75,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WorldGen")
 	float MinPOIDistance = 1500.0f;
 
+	/** Minimalna odległość obiektów od dróg regionu (cm) — droga zostaje przejezdna. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WorldGen")
+	float MinRoadDistance = 900.0f;
+
 	/** Minimalny odstęp między obiektami zniszczalnymi (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WorldGen")
 	float MinObjectSpacing = 700.0f;
@@ -83,7 +93,7 @@ public:
 
 	/** Limit aktorów na region (wydajność mobilna, cel 30 FPS). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WorldGen")
-	int32 MaxActorsPerRegion = 700;
+	int32 MaxActorsPerRegion = 2600; // region 2x2 km (etap 4)
 
 	// --- Gęstości (strojenie w edytorze / wejścia grafu PCG) ---
 
@@ -175,7 +185,10 @@ private:
 		Ruin,
 		Wreck,
 		RuneStone,
-		SeismicCrack
+		SeismicCrack,
+		TownBuilding,
+		RoadsideWreck,
+		ViewpointRock
 	};
 
 	/** Efektywne liczby obiektów regionu po skalowaniu stanem NEON-a. */
@@ -187,6 +200,9 @@ private:
 		int32 Wrecks = 0;
 		int32 RuneStones = 0;
 		int32 SeismicCracks = 0;
+		int32 TownBuildings = 0;
+		int32 RoadsideWrecks = 0;
+		int32 ViewpointRocks = 0;
 		int32 Wolves = 0;
 		int32 Golems = 0;
 		int32 Fireflies = 0;
@@ -207,6 +223,12 @@ private:
 	/** Punkt w pierścieniu wokół POI (golemy przy ruinach, świetliki przy kręgach). */
 	bool FindPlacementNearPOI(const FRegionDefinition& Definition, const FWorldPOI& POI,
 		float MinDistance, float MaxDistance, FRandomStream& Stream, FVector& OutLocation) const;
+
+	/** Czy punkt jest daleko od dróg (obiekty nie blokują podróży drogą). */
+	bool IsFarFromRoads(const FVector& Location) const;
+
+	/** Punkt przy drodze regionu (wraki przydrożne): wzdłuż trasy, obok jezdni. */
+	bool FindRoadsidePoint(const FRegionDefinition& Definition, FRandomStream& Stream, FVector& OutLocation) const;
 
 	/** Czy punkt jest wystarczająco daleko od POI i punktów startowych regionu. */
 	bool IsFarFromPOIs(const FRegionDefinition& Definition, const FVector& Location) const;

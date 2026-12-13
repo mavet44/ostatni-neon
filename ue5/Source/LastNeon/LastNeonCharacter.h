@@ -73,10 +73,10 @@ public:
 	TObjectPtr<UBuildingComponent> BuildingComponent;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
-	float WalkSpeed = 450.0f;
+	float WalkSpeed = 167.0f; // ok. 6 km/h — obwód świata 30 km = ok. 5 h pieszo
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
-	float SprintSpeed = 750.0f;
+	float SprintSpeed = 420.0f; // ok. 15 km/h — sprint skraca obejście świata do ok. 2 h
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
 	float MeleeDamage = 25.0f;

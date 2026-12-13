@@ -256,3 +256,21 @@ region: +magia (szczeliny runiczne), -roślinność, +zagrożenie.
 - Czyny sejsmiczne: `RescuedFromRubble` (+10, ratunek spod gruzów),
   `LootedRuins` (-8, plądrowanie ruin).
 - Czat admina: zapytaj o „sejsmikę”, aby dostać raport stref.
+
+
+## Etap 4: rozszerzenie mapy (pokolenie 4)
+
+- Stan zawiera **19 regionów** Polski (cała Polska wojewódzka);
+  `GET /world-state` zwraca wszystkie regiony, `seismic_regions`,
+  `portals` (4 trasy portali NEON-a z flagą `open`) oraz
+  `map_expansion` — zapis decyzji NEON-a o rozszerzeniu świata
+  z samokrytyką (3 warianty) i drogą wzrostu ku Europie.
+- Sejsmika: strefy Kraków, Warszawa, Gdańsk, Katowice, Rzeszów;
+  **Bielsko-Biała i Wrocław zawsze bezpieczne** (`ALWAYS_SEISMIC_SAFE`);
+  niezmiennik: mniejszość regionów sejsmiczna (maks. 1/3).
+- Portale: NEON zamyka portal przy trzęsieniu lub burzy neonowej
+  w regionie trasy (`_refresh_portals` po ewolucji i `/earthquake`);
+  czat admina odpowiada na „portale". Główna podróż w grze to drogi;
+  portal kosztuje energię i manę po stronie gry (`APortalActor`).
+- Migracja stanu: starszy `world-state.json` z 5 regionami jest
+  automatycznie uzupełniany o brakujące regiony przy starcie serwera.

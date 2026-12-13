@@ -87,7 +87,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NEON|Seismic")
 	bool IsSeismicRegion(ELastNeonRegion Region) const { return GetSeismicActivity(Region) > 0; }
 
-	/** Regiony sejsmiczne świata (zawsze tylko część regionów: 1-3 z 5). */
+	/** Regiony sejsmiczne świata (zawsze tylko mniejszość regionów). */
 	UFUNCTION(BlueprintPure, Category = "NEON|Seismic")
 	TArray<ELastNeonRegion> GetSeismicRegions() const;
 
@@ -97,6 +97,25 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "NEON|Seismic")
 	void AnnounceEarthquake(ELastNeonRegion Region, float Magnitude, bool bAftershock);
+
+	// --- Portale NEON-a (rzadka, magiczna alternatywa dla dróg) ---
+
+	/**
+	 * Czy portal jest otwarty. NEON zamyka portale przy wydarzeniach
+	 * świata: trzęsienie lub burza neonowa w regionie któregokolwiek
+	 * końca trasy zamyka portal do końca wydarzenia. Rdzeń NEON-a
+	 * (serwer) jest źródłem prawdy; offline obowiązują te same reguły.
+	 */
+	UFUNCTION(BlueprintPure, Category = "NEON|Portals")
+	bool IsPortalOpen(FName PortalName) const;
+
+	/** Powód zamknięcia portalu (UI); "" gdy otwarty. */
+	UFUNCTION(BlueprintPure, Category = "NEON|Portals")
+	FString GetPortalClosedReason(FName PortalName) const;
+
+	/** NEON zamyka/otwiera portal (admin, wydarzenia, rdzeń serwera). */
+	UFUNCTION(BlueprintCallable, Category = "NEON|Portals")
+	void SetPortalClosedByNeon(FName PortalName, bool bClosed, const FString& Reason);
 
 	/** Zgłasza trzęsienie do rdzenia NEON-a (POST /earthquake): rdzeń zmienia region. */
 	UFUNCTION(BlueprintCallable, Category = "NEON|Seismic")
@@ -120,6 +139,15 @@ private:
 
 	FTimerHandle WorldClockTimer;
 	FDateTime LastEvolutionDate;
+
+	/** Portale zamknięte decyzją NEON-a (nazwa -> powód). */
+	TMap<FName, FString> ClosedPortals;
+
+	/** Regiony zawsze bezpieczne sejsmicznie (decyzja admina Marcusa). */
+	static bool IsAlwaysSeismicSafe(ELastNeonRegion Region)
+	{
+		return Region == ELastNeonRegion::BielskoBiala || Region == ELastNeonRegion::Wroclaw;
+	}
 
 	/** Gracz ostatniego czynu — odbiorca zadania losu z odpowiedzi rdzenia. */
 	TWeakObjectPtr<AActor> LastDeedPlayer;

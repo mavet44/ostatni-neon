@@ -106,13 +106,23 @@ float UWeatherSubsystem::GetTemperature(ELastNeonRegion Region) const
 	const FDateTime Now = FDateTime::Now();
 	float Temperature = MonthBase[FMath::Clamp(Now.GetMonth() - 1, 0, 11)];
 
-	// Korekta regionu: góry chłodniej, zachód i wybrzeże cieplej.
+	// Korekta regionu: góry chłodniej, zachód i wybrzeże cieplej,
+	// wschód i pojezierze chłodniej (klimat Polski, etap 4: 19 regionów).
 	switch (Region)
 	{
-	case ELastNeonRegion::BielskoBiala: Temperature -= 1.5f; break;
+	case ELastNeonRegion::BielskoBiala: Temperature -= 1.5f; break; // Beskidy/Tatry
+	case ELastNeonRegion::Rzeszow:		Temperature -= 1.0f; break; // Bieszczady
+	case ELastNeonRegion::Kielce:		Temperature -= 0.5f; break; // wyżyny świętokrzyskie
+	case ELastNeonRegion::Bialystok:	Temperature -= 1.5f; break; // wschód, puszcza
+	case ELastNeonRegion::Olsztyn:		Temperature -= 1.0f; break; // Mazury
+	case ELastNeonRegion::Lublin:		Temperature -= 0.5f; break;
 	case ELastNeonRegion::Wroclaw:		Temperature += 1.0f; break;
+	case ELastNeonRegion::ZielonaGora:	Temperature += 1.0f; break;
+	case ELastNeonRegion::Szczecin:		Temperature += 0.5f; break; // wybrzeże
+	case ELastNeonRegion::Poznan:		Temperature += 0.5f; break;
 	case ELastNeonRegion::Warszawa:		Temperature += 0.5f; break;
-	case ELastNeonRegion::Gdansk:		Temperature += 0.5f; break;
+	case ELastNeonRegion::Gdansk:		Temperature += 0.5f; break; // wybrzeże
+	case ELastNeonRegion::Katowice:		Temperature += 0.5f; break; // przemysł
 	case ELastNeonRegion::Krakow:
 	default: break;
 	}

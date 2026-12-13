@@ -49,13 +49,29 @@ void UNeonWorldSubsystem::InitializeWorldState()
 		R.SeismicActivity = Seismic;
 		return R;
 	};
-	// Trzęsienia ziemi NIE wszędzie — tylko w danych rejonach (strefy sejsmiczne).
-	// Bielsko-Biała (start, Dom NEON-a) i Wrocław są bezpieczne sejsmicznie.
+	// Etap 4 (NEON, pokolenie 4): cała Polska — 19 regionów wojewódzkich.
+	// Trzęsienia ziemi NIE wszędzie — tylko w danych rejonach (strefy
+	// sejsmiczne: Kraków 5, Warszawa 7, Gdańsk 3, Katowice 4, Rzeszów 2).
+	// Bielsko-Biała (start, Dom NEON-a) i Wrocław są ZAWSZE bezpieczne.
 	Regions.Add(MakeRegion(ELastNeonRegion::BielskoBiala, 2, 2, 1, 3, 0));
 	Regions.Add(MakeRegion(ELastNeonRegion::Krakow, 3, 2, 3, 1, 5));
 	Regions.Add(MakeRegion(ELastNeonRegion::Wroclaw, 2, 1, 2, 0, 0));
 	Regions.Add(MakeRegion(ELastNeonRegion::Warszawa, 4, 3, 4, 1, 7));
 	Regions.Add(MakeRegion(ELastNeonRegion::Gdansk, 3, 4, 3, 1, 3));
+	Regions.Add(MakeRegion(ELastNeonRegion::Poznan, 3, 2, 3, 3, 0));
+	Regions.Add(MakeRegion(ELastNeonRegion::Lodz, 4, 2, 4, 0, 0));
+	Regions.Add(MakeRegion(ELastNeonRegion::Szczecin, 3, 3, 3, 2, 0));
+	Regions.Add(MakeRegion(ELastNeonRegion::Lublin, 2, 3, 2, 3, 0));
+	Regions.Add(MakeRegion(ELastNeonRegion::Katowice, 4, 1, 4, 0, 4));
+	Regions.Add(MakeRegion(ELastNeonRegion::Bialystok, 1, 3, 2, 5, 0));
+	Regions.Add(MakeRegion(ELastNeonRegion::Rzeszow, 2, 2, 2, 3, 2));
+	Regions.Add(MakeRegion(ELastNeonRegion::Torun, 2, 3, 2, 2, 0));
+	Regions.Add(MakeRegion(ELastNeonRegion::Bydgoszcz, 3, 2, 3, 2, 0));
+	Regions.Add(MakeRegion(ELastNeonRegion::Opole, 2, 1, 2, 2, 0));
+	Regions.Add(MakeRegion(ELastNeonRegion::Kielce, 2, 3, 3, 3, 0));
+	Regions.Add(MakeRegion(ELastNeonRegion::Olsztyn, 2, 4, 2, 4, 0));
+	Regions.Add(MakeRegion(ELastNeonRegion::GorzowWielkopolski, 2, 2, 2, 3, 0));
+	Regions.Add(MakeRegion(ELastNeonRegion::ZielonaGora, 2, 2, 2, 4, 0));
 
 	LastEvolutionDate = FDateTime::Now().GetDate();
 	GenerateDailyEvent();
@@ -157,7 +173,8 @@ void UNeonWorldSubsystem::GenerateDailyEvent()
 	const int32 Index = Stream.RandRange(0, EventPool.Num() - 1);
 	TodaysEvent.Title = EventPool[Index].Key;
 	TodaysEvent.Description = EventPool[Index].Value;
-	TodaysEvent.Region = static_cast<ELastNeonRegion>(Stream.RandRange(0, 4));
+	TodaysEvent.Region = Regions.IsEmpty() ? ELastNeonRegion::BielskoBiala
+		: Regions[Stream.RandRange(0, Regions.Num() - 1)].Region;
 	TodaysEvent.OccurredAt = Now;
 	OnWorldEvent.Broadcast(TodaysEvent);
 }
@@ -260,15 +277,22 @@ void UNeonWorldSubsystem::ApplyEvolutionVariant(int32 VariantIndex, FRandomStrea
 
 void UNeonWorldSubsystem::ShiftSeismicActivity(FRandomStream& Stream)
 {
-	// Niezmiennik świata (decyzja admina): trzęsienia tylko w danych rejonach.
-	// Zawsze 1-3 regiony sejsmiczne z 5; co najmniej 2 regiony bezpieczne.
+	// Niezmiennik świata (decyzja admina): trzęsienia tylko w danych
+	// rejonach. Zawsze tylko mniejszość regionów jest sejsmiczna
+	// (maks. 1/3 regionów, co najmniej 1 strefa), a Bielsko-Biała
+	// i Wrocław są zawsze bezpieczne — NEON nigdy nie budzi tam sejsmiki.
 	for (FNeonRegionState& R : Regions)
 	{
+		if (IsAlwaysSeismicSafe(R.Region))
+		{
+			R.SeismicActivity = 0;
+			continue;
+		}
 		if (R.SeismicActivity > 0)
 		{
 			R.SeismicActivity = FMath::Clamp(R.SeismicActivity + Stream.RandRange(-1, 1), 0, 10);
 		}
-		else if (Stream.FRand() < 0.10f)
+		else if (Stream.FRand() < 0.05f)
 		{
 			R.SeismicActivity = Stream.RandRange(1, 3); // nowa strefa sejsmiczna rodzi się słabo
 		}
@@ -284,8 +308,9 @@ void UNeonWorldSubsystem::ShiftSeismicActivity(FRandomStream& Stream)
 		return Count;
 	};
 
-	// Za dużo stref sejsmicznych: wycisz najsłabszą.
-	while (CountSeismic() > 3)
+	// Za dużo stref sejsmicznych: wycisz najsłabszą (mniejszość regionów).
+	const int32 MaxSeismicRegions = FMath::Max(1, Regions.Num() / 3);
+	while (CountSeismic() > MaxSeismicRegions)
 	{
 		FNeonRegionState* Weakest = nullptr;
 		for (FNeonRegionState& R : Regions)
@@ -301,12 +326,17 @@ void UNeonWorldSubsystem::ShiftSeismicActivity(FRandomStream& Stream)
 		}
 		Weakest->SeismicActivity = 0;
 	}
-	// Brak stref: NEON budzi sejsmikę w regionie o najwyższym zagrożeniu.
+	// Brak stref: NEON budzi sejsmikę w regionie o najwyższym zagrożeniu
+	// (nigdy w regionach zawsze bezpiecznych).
 	if (CountSeismic() == 0)
 	{
 		FNeonRegionState* MostDangerous = nullptr;
 		for (FNeonRegionState& R : Regions)
 		{
+			if (IsAlwaysSeismicSafe(R.Region))
+			{
+				continue;
+			}
 			if (!MostDangerous || R.Danger > MostDangerous->Danger)
 			{
 				MostDangerous = &R;
@@ -316,6 +346,59 @@ void UNeonWorldSubsystem::ShiftSeismicActivity(FRandomStream& Stream)
 		{
 			MostDangerous->SeismicActivity = 2;
 		}
+	}
+}
+
+bool UNeonWorldSubsystem::IsPortalOpen(FName PortalName) const
+{
+	return GetPortalClosedReason(PortalName).IsEmpty();
+}
+
+FString UNeonWorldSubsystem::GetPortalClosedReason(FName PortalName) const
+{
+	if (const FString* Reason = ClosedPortals.Find(PortalName))
+	{
+		return *Reason;
+	}
+
+	// NEON zamyka portale przy wydarzeniach świata w regionach trasy:
+	// trzęsienie ziemi albo burza neonowa zamyka portal do końca wydarzenia.
+	// Trasy portali są znane mapie świata; tu znamy je z nazw POI trasy:
+	// Portal_<RegionA>_<RegionB> — sprawdzamy wydarzenie dnia.
+	if (TodaysEvent.bSeismic)
+	{
+		const FString SeismicRegionName = StaticEnum<ELastNeonRegion>()->GetNameStringByValue(
+			static_cast<int64>(TodaysEvent.Region));
+		if (PortalName.ToString().Contains(SeismicRegionName))
+		{
+			return FString::Printf(
+				TEXT("NEON zamknął portal: wstrząs sejsmiczny w regionie %s. Zostaje droga."),
+				*GetLastNeonRegionDisplayName(TodaysEvent.Region));
+		}
+	}
+	if (TodaysEvent.Title == TEXT("Burza neonowa"))
+	{
+		const FString StormRegionName = StaticEnum<ELastNeonRegion>()->GetNameStringByValue(
+			static_cast<int64>(TodaysEvent.Region));
+		if (PortalName.ToString().Contains(StormRegionName))
+		{
+			return FString::Printf(
+				TEXT("NEON zamknął portal: burza neonowa nad regionem %s. Zostaje droga."),
+				*GetLastNeonRegionDisplayName(TodaysEvent.Region));
+		}
+	}
+	return FString();
+}
+
+void UNeonWorldSubsystem::SetPortalClosedByNeon(FName PortalName, bool bClosed, const FString& Reason)
+{
+	if (bClosed)
+	{
+		ClosedPortals.Add(PortalName, Reason.IsEmpty() ? TEXT("NEON zamknął ten portal.") : Reason);
+	}
+	else
+	{
+		ClosedPortals.Remove(PortalName);
 	}
 }
 
@@ -656,6 +739,35 @@ void UNeonWorldSubsystem::OnCoreWorldStateResponse(FHttpRequestPtr Request, FHtt
 					}
 				}
 				Species.Add(State);
+			}
+		}
+	}
+
+	// Portale z rdzenia NEON-a: NEON zamyka portale przy wydarzeniach.
+	const TArray<TSharedPtr<FJsonValue>>* PortalsArray = nullptr;
+	if (Json->TryGetArrayField(TEXT("portals"), PortalsArray))
+	{
+		ClosedPortals.Reset();
+		for (const TSharedPtr<FJsonValue>& Value : *PortalsArray)
+		{
+			const TSharedPtr<FJsonObject>* Obj = nullptr;
+			if (!Value->TryGetObject(Obj) || !Obj)
+			{
+				continue;
+			}
+			FString PortalName;
+			bool bOpen = true;
+			if (!(*Obj)->TryGetStringField(TEXT("name"), PortalName))
+			{
+				continue;
+			}
+			(*Obj)->TryGetBoolField(TEXT("open"), bOpen);
+			if (!bOpen)
+			{
+				FString Reason;
+				(*Obj)->TryGetStringField(TEXT("closed_reason"), Reason);
+				ClosedPortals.Add(FName(*PortalName),
+					Reason.IsEmpty() ? TEXT("NEON zamknął ten portal.") : Reason);
 			}
 		}
 	}

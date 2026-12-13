@@ -11,7 +11,11 @@ niego czyny graczy i pobiera stan świata, a rdzeń:
   - prowadzi czat admina (Marcus <-> NEON),
   - zarządza sejsmiką: trzęsienia tylko w regionach sejsmicznych
     (seismic_activity > 0); NEON przesuwa aktywność między regionami,
-    ale zawsze tylko część regionów jest sejsmiczna (1-3 z 5).
+    ale zawsze tylko mniejszość regionów jest sejsmiczna, a Bielsko-Biała
+    i Wrocław są zawsze bezpieczne (decyzja admina Marcusa),
+  - zarządza portalami NEON-a: rzadka, magiczna alternatywa dla dróg
+    ciągłego świata; NEON zamyka portale przy wydarzeniach świata
+    (trzęsienie, burza neonowa w regionie trasy).
 
 Tylko biblioteka standardowa Pythona 3 (http.server). Stan zapisywany jest
 w pliku world-state.json w katalogu serwera.
@@ -130,13 +134,27 @@ NEW_SPECIES_FITNESS = 1.02
 NEW_SPECIES_TRAIT = "nowa nisza"
 
 # Regiony w kolejności enuma ELastNeonRegion.
-REGION_ORDER = ["BielskoBiala", "Krakow", "Wroclaw", "Warszawa", "Gdansk"]
+REGION_ORDER = ["BielskoBiala", "Krakow", "Wroclaw", "Warszawa", "Gdansk", "Poznan", "Lodz", "Szczecin", "Lublin", "Katowice", "Bialystok", "Rzeszow", "Torun", "Bydgoszcz", "Opole", "Kielce", "Olsztyn", "GorzowWielkopolski", "ZielonaGora"]
 REGION_DISPLAY_PL = {
     "BielskoBiala": "Bielsko-Biała",
     "Krakow": "Kraków",
     "Wroclaw": "Wrocław",
     "Warszawa": "Warszawa",
     "Gdansk": "Gdańsk",
+    "Poznan": "Poznań",
+    "Lodz": "Łódź",
+    "Szczecin": "Szczecin",
+    "Lublin": "Lublin",
+    "Katowice": "Katowice",
+    "Bialystok": "Białystok",
+    "Rzeszow": "Rzeszów",
+    "Torun": "Toruń",
+    "Bydgoszcz": "Bydgoszcz",
+    "Opole": "Opole",
+    "Kielce": "Kielce",
+    "Olsztyn": "Olsztyn",
+    "GorzowWielkopolski": "Gorzów Wielkopolski",
+    "ZielonaGora": "Zielona Góra",
 }
 # Mapowanie nazw z pliku źródłowego NEON-a na nazwy enumowe UE5.
 REGION_SEED_NAME_MAP = {
@@ -147,8 +165,37 @@ REGION_SEED_NAME_MAP = {
     "Wrocław": "Wroclaw",
     "Wroclaw": "Wroclaw",
     "Warszawa": "Warszawa",
+    "Warszawa": "Warszawa",
     "Gdańsk": "Gdansk",
     "Gdansk": "Gdansk",
+    "Poznań": "Poznan",
+    "Poznan": "Poznan",
+    "Łódź": "Lodz",
+    "Lodz": "Lodz",
+    "Szczecin": "Szczecin",
+    "Szczecin": "Szczecin",
+    "Lublin": "Lublin",
+    "Lublin": "Lublin",
+    "Katowice": "Katowice",
+    "Katowice": "Katowice",
+    "Białystok": "Bialystok",
+    "Bialystok": "Bialystok",
+    "Rzeszów": "Rzeszow",
+    "Rzeszow": "Rzeszow",
+    "Toruń": "Torun",
+    "Torun": "Torun",
+    "Bydgoszcz": "Bydgoszcz",
+    "Bydgoszcz": "Bydgoszcz",
+    "Opole": "Opole",
+    "Opole": "Opole",
+    "Kielce": "Kielce",
+    "Kielce": "Kielce",
+    "Olsztyn": "Olsztyn",
+    "Olsztyn": "Olsztyn",
+    "Gorzów Wielkopolski": "GorzowWielkopolski",
+    "GorzowWielkopolski": "GorzowWielkopolski",
+    "Zielona Góra": "ZielonaGora",
+    "ZielonaGora": "ZielonaGora",
 }
 
 # Warianty ewolucji samokrytycyzmu: 0 łagodny, 1 zrównoważony, 2 odważny.
@@ -171,11 +218,41 @@ DEFAULT_REGIONS = [
     {"region": "Wroclaw", "neon_level": 2, "magic_level": 1, "danger": 2, "vegetation": 0, "seismic_activity": 0},
     {"region": "Warszawa", "neon_level": 4, "magic_level": 3, "danger": 4, "vegetation": 1, "seismic_activity": 7},
     {"region": "Gdansk", "neon_level": 3, "magic_level": 4, "danger": 3, "vegetation": 1, "seismic_activity": 3},
+    {"region": "Poznan", "neon_level": 3, "magic_level": 2, "danger": 3, "vegetation": 3, "seismic_activity": 0},
+    {"region": "Lodz", "neon_level": 4, "magic_level": 2, "danger": 4, "vegetation": 0, "seismic_activity": 0},
+    {"region": "Szczecin", "neon_level": 3, "magic_level": 3, "danger": 3, "vegetation": 2, "seismic_activity": 0},
+    {"region": "Lublin", "neon_level": 2, "magic_level": 3, "danger": 2, "vegetation": 3, "seismic_activity": 0},
+    {"region": "Katowice", "neon_level": 4, "magic_level": 1, "danger": 4, "vegetation": 0, "seismic_activity": 4},
+    {"region": "Bialystok", "neon_level": 1, "magic_level": 3, "danger": 2, "vegetation": 5, "seismic_activity": 0},
+    {"region": "Rzeszow", "neon_level": 2, "magic_level": 2, "danger": 2, "vegetation": 3, "seismic_activity": 2},
+    {"region": "Torun", "neon_level": 2, "magic_level": 3, "danger": 2, "vegetation": 2, "seismic_activity": 0},
+    {"region": "Bydgoszcz", "neon_level": 3, "magic_level": 2, "danger": 3, "vegetation": 2, "seismic_activity": 0},
+    {"region": "Opole", "neon_level": 2, "magic_level": 1, "danger": 2, "vegetation": 2, "seismic_activity": 0},
+    {"region": "Kielce", "neon_level": 2, "magic_level": 3, "danger": 3, "vegetation": 3, "seismic_activity": 0},
+    {"region": "Olsztyn", "neon_level": 2, "magic_level": 4, "danger": 2, "vegetation": 4, "seismic_activity": 0},
+    {"region": "GorzowWielkopolski", "neon_level": 2, "magic_level": 2, "danger": 2, "vegetation": 3, "seismic_activity": 0},
+    {"region": "ZielonaGora", "neon_level": 2, "magic_level": 2, "danger": 2, "vegetation": 4, "seismic_activity": 0},
 ]
 DEFAULT_SEISMIC = {r["region"]: r["seismic_activity"] for r in DEFAULT_REGIONS}
-# Niezmiennik świata: zawsze 1-3 regiony sejsmiczne z 5 (co najmniej 2 bezpieczne).
+# Niezmiennik świata: zawsze tylko mniejszość regionów jest sejsmiczna
+# (maks. 1/3 regionów, co najmniej 1 strefa). Bielsko-Biała i Wrocław są
+# ZAWSZE bezpieczne sejsmicznie (decyzja admina Marcusa) — NEON nigdy
+# nie budzi tam sejsmiki.
 SEISMIC_REGIONS_MIN = 1
-SEISMIC_REGIONS_MAX = 3
+ALWAYS_SEISMIC_SAFE = {"BielskoBiala", "Wroclaw"}
+
+
+def seismic_regions_max(region_count):
+    return max(1, region_count // 3)
+
+
+# Trasy portali NEON-a (etap 4): rzadka, magiczna alternatywa dla dróg.
+PORTAL_ROUTES = [
+    {"name": "Portal_Bielsko_Warszawa", "from_region": "BielskoBiala", "to_region": "Warszawa"},
+    {"name": "Portal_Gdansk_Krakow", "from_region": "Gdansk", "to_region": "Krakow"},
+    {"name": "Portal_Poznan_Lublin", "from_region": "Poznan", "to_region": "Lublin"},
+    {"name": "Portal_Szczecin_Olsztyn", "from_region": "Szczecin", "to_region": "Olsztyn"},
+]
 
 LOG_MAX_ENTRIES = 60        # historia pokoleń przycinana do 60 wpisów
 DEED_HISTORY_MAX = 500      # historia czynów przycinana do 500 wpisów
@@ -381,10 +458,25 @@ class NeonCore:
         state.setdefault("admin_messages", [])
         state.setdefault("log", [])
         state.setdefault("last_earthquake", None)
+        state.setdefault("portals", [])
+        state.setdefault("map_expansion", None)
         # Migracja starszych stanów: uzupełnij aktywność sejsmiczną regionów.
         for region in state.get("regions", []):
             if isinstance(region, dict) and "seismic_activity" not in region:
                 region["seismic_activity"] = DEFAULT_SEISMIC.get(region.get("region"), 0)
+        # Migracja etapu 4: dołóż brakujące regiony (rozszerzenie mapy NEON-a).
+        known = {r.get("region") for r in state.get("regions", []) if isinstance(r, dict)}
+        for default_region in DEFAULT_REGIONS:
+            if default_region["region"] not in known:
+                state["regions"].append(dict(default_region))
+        order_index = {name: i for i, name in enumerate(REGION_ORDER)}
+        state["regions"].sort(key=lambda r: order_index.get(r.get("region"), 999))
+        state.setdefault("portals", [
+            {"name": route["name"], "from_region": route["from_region"],
+             "to_region": route["to_region"], "open": True, "closed_reason": ""}
+            for route in PORTAL_ROUTES
+        ])
+        state.setdefault("map_expansion", None)
 
     def _find_seed(self, seed_path):
         candidates = []
@@ -433,6 +525,12 @@ class NeonCore:
             "admin_messages": [],
             "log": [],
             "last_earthquake": None,
+            "portals": [
+                {"name": route["name"], "from_region": route["from_region"],
+                 "to_region": route["to_region"], "open": True, "closed_reason": ""}
+                for route in PORTAL_ROUTES
+            ],
+            "map_expansion": None,
         }
 
     def _default_state(self):
@@ -618,6 +716,8 @@ class NeonCore:
                 # Cykl ewolucji sam dopisuje raport NEON-a do czatu admina.
                 report = self._evolve_locked()
                 reply = report["_admin_message"]
+            elif "portal" in lowered:
+                reply = self._append_admin_message(self.state, "NEON", self._portals_text())
             elif "trzęs" in lowered or "sejsm" in lowered or "wstrząs" in lowered:
                 reply = self._append_admin_message(self.state, "NEON", self._seismic_text())
             elif "gatunk" in lowered:
@@ -677,6 +777,34 @@ class NeonCore:
             f"albo każ mi wykonać cykl ewolucji."
         )
 
+    def _refresh_portals(self):
+        """NEON zamyka portale przy wydarzeniach świata w regionach trasy."""
+        event = self.state.get("event") or {}
+        for portal in self.state.get("portals", []):
+            portal["open"] = True
+            portal["closed_reason"] = ""
+            event_region = event.get("region")
+            if event_region not in (portal.get("from_region"), portal.get("to_region")):
+                continue
+            display = REGION_DISPLAY_PL.get(event_region, event_region)
+            if event.get("seismic"):
+                portal["open"] = False
+                portal["closed_reason"] = (
+                    f"NEON zamknął portal: wstrząs sejsmiczny w regionie {display}. Zostaje droga.")
+            elif event.get("title") == "Burza neonowa":
+                portal["open"] = False
+                portal["closed_reason"] = (
+                    f"NEON zamknął portal: burza neonowa nad regionem {display}. Zostaje droga.")
+
+    def _portals_text(self):
+        lines = ["Portale NEON-a — rzadka, magiczna alternatywa dla dróg:"]
+        for portal in self.state.get("portals", []):
+            state_text = "otwarty" if portal.get("open") else f"ZAMKNIĘTY ({portal.get('closed_reason', '')})"
+            lines.append(
+                f"- {portal['name']}: {portal['from_region']} <-> {portal['to_region']} — {state_text}")
+        lines.append("Główny sposób podróży to drogi ciągłego świata; portal kosztuje energię i manę.")
+        return "\n".join(lines)
+
     def _seismic_text(self):
         seismic = seismic_regions_of(self.state["regions"])
         safe = [r for r in self.state["regions"] if int(r.get("seismic_activity", 0)) <= 0]
@@ -697,21 +825,25 @@ class NeonCore:
         return "\n".join(lines)
 
     def _shift_seismic_activity(self, rng):
-        """NEON przesuwa aktywność sejsmiczną; niezmiennik: 1-3 regiony sejsmiczne z 5."""
+        """NEON przesuwa aktywność sejsmiczną; niezmiennik: mniejszość regionów sejsmiczna, Bielsko-Biała i Wrocław zawsze bezpieczne."""
         regions = self.state["regions"]
         for region in regions:
+            if region.get("region") in ALWAYS_SEISMIC_SAFE:
+                region["seismic_activity"] = 0
+                continue
             activity = int(region.get("seismic_activity", 0))
             if activity > 0:
                 region["seismic_activity"] = clamp(activity + rng.randint(-1, 1), 0, 10)
-            elif rng.random() < 0.10:
+            elif rng.random() < 0.05:
                 region["seismic_activity"] = rng.randint(1, 3)
-        # Za dużo stref: wycisz najsłabszą.
-        while len(seismic_regions_of(regions)) > SEISMIC_REGIONS_MAX:
+        # Za dużo stref: wycisz najsłabszą (mniejszość regionów).
+        while len(seismic_regions_of(regions)) > seismic_regions_max(len(regions)):
             weakest = min(seismic_regions_of(regions), key=lambda r: int(r["seismic_activity"]))
             weakest["seismic_activity"] = 0
         # Brak stref: obudź sejsmikę w regionie o najwyższym zagrożeniu.
         if len(seismic_regions_of(regions)) < SEISMIC_REGIONS_MIN:
-            most_dangerous = max(regions, key=lambda r: int(r.get("danger", 0)))
+            candidates = [r for r in regions if r.get("region") not in ALWAYS_SEISMIC_SAFE]
+            most_dangerous = max(candidates, key=lambda r: int(r.get("danger", 0)))
             most_dangerous["seismic_activity"] = 2
 
     def _apply_earthquake_to_region(self, region_name, magnitude):
@@ -751,6 +883,7 @@ class NeonCore:
             }
             self.state["event"] = event
             self.state["last_earthquake"] = dict(event)
+            self._refresh_portals()
             changed_region = self._apply_earthquake_to_region(region, magnitude)
             message = self._append_admin_message(
                 self.state, "NEON",
@@ -834,6 +967,8 @@ class NeonCore:
                 "shared_quests": [dict(q) for q in SHARED_QUESTS],
                 "seismic_regions": [r["region"] for r in seismic_regions_of(state["regions"])],
                 "last_earthquake": state.get("last_earthquake"),
+                "portals": [dict(p) for p in state.get("portals", [])],
+                "map_expansion": state.get("map_expansion"),
             }
 
     def health(self):
@@ -1060,6 +1195,7 @@ class NeonCore:
 
         species_changes, new_species, region_changes = self._apply_variant(best_index, rng)
         state["event"] = daily_event_for(now.date(), regions=state["regions"])
+        self._refresh_portals()
         if state["event"].get("seismic"):
             # Wstrząs zmienia region: szczeliny runiczne (+magia), -roślinność.
             quake_region = state["event"]["region"]
@@ -1134,6 +1270,7 @@ class NeonCore:
             "neon_message": neon_message,
             "seismic_regions": [r["region"] for r in seismic_regions_of(state["regions"])],
             "last_earthquake": state.get("last_earthquake"),
+            "portals": [dict(p) for p in state.get("portals", [])],
             "timestamp": now_iso(),
             "_admin_message": admin_message,
         }

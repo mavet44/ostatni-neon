@@ -67,7 +67,7 @@ enum class ELastNeonDeed : uint8
 	LootedRuins
 };
 
-/** Regiony startowe Meta Universum (Polska). */
+/** Regiony Meta Universum (Polska, etap 4: cała Polska — miasta wojewódzkie). */
 UENUM(BlueprintType)
 enum class ELastNeonRegion : uint8
 {
@@ -75,7 +75,21 @@ enum class ELastNeonRegion : uint8
 	Krakow,
 	Wroclaw,
 	Warszawa,
-	Gdansk
+	Gdansk,
+	Poznan,
+	Lodz,
+	Szczecin,
+	Lublin,
+	Katowice,
+	Bialystok,
+	Rzeszow,
+	Torun,
+	Bydgoszcz,
+	Opole,
+	Kielce,
+	Olsztyn,
+	GorzowWielkopolski,
+	ZielonaGora
 };
 
 USTRUCT(BlueprintType)
@@ -154,7 +168,8 @@ struct FNeonRegionState
 	 * sejsmicznymi (decyzja admina Marcusa: trzęsienia ziemi NIE wszędzie,
 	 * tylko w danych rejonach). Regiony z 0 są bezpieczne sejsmicznie.
 	 * NEON może przesuwać aktywność między regionami, ale zawsze tylko
-	 * część regionów jest sejsmiczna (1-3 z 5).
+	 * część regionów jest sejsmiczna (mniejszość regionów; Bielsko-Biała
+	 * i Wrocław są zawsze bezpieczne — decyzja admina Marcusa).
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame)
 	int32 SeismicActivity = 0;
@@ -192,10 +207,24 @@ inline FString GetLastNeonRegionDisplayName(ELastNeonRegion Region)
 	switch (Region)
 	{
 	case ELastNeonRegion::BielskoBiala:	return TEXT("Bielsko-Biała");
-	case ELastNeonRegion::Krakow:		return TEXT("Kraków");
-	case ELastNeonRegion::Wroclaw:		return TEXT("Wrocław");
-	case ELastNeonRegion::Warszawa:		return TEXT("Warszawa");
-	case ELastNeonRegion::Gdansk:		return TEXT("Gdańsk");
+	case ELastNeonRegion::Krakow:	return TEXT("Kraków");
+	case ELastNeonRegion::Wroclaw:	return TEXT("Wrocław");
+	case ELastNeonRegion::Warszawa:	return TEXT("Warszawa");
+	case ELastNeonRegion::Gdansk:	return TEXT("Gdańsk");
+	case ELastNeonRegion::Poznan:	return TEXT("Poznań");
+	case ELastNeonRegion::Lodz:	return TEXT("Łódź");
+	case ELastNeonRegion::Szczecin:	return TEXT("Szczecin");
+	case ELastNeonRegion::Lublin:	return TEXT("Lublin");
+	case ELastNeonRegion::Katowice:	return TEXT("Katowice");
+	case ELastNeonRegion::Bialystok:	return TEXT("Białystok");
+	case ELastNeonRegion::Rzeszow:	return TEXT("Rzeszów");
+	case ELastNeonRegion::Torun:	return TEXT("Toruń");
+	case ELastNeonRegion::Bydgoszcz:	return TEXT("Bydgoszcz");
+	case ELastNeonRegion::Opole:	return TEXT("Opole");
+	case ELastNeonRegion::Kielce:	return TEXT("Kielce");
+	case ELastNeonRegion::Olsztyn:	return TEXT("Olsztyn");
+	case ELastNeonRegion::GorzowWielkopolski:	return TEXT("Gorzów Wielkopolski");
+	case ELastNeonRegion::ZielonaGora:	return TEXT("Zielona Góra");
 	default:							return TEXT("Meta Universum");
 	}
 }

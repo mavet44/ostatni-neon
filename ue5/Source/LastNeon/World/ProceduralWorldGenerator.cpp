@@ -80,13 +80,26 @@ AProceduralWorldGenerator::FEffectiveCounts AProceduralWorldGenerator::ComputeCo
 	const FRegionSpawnSettings& Settings = Definition.SpawnSettings;
 	FEffectiveCounts Counts;
 
+	// Etap 4: region 1,5 x 1,5 km ma ok. 3,5x powierzchni dawnego regionu
+	// 0,8 x 0,8 km — liczby bazowe skalujemy powierzchnią, a miasta
+	// i miasteczka dokładają własne klastry (TownBuildings).
+	constexpr float AreaScale = 3.5f;
+
 	// Drzewa rosną z roślinnością (Wrocław Veg 0 = rzadkie zagajniki).
-	Counts.Trees = FMath::RoundToInt(Settings.TreeCount * (0.25f + 0.25f * State.Vegetation) * TreeDensityMultiplier);
+	Counts.Trees = FMath::RoundToInt(Settings.TreeCount * AreaScale * (0.25f + 0.25f * State.Vegetation) * TreeDensityMultiplier);
 	// Góry = więcej skał.
-	Counts.Rocks = FMath::RoundToInt(Settings.RockCount * (Definition.Biome == EWorldBiome::Mountains ? 1.5f : 1.0f) * RockDensityMultiplier);
+	const float RockBiomeScale = Definition.Biome == EWorldBiome::Mountains ? 1.5f
+		: Definition.Biome == EWorldBiome::Highlands ? 1.25f : 1.0f;
+	Counts.Rocks = FMath::RoundToInt(Settings.RockCount * AreaScale * RockBiomeScale * RockDensityMultiplier);
+	// Puszcza Białowieska: prastary las — gęstsze drzewa, strażnicy-golemy
+	// i więcej świetlików (wyjątkowe stworzenia puszczy).
+	if (Definition.Biome == EWorldBiome::PrimevalForest)
+	{
+		Counts.Trees = FMath::RoundToInt(Counts.Trees * 1.6f);
+	}
 	// Neon i zagrożenie zostawiają więcej ruin i wraków.
-	Counts.Ruins = FMath::RoundToInt(Settings.RuinCount * (0.6f + 0.1f * State.NeonLevel) * RuinDensityMultiplier);
-	Counts.Wrecks = FMath::RoundToInt(Settings.WreckCount * (0.6f + 0.1f * State.Danger) * RuinDensityMultiplier);
+	Counts.Ruins = FMath::RoundToInt(Settings.RuinCount * AreaScale * (0.6f + 0.1f * State.NeonLevel) * RuinDensityMultiplier);
+	Counts.Wrecks = FMath::RoundToInt(Settings.WreckCount * AreaScale * (0.6f + 0.1f * State.Danger) * RuinDensityMultiplier);
 	// Kamienie runiczne tylko tam, gdzie magia jest wyczuwalna.
 	Counts.RuneStones = State.MagicLevel >= 2
 		? FMath::RoundToInt(Settings.RuneStoneCount * (0.5f + 0.25f * State.MagicLevel) * RuneDensityMultiplier) : 0;
@@ -95,7 +108,14 @@ AProceduralWorldGenerator::FEffectiveCounts AProceduralWorldGenerator::ComputeCo
 	Counts.SeismicCracks = State.SeismicActivity > 0
 		? FMath::RoundToInt(Settings.SeismicCrackCount * (0.5f + 0.1f * State.SeismicActivity) * RuneDensityMultiplier) : 0;
 
-	Counts.Wolves = FMath::RoundToInt(Settings.WolfCount * (0.4f + 0.2f * State.Danger) * CreatureDensityMultiplier);
+	// Miasta i miasteczka: klastry budynków wokół POI Town (centrum
+	// miasta gęściej niż miasteczka powiatowe — patrz GenerateRegion).
+	Counts.TownBuildings = FMath::RoundToInt(Settings.TownBuildingCount * (0.7f + 0.1f * State.NeonLevel) * RuinDensityMultiplier);
+	// Wraki przy drogach: podróż drogą ma swoje znaleziska i zagrożenia.
+	Counts.RoadsideWrecks = FMath::RoundToInt(Settings.RoadsideWreckCount * (0.5f + 0.15f * State.Danger) * RuinDensityMultiplier);
+	Counts.ViewpointRocks = Settings.ViewpointRockCount;
+
+	Counts.Wolves = FMath::RoundToInt(Settings.WolfCount * 2.0f * (0.4f + 0.2f * State.Danger) * CreatureDensityMultiplier);
 
 	// Golemy pilnują ruin — bez POI ruin nie ma golemów.
 	bool bHasRuinsPOI = false;
@@ -104,14 +124,70 @@ AProceduralWorldGenerator::FEffectiveCounts AProceduralWorldGenerator::ComputeCo
 		bHasRuinsPOI |= POI.Type == EPOIType::Ruins;
 	}
 	Counts.Golems = bHasRuinsPOI ? FMath::RoundToInt(Settings.GolemCount * CreatureDensityMultiplier) : 0;
+	if (Definition.Biome == EWorldBiome::PrimevalForest)
+	{
+		Counts.Golems += 2; // strażnicy Puszczy Białowieskiej
+	}
 
 	Counts.Fireflies = State.MagicLevel >= 2
 		? FMath::RoundToInt(Settings.FireflyCount * (0.5f + 0.25f * State.MagicLevel) * CreatureDensityMultiplier) : 0;
+	if (Definition.Biome == EWorldBiome::PrimevalForest || Definition.Biome == EWorldBiome::Lakes)
+	{
+		Counts.Fireflies = FMath::RoundToInt(Counts.Fireflies * 1.5f); // Mazury i puszcza świecą nocą
+	}
 	// Kruki runiczne: wybrzeże Gdańska i regiony o wysokiej magii.
-	Counts.Crows = (Definition.Region == ELastNeonRegion::Gdansk || State.MagicLevel >= 4)
+	Counts.Crows = (Definition.Biome == EWorldBiome::Coast || Definition.Biome == EWorldBiome::Lakes || State.MagicLevel >= 4)
 		? FMath::RoundToInt(Settings.CrowCount * CreatureDensityMultiplier) : 0;
 
 	return Counts;
+}
+
+bool AProceduralWorldGenerator::IsFarFromRoads(const FVector& Location) const
+{
+	if (UWorldMapSubsystem* WorldMap = GetWorldMap())
+	{
+		return WorldMap->GetDistanceToNearestRoad(Location) >= MinRoadDistance;
+	}
+	return true;
+}
+
+bool AProceduralWorldGenerator::FindRoadsidePoint(const FRegionDefinition& Definition, FRandomStream& Stream, FVector& OutLocation) const
+{
+	UWorldMapSubsystem* WorldMap = GetWorldMap();
+	if (!WorldMap)
+	{
+		return false;
+	}
+	const TArray<FWorldRoad> Roads = WorldMap->GetRoadsFromRegion(Definition.Region);
+	if (Roads.IsEmpty())
+	{
+		return false;
+	}
+	for (int32 Attempt = 0; Attempt < PlacementAttempts; ++Attempt)
+	{
+		const FWorldRoad& Road = Roads[Stream.RandRange(0, Roads.Num() - 1)];
+		if (Road.Waypoints.Num() < 2)
+		{
+			continue;
+		}
+		const int32 Segment = Stream.RandRange(0, Road.Waypoints.Num() - 2);
+		const FVector A = Road.Waypoints[Segment];
+		const FVector B = Road.Waypoints[Segment + 1];
+		const FVector OnRoad = FMath::Lerp(A, B, Stream.FRand());
+		// Obok jezdni: 1200-2600 cm prostopadle od trasy.
+		const FVector Direction = (B - A).GetSafeNormal2D();
+		const FVector Perpendicular(-Direction.Y, Direction.X, 0.0f);
+		const float Side = Stream.FRand() < 0.5f ? 1.0f : -1.0f;
+		const FVector Candidate = OnRoad + Perpendicular * Side * Stream.FRandRange(1200.0f, 2600.0f);
+		if (Candidate.X < Definition.Bounds.Min.X || Candidate.X > Definition.Bounds.Max.X
+			|| Candidate.Y < Definition.Bounds.Min.Y || Candidate.Y > Definition.Bounds.Max.Y)
+		{
+			continue;
+		}
+		OutLocation = Candidate;
+		return true;
+	}
+	return false;
 }
 
 bool AProceduralWorldGenerator::IsFarFromPOIs(const FRegionDefinition& Definition, const FVector& Location) const
@@ -148,6 +224,11 @@ bool AProceduralWorldGenerator::FindPlacementPoint(const FRegionDefinition& Defi
 				Stream.FRandRange(Definition.Bounds.Min.Y, Definition.Bounds.Max.Y), Definition.Center.Z);
 
 		if (!IsFarFromPOIs(Definition, Candidate))
+		{
+			continue;
+		}
+		// Drogi zostają przejezdne: obiekty dziczy nie spawnują się na trasach.
+		if (!IsFarFromRoads(Candidate))
 		{
 			continue;
 		}
@@ -250,6 +331,9 @@ const TCHAR* AProceduralWorldGenerator::GetKindTag(EGeneratedKind Kind)
 	case EGeneratedKind::Wreck:			return TEXT("Wreck");
 	case EGeneratedKind::RuneStone:		return TEXT("RuneStone");
 	case EGeneratedKind::SeismicCrack:	return TEXT("SeismicCrack");
+	case EGeneratedKind::TownBuilding:	return TEXT("TownBuilding");
+	case EGeneratedKind::RoadsideWreck:	return TEXT("RoadsideWreck");
+	case EGeneratedKind::ViewpointRock:	return TEXT("ViewpointRock");
 	default:							return TEXT("Generated");
 	}
 }
@@ -299,6 +383,21 @@ void AProceduralWorldGenerator::ConfigureDestructible(AActor* Actor, EGeneratedK
 		Destruction->YieldResource = ELastNeonResource::RuneDust;
 		Destruction->YieldAmount = 3;
 		Destruction->MaxDurability = 80.0f;
+		break;
+	case EGeneratedKind::TownBuilding:
+		Destruction->YieldResource = ELastNeonResource::Scrap;
+		Destruction->YieldAmount = 6;
+		Destruction->MaxDurability = 260.0f;
+		break;
+	case EGeneratedKind::RoadsideWreck:
+		Destruction->YieldResource = ELastNeonResource::Scrap;
+		Destruction->YieldAmount = 5;
+		Destruction->MaxDurability = 150.0f;
+		break;
+	case EGeneratedKind::ViewpointRock:
+		Destruction->YieldResource = ELastNeonResource::Stone;
+		Destruction->YieldAmount = 4;
+		Destruction->MaxDurability = 140.0f;
 		break;
 	}
 	Destruction->Durability = Destruction->MaxDurability;
@@ -421,6 +520,106 @@ void AProceduralWorldGenerator::GenerateRegion(ELastNeonRegion Region)
 	SpawnKind(EGeneratedKind::RuneStone, Counts.RuneStones, RuneStoneClass);
 	SpawnKind(EGeneratedKind::SeismicCrack, Counts.SeismicCracks, RuneStoneClass);
 
+	// --- Miasta i miasteczka: klastry budynków wokół POI Town/Village ---
+	// Centrum miasta (POI Town w środku regionu) jest gęstsze niż
+	// miasteczka powiatowe i wioski — ciągły świat: miasta, prowincja, dzicz.
+	{
+		TArray<FWorldPOI> TownPOIs;
+		for (const FWorldPOI& POI : Definition.POIs)
+		{
+			if (POI.Type == EPOIType::Town || POI.Type == EPOIType::Village)
+			{
+				TownPOIs.Add(POI);
+			}
+		}
+		int32 TownSlot = 0;
+		for (const FWorldPOI& TownPOI : TownPOIs)
+		{
+			const bool bCityCenter = TownPOI.Name.ToString().StartsWith(TEXT("City_"));
+			const int32 BuildingsHere = bCityCenter
+				? Counts.TownBuildings
+				: FMath::Max(4, Counts.TownBuildings / 3);
+			const float ClusterRadius = bCityCenter ? 9000.0f : 4500.0f;
+			for (int32 Index = 0; Index < BuildingsHere && SpawnedCount < MaxActorsPerRegion; ++Index, ++TownSlot)
+			{
+				FVector Location;
+				if (!FindPlacementNearPOI(Definition, TownPOI, 1800.0f, ClusterRadius, Stream, Location))
+				{
+					continue;
+				}
+				const float Yaw = Stream.FRandRange(0.0f, 360.0f);
+				PlacedPoints.Add(Location);
+				const FString ObjectId = MakeObjectId(Region, TownSlot, EGeneratedKind::TownBuilding);
+				if (DestroyedIds.Contains(ObjectId))
+				{
+					continue;
+				}
+				SnapToGround(Location, Definition.Center.Z);
+				if (AActor* Actor = SpawnGeneratedActor(RuinClass.Get(), Region, Location, Yaw))
+				{
+					ConfigureDestructible(Actor, EGeneratedKind::TownBuilding, ObjectId);
+					++SpawnedCount;
+				}
+			}
+		}
+	}
+
+	// --- Wraki przy drogach regionu ---
+	for (int32 Index = 0; Index < Counts.RoadsideWrecks && SpawnedCount < MaxActorsPerRegion; ++Index)
+	{
+		FVector Location;
+		if (!FindRoadsidePoint(Definition, Stream, Location))
+		{
+			continue;
+		}
+		const float Yaw = Stream.FRandRange(0.0f, 360.0f);
+		PlacedPoints.Add(Location);
+		const FString ObjectId = MakeObjectId(Region, Index, EGeneratedKind::RoadsideWreck);
+		if (DestroyedIds.Contains(ObjectId))
+		{
+			continue;
+		}
+		SnapToGround(Location, Definition.Center.Z);
+		if (AActor* Actor = SpawnGeneratedActor(WreckClass.Get(), Region, Location, Yaw))
+		{
+			ConfigureDestructible(Actor, EGeneratedKind::RoadsideWreck, ObjectId);
+			++SpawnedCount;
+		}
+	}
+
+	// --- Punkty widokowe: skały i ruiny z widokiem na region ---
+	{
+		int32 ViewpointSlot = 0;
+		for (const FWorldPOI& POI : Definition.POIs)
+		{
+			if (POI.Type != EPOIType::Viewpoint)
+			{
+				continue;
+			}
+			for (int32 Index = 0; Index < Counts.ViewpointRocks && SpawnedCount < MaxActorsPerRegion; ++Index, ++ViewpointSlot)
+			{
+				FVector Location;
+				if (!FindPlacementNearPOI(Definition, POI, 1600.0f, 3200.0f, Stream, Location))
+				{
+					continue;
+				}
+				const float Yaw = Stream.FRandRange(0.0f, 360.0f);
+				PlacedPoints.Add(Location);
+				const FString ObjectId = MakeObjectId(Region, ViewpointSlot, EGeneratedKind::ViewpointRock);
+				if (DestroyedIds.Contains(ObjectId))
+				{
+					continue;
+				}
+				SnapToGround(Location, Definition.Center.Z);
+				if (AActor* Actor = SpawnGeneratedActor(RockClass.Get(), Region, Location, Yaw))
+				{
+					ConfigureDestructible(Actor, EGeneratedKind::ViewpointRock, ObjectId);
+					++SpawnedCount;
+				}
+			}
+		}
+	}
+
 	// --- Stworzenia ---
 	auto FindCreaturePoint = [&](FVector& OutLocation)
 	{
@@ -505,7 +704,8 @@ void AProceduralWorldGenerator::GenerateRegion(ELastNeonRegion Region)
 		const FWorldPOI* RuneCircle = nullptr;
 		for (const FWorldPOI& POI : Definition.POIs)
 		{
-			if (POI.Type == EPOIType::RuneCircle)
+			// Świetliki krążą przy kręgach runicznych i brzegach jezior.
+			if (POI.Type == EPOIType::RuneCircle || POI.Type == EPOIType::LakeShore)
 			{
 				RuneCircle = &POI;
 				break;
