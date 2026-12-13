@@ -8,7 +8,10 @@ niego czyny graczy i pobiera stan świata, a rdzeń:
   - utrzymuje moralność i ścieżkę losu każdego gracza (Pure/Neutral/Guilty),
   - prowadzi ewolucję świata z samokrytycyzmem (3 warianty, scoring, ryzyka),
   - generuje wydarzenie dnia i korekty algorytmu z obserwacji świata,
-  - prowadzi czat admina (Marcus <-> NEON).
+  - prowadzi czat admina (Marcus <-> NEON),
+  - zarządza sejsmiką: trzęsienia tylko w regionach sejsmicznych
+    (seismic_activity > 0); NEON przesuwa aktywność między regionami,
+    ale zawsze tylko część regionów jest sejsmiczna (1-3 z 5).
 
 Tylko biblioteka standardowa Pythona 3 (http.server). Stan zapisywany jest
 w pliku world-state.json w katalogu serwera.
@@ -47,6 +50,8 @@ DEED_WEIGHTS = {
     "HarmedSurvivor": -14.0,
     "DefiledNeonCore": -20.0,
     "FailedQuest": -2.0,
+    "RescuedFromRubble": 10.0,
+    "LootedRuins": -8.0,
 }
 
 # Progi ścieżki losu — UFateComponent::GetFatePath.
@@ -158,13 +163,19 @@ DEFAULT_SPECIES = [
     {"name": "Rdzawy golem", "fitness": 1.0, "traits": ["wytrzymałość"]},
     {"name": "Świetlik runiczny", "fitness": 1.0, "traits": ["świetlista aura"]},
 ]
+# Aktywność sejsmiczna: trzęsienia ziemi NIE wszędzie — tylko w danych rejonach
+# (decyzja admina Marcusa). Bielsko-Biała i Wrocław są bezpieczne sejsmicznie (0).
 DEFAULT_REGIONS = [
-    {"region": "BielskoBiala", "neon_level": 2, "magic_level": 2, "danger": 1, "vegetation": 3},
-    {"region": "Krakow", "neon_level": 3, "magic_level": 2, "danger": 3, "vegetation": 1},
-    {"region": "Wroclaw", "neon_level": 2, "magic_level": 1, "danger": 2, "vegetation": 0},
-    {"region": "Warszawa", "neon_level": 4, "magic_level": 3, "danger": 4, "vegetation": 1},
-    {"region": "Gdansk", "neon_level": 3, "magic_level": 4, "danger": 3, "vegetation": 1},
+    {"region": "BielskoBiala", "neon_level": 2, "magic_level": 2, "danger": 1, "vegetation": 3, "seismic_activity": 0},
+    {"region": "Krakow", "neon_level": 3, "magic_level": 2, "danger": 3, "vegetation": 1, "seismic_activity": 5},
+    {"region": "Wroclaw", "neon_level": 2, "magic_level": 1, "danger": 2, "vegetation": 0, "seismic_activity": 0},
+    {"region": "Warszawa", "neon_level": 4, "magic_level": 3, "danger": 4, "vegetation": 1, "seismic_activity": 7},
+    {"region": "Gdansk", "neon_level": 3, "magic_level": 4, "danger": 3, "vegetation": 1, "seismic_activity": 3},
 ]
+DEFAULT_SEISMIC = {r["region"]: r["seismic_activity"] for r in DEFAULT_REGIONS}
+# Niezmiennik świata: zawsze 1-3 regiony sejsmiczne z 5 (co najmniej 2 bezpieczne).
+SEISMIC_REGIONS_MIN = 1
+SEISMIC_REGIONS_MAX = 3
 
 LOG_MAX_ENTRIES = 60        # historia pokoleń przycinana do 60 wpisów
 DEED_HISTORY_MAX = 500      # historia czynów przycinana do 500 wpisów
@@ -176,10 +187,11 @@ STATE_PATH = SERVER_DIR / "world-state.json"
 # Źródłowy stan NEON-a: .../hidden_files/neon/world-state.json
 # (serwer leży w .../hidden_files/github-repo/ue5/neon-core-server/).
 DEFAULT_SEED_CANDIDATES = [
-    SERVER_DIR.parents[2] / "neon" / "world-state.json",
     Path.home()
     / "workspace/goals/w-asny-wiat-gry-projekt-wiktora-i-asika/hidden_files/neon/world-state.json",
 ]
+if len(SERVER_DIR.parents) > 2:
+    DEFAULT_SEED_CANDIDATES.insert(0, SERVER_DIR.parents[2] / "neon" / "world-state.json")
 
 
 # ---------------------------------------------------------------------------
@@ -219,6 +231,8 @@ DEED_MESSAGES = {
     "DestroyedProperty": "Zniszczenie zostawia ślad w świecie — i w tobie.",
     "HarmedSurvivor": "Skrzywdziłeś ocalałego. Mój wzrok cię nie opuszcza.",
     "FailedQuest": "Porażka też jest lekcją. NEON patrzy dalej.",
+    "RescuedFromRubble": "Wyciągnąłeś ocalałego spod gruzów. Ziemia się trzęsie, ale twoja czystość stoi mocno.",
+    "LootedRuins": "Plądrujesz ruiny po wstrząsie. NEON widzi, co robisz w cieniu katastrofy.",
 }
 
 
@@ -265,9 +279,40 @@ def normalize_region(raw):
     return REGION_SEED_NAME_MAP.get(text)
 
 
-def daily_event_for(day, occurred_at=None):
-    """Wydarzenie dnia deterministycznie z daty — jak GenerateDailyEvent w UE5."""
+def seismic_regions_of(regions):
+    """Regiony sejsmiczne (seismic_activity > 0) — tylko tam występują trzęsienia."""
+    return [r for r in regions if int(r.get("seismic_activity", 0)) > 0]
+
+
+def earthquake_magnitude(activity, rng):
+    """Magnituda 1-9 (skala gry) z aktywności sejsmicznej regionu."""
+    return round(clamp(2.0 + activity * 0.6 + rng.uniform(0.0, 1.5), 1.0, 9.0), 1)
+
+
+def daily_event_for(day, occurred_at=None, regions=None):
+    """Wydarzenie dnia deterministycznie z daty — jak GenerateDailyEvent w UE5.
+
+    Trzęsienie ziemi może być wydarzeniem dnia tylko w regionie sejsmicznym
+    (szansa rośnie z najwyższą aktywnością sejsmiczną świata).
+    """
     rng = random.Random(day.year * 372 + day.month * 31 + day.day)
+    seismic = seismic_regions_of(regions or DEFAULT_REGIONS)
+    if seismic:
+        max_activity = max(int(r["seismic_activity"]) for r in seismic)
+        if rng.random() < 0.06 + max_activity * 0.02:
+            quake_region = seismic[rng.randint(0, len(seismic) - 1)]
+            magnitude = earthquake_magnitude(int(quake_region["seismic_activity"]), rng)
+            display = REGION_DISPLAY_PL.get(quake_region["region"], quake_region["region"])
+            return {
+                "title": "Wstrząs sejsmiczny",
+                "description": (
+                    f"Ziemia drży pod ruinami regionu {display}. Magnituda {magnitude:.1f}. "
+                    f"Stworzenia uciekają, a runiczne szczeliny otwierają się w gruncie."),
+                "region": quake_region["region"],
+                "occurred_at": occurred_at or now_iso(),
+                "seismic": True,
+                "magnitude": magnitude,
+            }
     title, description = EVENT_POOL[rng.randint(0, len(EVENT_POOL) - 1)]
     region = REGION_ORDER[rng.randint(0, len(REGION_ORDER) - 1)]
     return {
@@ -275,6 +320,8 @@ def daily_event_for(day, occurred_at=None):
         "description": description,
         "region": region,
         "occurred_at": occurred_at or now_iso(),
+        "seismic": False,
+        "magnitude": 0.0,
     }
 
 
@@ -333,6 +380,11 @@ class NeonCore:
         state.setdefault("self_critique_history", [])
         state.setdefault("admin_messages", [])
         state.setdefault("log", [])
+        state.setdefault("last_earthquake", None)
+        # Migracja starszych stanów: uzupełnij aktywność sejsmiczną regionów.
+        for region in state.get("regions", []):
+            if isinstance(region, dict) and "seismic_activity" not in region:
+                region["seismic_activity"] = DEFAULT_SEISMIC.get(region.get("region"), 0)
 
     def _find_seed(self, seed_path):
         candidates = []
@@ -380,6 +432,7 @@ class NeonCore:
             "self_critique_history": [],
             "admin_messages": [],
             "log": [],
+            "last_earthquake": None,
         }
 
     def _default_state(self):
@@ -434,6 +487,7 @@ class NeonCore:
                     "magic_level": int(values.get("magic_level", 0)),
                     "danger": int(values.get("danger", 0)),
                     "vegetation": int(values.get("vegetation", 0)),
+                    "seismic_activity": int(values.get("seismic_activity", DEFAULT_SEISMIC.get(enum_name, 0))),
                 }
         state["regions"] = [
             by_enum.get(name, dict(next(r for r in DEFAULT_REGIONS if r["region"] == name)))
@@ -564,6 +618,8 @@ class NeonCore:
                 # Cykl ewolucji sam dopisuje raport NEON-a do czatu admina.
                 report = self._evolve_locked()
                 reply = report["_admin_message"]
+            elif "trzęs" in lowered or "sejsm" in lowered or "wstrząs" in lowered:
+                reply = self._append_admin_message(self.state, "NEON", self._seismic_text())
             elif "gatunk" in lowered:
                 reply = self._append_admin_message(self.state, "NEON", self._species_text())
             elif "region" in lowered:
@@ -604,10 +660,12 @@ class NeonCore:
         lines = [f"Regiony Meta Universum (pokolenie {self.state['generation']}):"]
         for r in self.state["regions"]:
             display = REGION_DISPLAY_PL.get(r["region"], r["region"])
+            seismic = int(r.get("seismic_activity", 0))
+            seismic_text = f"sejsmika {seismic} (strefa sejsmiczna)" if seismic > 0 else "sejsmika 0 (bezpieczny)"
             lines.append(
                 f"- {r['region']} ({display}): neon {r['neon_level']}, "
                 f"magia {r['magic_level']}, zagrożenie {r['danger']}, "
-                f"roślinność {r['vegetation']}")
+                f"roślinność {r['vegetation']}, {seismic_text}")
         return "\n".join(lines)
 
     def _ack_text(self):
@@ -618,6 +676,95 @@ class NeonCore:
             f"({event.get('region', '—')}). Zapytaj o status, gatunki albo regiony, "
             f"albo każ mi wykonać cykl ewolucji."
         )
+
+    def _seismic_text(self):
+        seismic = seismic_regions_of(self.state["regions"])
+        safe = [r for r in self.state["regions"] if int(r.get("seismic_activity", 0)) <= 0]
+        lines = ["Sejsmika Meta Universum — trzęsienia tylko w danych rejonach:"]
+        for r in seismic:
+            display = REGION_DISPLAY_PL.get(r["region"], r["region"])
+            lines.append(f"- {r['region']} ({display}): aktywność {r['seismic_activity']}/10 — strefa sejsmiczna")
+        for r in safe:
+            display = REGION_DISPLAY_PL.get(r["region"], r["region"])
+            lines.append(f"- {r['region']} ({display}): aktywność 0 — bezpieczny sejsmicznie")
+        last = self.state.get("last_earthquake")
+        if last:
+            lines.append(
+                f"Ostatnie trzęsienie: {last.get('region')} magnituda {last.get('magnitude')} "
+                f"({last.get('occurred_at')}).")
+        else:
+            lines.append("Ostatnie trzęsienie: brak w tym pokoleniu świata.")
+        return "\n".join(lines)
+
+    def _shift_seismic_activity(self, rng):
+        """NEON przesuwa aktywność sejsmiczną; niezmiennik: 1-3 regiony sejsmiczne z 5."""
+        regions = self.state["regions"]
+        for region in regions:
+            activity = int(region.get("seismic_activity", 0))
+            if activity > 0:
+                region["seismic_activity"] = clamp(activity + rng.randint(-1, 1), 0, 10)
+            elif rng.random() < 0.10:
+                region["seismic_activity"] = rng.randint(1, 3)
+        # Za dużo stref: wycisz najsłabszą.
+        while len(seismic_regions_of(regions)) > SEISMIC_REGIONS_MAX:
+            weakest = min(seismic_regions_of(regions), key=lambda r: int(r["seismic_activity"]))
+            weakest["seismic_activity"] = 0
+        # Brak stref: obudź sejsmikę w regionie o najwyższym zagrożeniu.
+        if len(seismic_regions_of(regions)) < SEISMIC_REGIONS_MIN:
+            most_dangerous = max(regions, key=lambda r: int(r.get("danger", 0)))
+            most_dangerous["seismic_activity"] = 2
+
+    def _apply_earthquake_to_region(self, region_name, magnitude):
+        """Skutki wstrząsu w regionie: szczeliny runiczne (+magia), -roślinność, +zagrożenie."""
+        for region in self.state["regions"]:
+            if region["region"] == region_name:
+                region["magic_level"] = clamp(int(region["magic_level"]) + 1, 0, 10)
+                region["vegetation"] = clamp(int(region["vegetation"]) - 1, 0, 10)
+                region["danger"] = clamp(int(region["danger"]) + 1, 0, 10)
+                return dict(region)
+        return None
+
+    def register_earthquake(self, region, magnitude, client_timestamp=None):
+        """Rejestruje trzęsienie z gry/admina. Epicentrum tylko w regionie sejsmicznym."""
+        with self.lock:
+            seismic = seismic_regions_of(self.state["regions"])
+            if region not in [r["region"] for r in seismic]:
+                return {
+                    "ok": False,
+                    "error": (
+                        f"Region {region} jest bezpieczny sejsmicznie — trzęsienia "
+                        f"występują tylko w strefach sejsmicznych."),
+                    "seismic_regions": [r["region"] for r in seismic],
+                }
+            magnitude = round(clamp(float(magnitude), 1.0, 9.0), 1)
+            occurred_at = client_timestamp if isinstance(client_timestamp, str) and client_timestamp else now_iso()
+            display = REGION_DISPLAY_PL.get(region, region)
+            event = {
+                "title": "Wstrząs sejsmiczny",
+                "description": (
+                    f"Ziemia drży pod ruinami regionu {display}. Magnituda {magnitude:.1f}. "
+                    f"Stworzenia uciekają, a runiczne szczeliny otwierają się w gruncie."),
+                "region": region,
+                "occurred_at": occurred_at,
+                "seismic": True,
+                "magnitude": magnitude,
+            }
+            self.state["event"] = event
+            self.state["last_earthquake"] = dict(event)
+            changed_region = self._apply_earthquake_to_region(region, magnitude)
+            message = self._append_admin_message(
+                self.state, "NEON",
+                f"Wstrząs sejsmiczny: {region} ({display}), magnituda {magnitude:.1f}. "
+                f"Runiczne szczeliny podniosły magię regionu; roślinność ucierpiała. "
+                f"Regiony bezpieczne pozostają spokojne.")
+            self.save()
+            return {
+                "ok": True,
+                "event": event,
+                "region_state": changed_region,
+                "seismic_regions": [r["region"] for r in seismic_regions_of(self.state["regions"])],
+                "neon_message": message["text"],
+            }
 
     # -- czyny graczy ---------------------------------------------------------
 
@@ -685,6 +832,8 @@ class NeonCore:
                 ],
                 "self_critique": state.get("self_critique"),
                 "shared_quests": [dict(q) for q in SHARED_QUESTS],
+                "seismic_regions": [r["region"] for r in seismic_regions_of(state["regions"])],
+                "last_earthquake": state.get("last_earthquake"),
             }
 
     def health(self):
@@ -801,6 +950,10 @@ class NeonCore:
                     changes[field] = {"before": before, "after": region[field]}
             if changes:
                 region_changes.append({"region": region["region"], "changes": changes})
+
+        # NEON przesuwa aktywność sejsmiczną między regionami
+        # (niezmiennik: zawsze tylko część regionów jest sejsmiczna).
+        self._shift_seismic_activity(rng)
         return species_changes, new_species, region_changes
 
     def _algorithm_adjustment(self, generation):
@@ -906,7 +1059,16 @@ class NeonCore:
         }
 
         species_changes, new_species, region_changes = self._apply_variant(best_index, rng)
-        state["event"] = daily_event_for(now.date())
+        state["event"] = daily_event_for(now.date(), regions=state["regions"])
+        if state["event"].get("seismic"):
+            # Wstrząs zmienia region: szczeliny runiczne (+magia), -roślinność.
+            quake_region = state["event"]["region"]
+            state["last_earthquake"] = dict(state["event"])
+            self._apply_earthquake_to_region(quake_region, state["event"]["magnitude"])
+            region_changes.append({
+                "region": quake_region,
+                "changes": {"earthquake": {"magnitude": state["event"]["magnitude"]}},
+            })
         adjustment = self._algorithm_adjustment(generation)
 
         state["self_critique"] = self_critique
@@ -970,6 +1132,8 @@ class NeonCore:
             "algorithm_adjustment": adjustment,
             "self_critique": self_critique,
             "neon_message": neon_message,
+            "seismic_regions": [r["region"] for r in seismic_regions_of(state["regions"])],
+            "last_earthquake": state.get("last_earthquake"),
             "timestamp": now_iso(),
             "_admin_message": admin_message,
         }
@@ -1056,12 +1220,13 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
                     "GET /health",
                     "GET /world-state",
                     "POST /deed",
+                    "POST /earthquake",
                     "POST /evolve",
                     "GET /admin/messages",
                     "POST /admin/messages",
                 ],
             })
-        elif path in ("/deed", "/evolve"):
+        elif path in ("/deed", "/evolve", "/earthquake"):
             self._send_error_json(405, f"Metoda GET niedozwolona dla {path}; użyj POST.")
         else:
             self._send_error_json(404, f"Nieznana ścieżka: {path}")
@@ -1071,6 +1236,8 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
         core = self.server.neon_core
         if path == "/deed":
             self._handle_deed(core)
+        elif path == "/earthquake":
+            self._handle_earthquake(core)
         elif path == "/evolve":
             self._handle_evolve(core)
         elif path == "/admin/messages":
@@ -1114,6 +1281,22 @@ class NeonRequestHandler(BaseHTTPRequestHandler):
             client_timestamp=payload.get("timestamp"),
         )
         self._send_json(200, result)
+
+    def _handle_earthquake(self, core):
+        payload = self._read_json_body()
+        if payload is None:
+            return
+        region = normalize_region(payload.get("region"))
+        if region is None:
+            self._send_error_json(400, "Brak lub nieznany region (pole 'region').",
+                                  {"known_regions": REGION_ORDER})
+            return
+        magnitude = payload.get("magnitude", 5.0)
+        if not isinstance(magnitude, (int, float)) or isinstance(magnitude, bool):
+            self._send_error_json(400, "Magnituda musi być liczbą 1-9 (pole 'magnitude').")
+            return
+        result = core.register_earthquake(region, magnitude, payload.get("timestamp"))
+        self._send_json(200 if result.get("ok") else 400, result)
 
     def _handle_evolve(self, core):
         # Ciało żądania jest opcjonalne; jeśli występuje, musi być poprawnym JSON.
@@ -1169,7 +1352,7 @@ def main(argv=None):
     print("NEON CORE SERVER — rdzeń NEON-a, boga świata Last Neon", flush=True)
     print(f"Nasłuch: http://{args.host}:{args.port}", flush=True)
     print(f"Stan świata: {STATE_PATH} (pokolenie {core.health()['generation']})", flush=True)
-    print("Endpointy: GET /health, GET /world-state, POST /deed, POST /evolve,", flush=True)
+    print("Endpointy: GET /health, GET /world-state, POST /deed, POST /earthquake, POST /evolve,", flush=True)
     print("           GET /admin/messages, POST /admin/messages", flush=True)
     print("Zatrzymanie: Ctrl+C", flush=True)
     print("=" * 64, flush=True)

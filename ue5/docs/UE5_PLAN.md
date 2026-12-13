@@ -32,6 +32,10 @@ Virtual Shadow Maps, Niagara).
 | Budowa schronienia | `UBuildingComponent` + `ABuildingPieceActor` (fundament, ściany, dach, ognisko, skrzynia, stół roboczy) |
 | Rynek NPC | `UMarketComponent` (ceny: region × los gracza, zapasy dzienne) |
 | Ustawienia i ekrany menu | `UI/` — Splash/Title/Login/Settings/Loading (klasy C++ pod Blueprinty WBP_*) |
+| Mapa świata Meta Universum | `World/` — `UWorldMapSubsystem` (5 regionów Polski, biomy, POI, spawny) + `AProceduralWorldGenerator` (deterministyczne rozmieszczanie, streaming regionów) |
+| Trzęsienia ziemi | `Seismic/` — `USeismicSubsystem` (tylko regiony sejsmiczne, od pierwszego dnia gry), szczeliny terenu, gruzowiska ratunkowe, wstrząsy wtórne |
+| Trwałość domu gracza | `ABuildingPieceActor` — naprawy (30% kosztu budowy) i wzmocnienia antysejsmiczne 0-3; obrażenia sejsmiczne stopniowe |
+| Multiplayer | `LastNeonServer` target, replikacja komponentów, `ALastNeonGameSession`, `ALastNeonPlayerState` (patrz `docs/MULTIPLAYER.md`) |
 
 ## Etap 2 (zrealizowany w kodzie)
 
@@ -52,6 +56,60 @@ z NavMeshBoundsVolume, Blueprinty postaci/stworzeń/budowli z meshami,
 Blueprinty widgetów WBP_* (HUD + menu), tagi aktorów („Fire", „NeonLight",
 „RuneCircle", „Perch", „NeonHouse"), assety Niagara pogody.
 
+## Etap 3 (zrealizowany w kodzie): mapa, multiplayer, trzęsienia ziemi
+
+### Trzęsienia ziemi — tylko w danych rejonach, od pierwszego dnia
+
+Decyzje admina Marcusa, obowiązujące w całym systemie:
+
+- **Trzęsienia NIE wszędzie** — tylko regiony z aktywnością sejsmiczną > 0
+  są strefami sejsmicznymi. Startowo: Kraków 5, Warszawa 7, Gdańsk 3.
+  Bielsko-Biała (start, Dom NEON-a) i Wrocław są bezpieczne sejsmicznie (0).
+- **System działa od pierwszego dnia gry** — strefy sejsmiczne są aktywne
+  od startu świata, bez odblokowywania. Ewolucja NEON-a może z czasem
+  przesuwać aktywność między regionami, ale zawsze tylko część regionów
+  jest sejsmiczna (niezmiennik: 1-3 z 5, co najmniej 2 bezpieczne).
+- Epicentrum zawsze w regionie sejsmicznym. Słabsze drżenie kamery może
+  sięgać sąsiednich regionów, ale **zniszczenia tylko w strefie sejsmicznej**.
+- **Silne trzęsienia (magnituda >= 6) są rzadkie**: cooldown 3 dni gry
+  na region i tylko przy aktywności >= 5. Słabsze wstrząsy (1-5) głównie
+  drżą kamerą i płoszą stworzenia; obrażenia strukturalne od magnitudy 4.
+- NEON zapowiada wstrząsy (wydarzenie „Wstrząs sejsmiczny"), Echo ostrzega
+  Marcusa, stworzenia i NPC uciekają na otwartą przestrzeń. Po silnym
+  wstrząsie: szczeliny terenu (runiczne podnoszą magię regionu), gruzowiska
+  z ocalałymi — ratunek to czyn czysty (`RescuedFromRubble` +10),
+  plądrowanie ruin to czyn winny (`LootedRuins` -8). Wstrząsy wtórne
+  (aftershocks) o niższej magnitudzie.
+- Admin Marcus wywołuje trzęsienia komendą konsoli `NeonEarthquake Krakow 6.5`
+  (tylko konto admina; regiony bezpieczne odrzucają komendę).
+
+### Dom gracza nie jest budowany co chwilę od nowa
+
+- W regionach bezpiecznych dom jest **w pełni bezpieczny**.
+- W regionach sejsmicznych obrażenia są **stopniowe**: pojedynczy wstrząs
+  zadaje budowli maks. 40% maks. wytrzymałości i nie niszczy budowli
+  o integralności >= 30% (zostawia min. 5% do naprawy). Całkowite
+  zawalenie tylko przy magnitudzie >= 8 i słabej budowli (brak wzmocnień,
+  integralność < 30%).
+- **Naprawa** budowli kosztuje 30% kosztu budowy, proporcjonalnie do
+  uszkodzeń (`ABuildingPieceActor::RepairBuilding`).
+- **Wzmocnienia antysejsmiczne** 0-3 do dokupienia: wzmocnione fundamenty
+  (kamień+złom), stalowe wiązania, runy stabilizujące (pył runiczny +
+  odłamki neonu). Każde: +25% maks. wytrzymałości i mnożnik obrażeń
+  sejsmicznych 0.75 / 0.55 / 0.35.
+
+### Mapa Meta Universum i multiplayer
+
+- `UWorldMapSubsystem`: 5 regionów Polski (granice, biomy, POI: Dom NEON-a,
+  obozy, rynki, kręgi runiczne, portale), punkty spawnu, sąsiedztwa,
+  śledzenie regionu gracza. `AProceduralWorldGenerator`: deterministyczny
+  seed świata, rozmieszczanie ruin/drzew/wraków/kamieni runicznych
+  i stworzeń, streaming regionów (gracz + sąsiedzi), pamięć zniszczonych
+  obiektów. Szczegóły: `Content/Maps/README.md`.
+- Multiplayer: target serwera dedykowanego, replikacja Survival/Fate/
+  Inventory/Destruction, sesje i travel między regionami, PlayerState
+  z kontem i losem. Architektura i uruchomienie: `docs/MULTIPLAYER.md`.
+
 ## NEON jako zewnętrzny rdzeń świata
 
 NEON nie jest częścią kodu gry. Architektura docelowa:
@@ -61,8 +119,12 @@ NEON nie jest częścią kodu gry. Architektura docelowa:
   czat z adminem Marcusem. Rdzeń uczy się maszynowo na danych rozgrywki.
   Implementacja etapu 2: `neon-core-server/` (Python, port 8777) —
   endpointy `POST /deed`, `GET /world-state`, `POST /evolve`,
-  `GET/POST /admin/messages`, `GET /health`; stan w `world-state.json`
-  z historią pokoleń, czynów i czatu admina.
+  `POST /earthquake`, `GET/POST /admin/messages`, `GET /health`; stan
+  w `world-state.json` z historią pokoleń, czynów i czatu admina.
+  Sejsmika: regiony mają `seismic_activity` (część zerowa — regiony
+  bezpieczne); ewolucja przesuwa aktywność przy niezmienniku 1-3 regionów
+  sejsmicznych; wstrząs zmienia region (+magia ze szczelin runicznych,
+  -roślinność, +zagrożenie) i jest zapisywany jako `last_earthquake`.
 - **Gra (UE5)**: `UNeonWorldSubsystem` wysyła czyny graczy (`POST /deed`)
   i pobiera stan świata (`GET /world-state`): pokolenie, gatunki, regiony,
   wydarzenie dnia, zadania losu. Adres rdzenia: `NeonCoreEndpoint`

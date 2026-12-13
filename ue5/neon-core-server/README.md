@@ -237,3 +237,22 @@ Zawiera m.in.: `generation`, `species`, `regions`, `event`, `players`
 pokoleń, maks. 60 wpisów). Plik można edytować ręcznie przy wyłączonym
 serwerze; uszkodzony plik zostanie przy starcie zachowany jako kopia
 `world-state.json.corrupt-*`, a stan utworzony od nowa.
+
+
+## Sejsmika (trzęsienia ziemi)
+
+Trzęsienia występują **tylko w regionach sejsmicznych** (`seismic_activity > 0`).
+Startowo: Kraków 5, Warszawa 7, Gdańsk 3; Bielsko-Biała i Wrocław mają 0
+(regiony bezpieczne). System działa od pierwszego dnia świata. Ewolucja
+(`POST /evolve`) przesuwa aktywność między regionami, ale zawsze tylko
+część regionów jest sejsmiczna (niezmiennik: 1-3 z 5). Wstrząs zmienia
+region: +magia (szczeliny runiczne), -roślinność, +zagrożenie.
+
+- `GET /world-state` — regiony z `seismic_activity`, lista `seismic_regions`,
+  `last_earthquake`; wydarzenie dnia może być wstrząsem (`seismic: true`,
+  `magnitude`) tylko w regionie sejsmicznym.
+- `POST /earthquake` — zgłoszenie wstrząsu z gry/admina:
+  `{"region": "Krakow", "magnitude": 6.5}`. Region bezpieczny zwraca 400.
+- Czyny sejsmiczne: `RescuedFromRubble` (+10, ratunek spod gruzów),
+  `LootedRuins` (-8, plądrowanie ruin).
+- Czat admina: zapytaj o „sejsmikę”, aby dostać raport stref.

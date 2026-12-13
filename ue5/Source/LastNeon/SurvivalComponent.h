@@ -7,7 +7,12 @@
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSurvivalStatChanged, float, NewValue);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPlayerDied);
 
-/** Statystyki przetrwania: zdrowie, głód, energia, mana. */
+/**
+ * Statystyki przetrwania: zdrowie, głód, energia, mana.
+ * Multiplayer: statystyki replikują się z serwera (autorytet) do klientów;
+ * mutacje wykonuje tylko autorytet (w single-playerze autorytet jest zawsze).
+ * Klienci odświeżają UI przez OnRep i delegaty OnHealthChanged/OnDied.
+ */
 UCLASS(ClassGroup = (LastNeon), meta = (BlueprintSpawnableComponent))
 class LASTNEON_API USurvivalComponent : public UActorComponent
 {
@@ -17,29 +22,30 @@ public:
 	USurvivalComponent();
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Survival")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Replicated, Category = "Survival")
 	float MaxHealth = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Survival")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, ReplicatedUsing = OnRep_Health, Category = "Survival")
 	float Health = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Survival")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Replicated, Category = "Survival")
 	float MaxHunger = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Survival")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Replicated, Category = "Survival")
 	float Hunger = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Survival")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Replicated, Category = "Survival")
 	float MaxEnergy = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Survival")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Replicated, Category = "Survival")
 	float Energy = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Survival")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Replicated, Category = "Survival")
 	float MaxMana = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Survival")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Replicated, Category = "Survival")
 	float Mana = 100.0f;
 
 	/** Tempo utraty głodu na sekundę. */
@@ -95,6 +101,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Survival")
 	float GetManaPercent() const { return MaxMana > 0.0f ? Mana / MaxMana : 0.0f; }
 
+protected:
+	/** Klient: zdrowie przyszło z serwera — odśwież UI i wykryj śmierć/odrodzenie. */
+	UFUNCTION()
+	void OnRep_Health();
+
 private:
+	/** Czy ten komponent ma autorytet sieciowy (serwer lub single-player). */
+	bool HasAuthority() const;
+
 	bool bDeathBroadcast = false;
 };

@@ -1,5 +1,6 @@
 #include "LastNeonGameMode.h"
 #include "LastNeonCharacter.h"
+#include "LastNeonPlayerController.h"
 #include "LastNeonHUD.h"
 #include "EchoCompanionActor.h"
 #include "PlayerAccountSubsystem.h"
@@ -12,14 +13,26 @@
 #include "QuestComponent.h"
 #include "CraftingComponent.h"
 #include "WeatherSubsystem.h"
+#include "World/WorldMapSubsystem.h"
+#include "World/WorldMapTypes.h"
+#include "GameFramework/PlayerStart.h"
+#include "LastNeonPlayerState.h"
+#include "LastNeonGameSession.h"
 #include "Kismet/GameplayStatics.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 ALastNeonGameMode::ALastNeonGameMode()
 {
 	DefaultPawnClass = ALastNeonCharacter::StaticClass();
 	HUDClass = ALastNeonHUD::StaticClass();
 	EchoCompanionClass = AEchoCompanionActor::StaticClass();
+
+	// Multiplayer: stan gracza i sesja sieciowa Last Neon.
+	PlayerControllerClass = ALastNeonPlayerController::StaticClass(); // komendy admina (NeonEarthquake)
+	PlayerStateClass = ALastNeonPlayerState::StaticClass();
+	GameSessionClass = ALastNeonGameSession::StaticClass();
 }
 
 void ALastNeonGameMode::BeginPlay()
@@ -32,6 +45,16 @@ void ALastNeonGameMode::BeginPlay()
 		MaxFPSCVar->Set(TargetFrameRate);
 	}
 
+	// Adres rdzenia NEON-a ustalamy przed startem zegara świata.
+	// GameMode istnieje tylko na serwerze/single-playerze, więc z rdzeniem
+	// łączy się wyłącznie serwer gry — klienci nie mają do niego dostępu.
+	ApplyNeonCoreEndpoint();
+
+	if (IsRunningDedicatedServer())
+	{
+		UE_LOG(LogTemp, Log, TEXT("LastNeon: serwer dedykowany — start zegara świata i połączenie z rdzeniem NEON-a."));
+	}
+
 	if (UGameInstance* GI = GetGameInstance())
 	{
 		if (UNeonWorldSubsystem* Neon = GI->GetSubsystem<UNeonWorldSubsystem>())
@@ -39,6 +62,116 @@ void ALastNeonGameMode::BeginPlay()
 			Neon->StartWorldClock();
 		}
 	}
+}
+
+void ALastNeonGameMode::ApplyNeonCoreEndpoint()
+{
+	// Priorytet: linia komend (-NeonCore=...) > właściwość GameMode > domyślny adres podsystemu.
+	FString Endpoint = NeonCoreEndpointOverride;
+	FString CommandLineEndpoint;
+	if (FParse::Value(FCommandLine::Get(), TEXT("NeonCore="), CommandLineEndpoint) && !CommandLineEndpoint.IsEmpty())
+	{
+		Endpoint = CommandLineEndpoint;
+	}
+
+	if (Endpoint.IsEmpty())
+	{
+		return;
+	}
+
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UNeonWorldSubsystem* Neon = GI->GetSubsystem<UNeonWorldSubsystem>())
+		{
+			Neon->NeonCoreEndpoint = Endpoint;
+			UE_LOG(LogTemp, Log, TEXT("LastNeon: rdzeń NEON-a pod adresem %s (łączy się tylko serwer gry)."), *Endpoint);
+		}
+	}
+}
+
+void ALastNeonGameMode::FillPlayerState(AController* NewPlayer, ALastNeonCharacter* Character)
+{
+	if (!NewPlayer || !Character)
+	{
+		return;
+	}
+
+	ALastNeonPlayerState* LastNeonState = Cast<ALastNeonPlayerState>(NewPlayer->PlayerState);
+	if (!LastNeonState)
+	{
+		return;
+	}
+
+	// Region bieżący: po travelu decyduje opcja URL (?Region=...),
+	// przy pierwszym wejściu — region startowy konta.
+	ELastNeonRegion TravelRegion;
+	const bool bHasTravelRegion = ALastNeonGameSession::ParseRegionOption(OptionsString, TravelRegion);
+
+	UPlayerAccountSubsystem* Accounts = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPlayerAccountSubsystem>() : nullptr;
+	if (Accounts && Accounts->IsLoggedIn())
+	{
+		const FPlayerAccount Account = Accounts->GetCurrentAccount();
+		LastNeonState->SetAccountInfo(Account.Username, Account.bIsAdmin, bHasTravelRegion ? TravelRegion : Account.StartRegion);
+	}
+	else
+	{
+		// Gość/tryb offline: nazwa z sesji, region z travela albo domyślny (Bielsko-Biała).
+		LastNeonState->SetAccountInfo(LastNeonState->GetPlayerName(), false, bHasTravelRegion ? TravelRegion : ELastNeonRegion::BielskoBiala);
+	}
+
+	// Los i poziom z komponentów (po wczytaniu zapisu w OnPostLogin).
+	LastNeonState->UpdateFromComponents(Character);
+}
+
+AActor* ALastNeonGameMode::ChoosePlayerStart_Implementation(AController* Player)
+{
+	// Region startowy: konto lokalne (single-player / host listen),
+	// a przy respawnie/travelu — region zapisany w PlayerState.
+	ELastNeonRegion StartRegion = ELastNeonRegion::BielskoBiala;
+	bool bHasStartRegion = false;
+
+	UPlayerAccountSubsystem* Accounts = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPlayerAccountSubsystem>() : nullptr;
+	if (Accounts && Accounts->IsLoggedIn())
+	{
+		StartRegion = Accounts->GetCurrentAccount().StartRegion;
+		bHasStartRegion = true;
+	}
+	else if (Player)
+	{
+		if (ALastNeonPlayerState* LastNeonState = Cast<ALastNeonPlayerState>(Player->PlayerState))
+		{
+			if (!LastNeonState->AccountName.IsEmpty())
+			{
+				StartRegion = LastNeonState->CurrentRegion;
+				bHasStartRegion = true;
+			}
+		}
+	}
+
+	if (bHasStartRegion)
+	{
+		// PlayerStart z tagiem równym nazwie regionu, np. "BielskoBiala".
+		const FName RegionTag = GetLastNeonRegionTagName(StartRegion);
+		TArray<AActor*> PlayerStarts;
+		UGameplayStatics::GetAllActorsOfClass(GetWorld(), APlayerStart::StaticClass(), PlayerStarts);
+
+		TArray<AActor*> MatchingStarts;
+		for (AActor* Start : PlayerStarts)
+		{
+			if (Start && Start->ActorHasTag(RegionTag))
+			{
+				MatchingStarts.Add(Start);
+			}
+		}
+		if (!MatchingStarts.IsEmpty())
+		{
+			// Kilka startów regionu (multiplayer): losowy, żeby gracze się nie nakładali.
+			return MatchingStarts[FMath::RandRange(0, MatchingStarts.Num() - 1)];
+		}
+		UE_LOG(LogTemp, Warning, TEXT("LastNeon: brak PlayerStart z tagiem %s — mapa wymaga PlayerStart per region (patrz Content/Maps/README.md)."), *RegionTag.ToString());
+	}
+
+	return Super::ChoosePlayerStart_Implementation(Player);
 }
 
 void ALastNeonGameMode::OnPostLogin(AController* NewPlayer)
@@ -86,8 +219,18 @@ void ALastNeonGameMode::OnPostLogin(AController* NewPlayer)
 			Weather->PlayerRegion = Account.StartRegion;
 		}
 
+		// Mapa świata: region gracza od razu (bez czekania na tracker co 2 s) —
+		// generator świata streamuje regiony wokół tego regionu.
+		if (UWorldMapSubsystem* WorldMap = GetWorld()->GetSubsystem<UWorldMapSubsystem>())
+		{
+			WorldMap->SetCurrentPlayerRegion(Account.StartRegion);
+		}
+
 		LoadPlayerProgress(Character);
 	}
+
+	// Multiplayer: PlayerState widoczny dla wszystkich (konto, admin, region, los, poziom).
+	FillPlayerState(NewPlayer, Character);
 
 	// Zadania startowe: wspólne + zadanie losu od NEON-a.
 	if (UGameInstance* GI = GetGameInstance())
@@ -162,6 +305,8 @@ void ALastNeonGameMode::LoadPlayerProgress(APawn* PlayerPawn)
 	Character->ProgressionComponent->SecondaryClass = Save->SecondaryClass;
 	Character->FateComponent->MoralityScore = Save->MoralityScore;
 	Character->InventoryComponent->Resources = Save->Resources;
+	// Multiplayer: mapa zasobów wczytana z zapisu musi trafić do lustrzanej tablicy replikacji.
+	Character->InventoryComponent->RefreshReplication();
 	Character->QuestComponent->RestoreProgress(Save->QuestProgress);
 	Character->CraftingComponent->RestoreArtifacts(Save->Artifacts);
 	Character->SetActorLocation(Save->PlayerLocation);

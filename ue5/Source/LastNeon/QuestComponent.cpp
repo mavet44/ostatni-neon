@@ -247,6 +247,22 @@ void UQuestComponent::BuildCatalog()
 		Q.DeedOnComplete = ELastNeonDeed::OfferedToNeon;
 		AddQuest(Q);
 	}
+
+	// --- Zadania sejsmiczne (przyznaje SeismicSubsystem po wstrząsach >= 5) ---
+
+	{
+		FQuestDefinition Q;
+		Q.QuestId = TEXT("Seismic_RescueSurvivors");
+		Q.Title = TEXT("Ratunek spod gruzów");
+		Q.Description = TEXT("Trzęsienie ziemi zawaliło ruiny regionu. Uratuj 2 ocalałych spod gruzowisk (klawisz E przy gruzach) — albo zostaw ich losowi i plądruj.");
+		Q.Kind = EQuestKind::Shared;
+		Q.Objectives.Add(MakeObjective(EQuestObjectiveType::RescueSurvivor, ELastNeonResource::Wood, TEXT(""), 2));
+		Q.RewardXP = 120;
+		Q.RewardResources.Add(ELastNeonResource::Medicine, 1);
+		Q.DeedOnComplete = ELastNeonDeed::RescuedFromRubble;
+		Q.bRepeatable = true; // każdy silniejszy wstrząs może przynieść nowych ocalałych
+		AddQuest(Q);
+	}
 }
 
 FQuestDefinition UQuestComponent::BuildDynamicFateDefinition(const FLastNeonQuestState& State) const

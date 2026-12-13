@@ -49,42 +49,49 @@
       "neon_level": 2,
       "magic_level": 2,
       "danger": 1,
-      "vegetation": 1
+      "vegetation": 1,
+      "seismic_activity": 0
     },
     {
       "region": "Krakow",
       "neon_level": 3,
       "magic_level": 2,
       "danger": 3,
-      "vegetation": 0
+      "vegetation": 0,
+      "seismic_activity": 5
     },
     {
       "region": "Wroclaw",
       "neon_level": 2,
       "magic_level": 2,
       "danger": 2,
-      "vegetation": 0
+      "vegetation": 0,
+      "seismic_activity": 0
     },
     {
       "region": "Warszawa",
       "neon_level": 4,
       "magic_level": 3,
       "danger": 4,
-      "vegetation": 0
+      "vegetation": 0,
+      "seismic_activity": 7
     },
     {
       "region": "Gdansk",
       "neon_level": 3,
       "magic_level": 4,
       "danger": 3,
-      "vegetation": 1
+      "vegetation": 1,
+      "seismic_activity": 3
     }
   ],
   "event": {
     "title": "Burza neonowa",
     "description": "Nad Bałtykiem przetoczyła się burza neonowa: niebo nad ruinami Gdańska rozbłysło fioletowym pulsem, a z mgły nadleciały pierwsze kruki runiczne. Krążą nad wieżami i świecącymi ruinami, wyczuwając magię z daleka; świetliki runiczne gaszą aurę, gdy kruki zniżają lot, a wilki obserwują je z cienia.",
     "region": "Gdansk",
-    "occurred_at": "2026-12-13T00:00:00"
+    "occurred_at": "2026-12-13T00:00:00",
+    "seismic": false,
+    "magnitude": 0.0
   },
   "players": {},
   "deed_history": [],
@@ -259,5 +266,6 @@
       "timestamp": null,
       "note": "Pokolenie 3: Neonowy wilk: fitness 1.32 → 1.36; bez nowej cechy (hamulec lidera) | Rdzawy golem: fitness 0.97 → 0.95; bez nowej cechy (spadek ograniczony limitem kary) | Świetlik runiczny: fitness 1.06 → 1.10; bez nowej cechy | Kruk runiczny: nowy gatunek, fitness 1.02; cechy: lot, inteligencja, wrażliwość na magię || Regiony: Bielsko-Biała: neon_level 1→2; Kraków: magic_level 1→2; Wrocław: vegetation 1→0; Warszawa: bez zmian; Gdańsk: neon_level 2→3 || Wydarzenie: Burza neonowa (Gdańsk). Korekta algorytmu: evolution.fitness.leader_diminishing_returns + evolution.species_introduction.niche_guard — powyżej fitness 1,30 przyrost maks. +0,04 i szansa nowej cechy -50% (chyba że nowa funkcja); nowy gatunek tylko przy średnim fitness >=1,05, braku gatunku <0,90, starcie 0,98–1,05 i nakładaniu funkcji <40%. Samokrytyka: wybrano wariant zrównoważony; odrzucono odważny (destabilizacja Warszawy i Gdańska, nagła utrata cechy golema, wyścig drapieżników) oraz łagodny (stagnacja, sprzeczność z odłożeniem nowego gatunku do pokolenia 3)."
     }
-  ]
+  ],
+  "last_earthquake": null
 }

@@ -79,6 +79,29 @@ public:
 	UFUNCTION(BlueprintPure, Category = "NEON")
 	FNeonRegionState GetRegionState(ELastNeonRegion Region) const;
 
+	/** Aktywność sejsmiczna regionu 0-10 (0 = region bezpieczny sejsmicznie). */
+	UFUNCTION(BlueprintPure, Category = "NEON|Seismic")
+	int32 GetSeismicActivity(ELastNeonRegion Region) const;
+
+	/** Czy region jest strefą sejsmiczną (tylko tam występują trzęsienia ziemi). */
+	UFUNCTION(BlueprintPure, Category = "NEON|Seismic")
+	bool IsSeismicRegion(ELastNeonRegion Region) const { return GetSeismicActivity(Region) > 0; }
+
+	/** Regiony sejsmiczne świata (zawsze tylko część regionów: 1-3 z 5). */
+	UFUNCTION(BlueprintPure, Category = "NEON|Seismic")
+	TArray<ELastNeonRegion> GetSeismicRegions() const;
+
+	/**
+	 * NEON zapowiada trzęsienie ziemi: wydarzenie świata + głos NEON-a
+	 * do graczy i admina. Wywołuje SeismicSubsystem przy wstrząsie.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "NEON|Seismic")
+	void AnnounceEarthquake(ELastNeonRegion Region, float Magnitude, bool bAftershock);
+
+	/** Zgłasza trzęsienie do rdzenia NEON-a (POST /earthquake): rdzeń zmienia region. */
+	UFUNCTION(BlueprintCallable, Category = "NEON|Seismic")
+	void ReportEarthquakeToCore(ELastNeonRegion Region, float Magnitude);
+
 private:
 	void InitializeWorldState();
 	void UpdateSunAndMoon();
@@ -88,6 +111,9 @@ private:
 	void RunLocalEvolutionCycle();
 	void OnEvolveResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);
 	void RequestWorldStateFromCore();
+	void OnEarthquakeReportResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);
+	/** Przesuwa aktywność sejsmiczną między regionami (niezmiennik: 1-3 regiony sejsmiczne). */
+	void ShiftSeismicActivity(FRandomStream& Stream);
 	void OnCoreWorldStateResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);
 	float ScoreEvolutionVariant(int32 VariantIndex, const FRandomStream& Stream) const;
 	void ApplyEvolutionVariant(int32 VariantIndex, FRandomStream& Stream);

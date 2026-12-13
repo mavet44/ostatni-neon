@@ -62,7 +62,9 @@ enum class ELastNeonDeed : uint8
 	OfferedToNeon,
 	DefiledNeonCore,
 	CompletedQuest,
-	FailedQuest
+	FailedQuest,
+	RescuedFromRubble,
+	LootedRuins
 };
 
 /** Regiony startowe Meta Universum (Polska). */
@@ -146,6 +148,16 @@ struct FNeonRegionState
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame)
 	int32 Vegetation = 2;
+
+	/**
+	 * Aktywność sejsmiczna 0-10. Tylko regiony z aktywnością > 0 są strefami
+	 * sejsmicznymi (decyzja admina Marcusa: trzęsienia ziemi NIE wszędzie,
+	 * tylko w danych rejonach). Regiony z 0 są bezpieczne sejsmicznie.
+	 * NEON może przesuwać aktywność między regionami, ale zawsze tylko
+	 * część regionów jest sejsmiczna (1-3 z 5).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame)
+	int32 SeismicActivity = 0;
 };
 
 USTRUCT(BlueprintType)
@@ -164,7 +176,29 @@ struct FNeonWorldEvent
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame)
 	FDateTime OccurredAt;
+
+	/** Czy wydarzenie jest trzęsieniem ziemi (tylko regiony sejsmiczne). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame)
+	bool bSeismic = false;
+
+	/** Magnituda wstrząsu 1-9 (skala gry), gdy bSeismic. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame)
+	float Magnitude = 0.0f;
 };
+
+/** Polska nazwa regionu do UI i komunikatów NEON-a. */
+inline FString GetLastNeonRegionDisplayName(ELastNeonRegion Region)
+{
+	switch (Region)
+	{
+	case ELastNeonRegion::BielskoBiala:	return TEXT("Bielsko-Biała");
+	case ELastNeonRegion::Krakow:		return TEXT("Kraków");
+	case ELastNeonRegion::Wroclaw:		return TEXT("Wrocław");
+	case ELastNeonRegion::Warszawa:		return TEXT("Warszawa");
+	case ELastNeonRegion::Gdansk:		return TEXT("Gdańsk");
+	default:							return TEXT("Meta Universum");
+	}
+}
 
 USTRUCT(BlueprintType)
 struct FPlayerAccount

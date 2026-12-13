@@ -10,6 +10,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnObjectDestroyed, AActor*, Destro
 /**
  * Destrukcja obiektów świata (drzewa, ruiny, wraki).
  * Zasada Last Neon: za destrukcję NIE ma XP — tylko zasoby.
+ * Multiplayer: wytrzymałość replikuje się do klientów (widok uszkodzeń),
+ * ale zniszczenie i przyznanie zasobów wykonuje tylko serwer.
  */
 UCLASS(ClassGroup = (LastNeon), meta = (BlueprintSpawnableComponent))
 class LASTNEON_API UDestructionComponent : public UActorComponent
@@ -19,10 +21,12 @@ class LASTNEON_API UDestructionComponent : public UActorComponent
 public:
 	UDestructionComponent();
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Destruction")
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Replicated, Category = "Destruction")
 	float MaxDurability = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Destruction")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, ReplicatedUsing = OnRep_Durability, Category = "Destruction")
 	float Durability = 100.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Destruction")
@@ -42,11 +46,28 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Destruction")
 	FOnObjectDestroyed OnObjectDestroyed;
 
+	/** Obrażenia destrukcyjne: tylko autorytet (serwer przyznaje zasoby i czyny). */
 	UFUNCTION(BlueprintCallable, Category = "Destruction")
 	void ApplyDestructionDamage(float Amount, AActor* Instigator);
 
 	UFUNCTION(BlueprintPure, Category = "Destruction")
 	bool IsDestroyed() const { return Durability <= 0.0f; }
+
+	UFUNCTION(BlueprintPure, Category = "Destruction")
+	float GetDurabilityPercent() const { return MaxDurability > 0.0f ? Durability / MaxDurability : 0.0f; }
+
+	/** Naprawa: przywraca wytrzymałość (nie wskrzesza zniszczonego obiektu). Tylko autorytet. */
+	UFUNCTION(BlueprintCallable, Category = "Destruction")
+	void RepairDurability(float Amount);
+
+	/** Respawn obiektu: pełna wytrzymałość i ponowna zniszczalność. Tylko autorytet. */
+	UFUNCTION(BlueprintCallable, Category = "Destruction")
+	void ResetDestruction();
+
+protected:
+	/** Klient: wytrzymałość przyszła z serwera (miejsce na efekty uszkodzeń). */
+	UFUNCTION()
+	void OnRep_Durability();
 
 private:
 	bool bDestructionHandled = false;

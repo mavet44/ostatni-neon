@@ -38,7 +38,7 @@ void UNeonWorldSubsystem::InitializeWorldState()
 	Species.Add(MakeSpecies(TEXT("Rdzawy golem"), 1.0f, TEXT("wytrzymałość")));
 	Species.Add(MakeSpecies(TEXT("Świetlik runiczny"), 1.0f, TEXT("świetlista aura")));
 
-	auto MakeRegion = [](ELastNeonRegion Region, int32 Neon, int32 Magic, int32 Danger, int32 Vegetation)
+	auto MakeRegion = [](ELastNeonRegion Region, int32 Neon, int32 Magic, int32 Danger, int32 Vegetation, int32 Seismic)
 	{
 		FNeonRegionState R;
 		R.Region = Region;
@@ -46,13 +46,16 @@ void UNeonWorldSubsystem::InitializeWorldState()
 		R.MagicLevel = Magic;
 		R.Danger = Danger;
 		R.Vegetation = Vegetation;
+		R.SeismicActivity = Seismic;
 		return R;
 	};
-	Regions.Add(MakeRegion(ELastNeonRegion::BielskoBiala, 2, 2, 1, 3));
-	Regions.Add(MakeRegion(ELastNeonRegion::Krakow, 3, 2, 3, 1));
-	Regions.Add(MakeRegion(ELastNeonRegion::Wroclaw, 2, 1, 2, 0));
-	Regions.Add(MakeRegion(ELastNeonRegion::Warszawa, 4, 3, 4, 1));
-	Regions.Add(MakeRegion(ELastNeonRegion::Gdansk, 3, 4, 3, 1));
+	// Trzęsienia ziemi NIE wszędzie — tylko w danych rejonach (strefy sejsmiczne).
+	// Bielsko-Biała (start, Dom NEON-a) i Wrocław są bezpieczne sejsmicznie.
+	Regions.Add(MakeRegion(ELastNeonRegion::BielskoBiala, 2, 2, 1, 3, 0));
+	Regions.Add(MakeRegion(ELastNeonRegion::Krakow, 3, 2, 3, 1, 5));
+	Regions.Add(MakeRegion(ELastNeonRegion::Wroclaw, 2, 1, 2, 0, 0));
+	Regions.Add(MakeRegion(ELastNeonRegion::Warszawa, 4, 3, 4, 1, 7));
+	Regions.Add(MakeRegion(ELastNeonRegion::Gdansk, 3, 4, 3, 1, 3));
 
 	LastEvolutionDate = FDateTime::Now().GetDate();
 	GenerateDailyEvent();
@@ -124,6 +127,32 @@ void UNeonWorldSubsystem::GenerateDailyEvent()
 		{ TEXT("Anomalia magiczna"), TEXT("Magia gęstnieje w powietrzu. Zaklęcia są silniejsze, ale mniej stabilne.") },
 		{ TEXT("Cisza po upadku"), TEXT("Spokojny dzień. Dobry czas na zbieranie i budowę.") }
 	};
+
+	// Trzęsienie ziemi jako wydarzenie dnia — tylko w regionie sejsmicznym
+	// (szansa rośnie z najwyższą aktywnością sejsmiczną świata).
+	const TArray<ELastNeonRegion> SeismicRegions = GetSeismicRegions();
+	int32 MaxSeismic = 0;
+	for (const ELastNeonRegion SeismicRegion : SeismicRegions)
+	{
+		MaxSeismic = FMath::Max(MaxSeismic, GetSeismicActivity(SeismicRegion));
+	}
+	TodaysEvent.bSeismic = false;
+	TodaysEvent.Magnitude = 0.0f;
+	if (!SeismicRegions.IsEmpty() && Stream.FRand() < 0.06f + MaxSeismic * 0.02f)
+	{
+		const ELastNeonRegion QuakeRegion = SeismicRegions[Stream.RandRange(0, SeismicRegions.Num() - 1)];
+		const float Magnitude = FMath::Clamp(2.0f + GetSeismicActivity(QuakeRegion) * 0.6f + Stream.FRandRange(0.0f, 1.5f), 1.0f, 9.0f);
+		TodaysEvent.Title = TEXT("Wstrząs sejsmiczny");
+		TodaysEvent.Description = FString::Printf(
+			TEXT("Ziemia drży pod ruinami regionu %s. Magnituda %.1f. Stworzenia uciekają, a runiczne szczeliny otwierają się w gruncie."),
+			*GetLastNeonRegionDisplayName(QuakeRegion), Magnitude);
+		TodaysEvent.Region = QuakeRegion;
+		TodaysEvent.bSeismic = true;
+		TodaysEvent.Magnitude = Magnitude;
+		TodaysEvent.OccurredAt = Now;
+		OnWorldEvent.Broadcast(TodaysEvent);
+		return;
+	}
 
 	const int32 Index = Stream.RandRange(0, EventPool.Num() - 1);
 	TodaysEvent.Title = EventPool[Index].Key;
@@ -210,6 +239,155 @@ void UNeonWorldSubsystem::ApplyEvolutionVariant(int32 VariantIndex, FRandomStrea
 		R.Danger = FMath::Clamp(R.Danger + Stream.RandRange(-1, 1), 0, 10);
 		R.Vegetation = FMath::Clamp(R.Vegetation + Stream.RandRange(-1, 1), 0, 10);
 	}
+
+	// NEON przesuwa aktywność sejsmiczną między regionami (tylko część
+	// regionów jest sejsmiczna), a silny wstrząs zmienia region: runiczne
+	// szczeliny podnoszą magię, roślinność cierpi.
+	ShiftSeismicActivity(Stream);
+	if (TodaysEvent.bSeismic)
+	{
+		for (FNeonRegionState& R : Regions)
+		{
+			if (R.Region == TodaysEvent.Region)
+			{
+				R.MagicLevel = FMath::Clamp(R.MagicLevel + 1, 0, 10);
+				R.Vegetation = FMath::Clamp(R.Vegetation - 1, 0, 10);
+				R.Danger = FMath::Clamp(R.Danger + 1, 0, 10);
+			}
+		}
+	}
+}
+
+void UNeonWorldSubsystem::ShiftSeismicActivity(FRandomStream& Stream)
+{
+	// Niezmiennik świata (decyzja admina): trzęsienia tylko w danych rejonach.
+	// Zawsze 1-3 regiony sejsmiczne z 5; co najmniej 2 regiony bezpieczne.
+	for (FNeonRegionState& R : Regions)
+	{
+		if (R.SeismicActivity > 0)
+		{
+			R.SeismicActivity = FMath::Clamp(R.SeismicActivity + Stream.RandRange(-1, 1), 0, 10);
+		}
+		else if (Stream.FRand() < 0.10f)
+		{
+			R.SeismicActivity = Stream.RandRange(1, 3); // nowa strefa sejsmiczna rodzi się słabo
+		}
+	}
+
+	auto CountSeismic = [this]()
+	{
+		int32 Count = 0;
+		for (const FNeonRegionState& R : Regions)
+		{
+			Count += R.SeismicActivity > 0 ? 1 : 0;
+		}
+		return Count;
+	};
+
+	// Za dużo stref sejsmicznych: wycisz najsłabszą.
+	while (CountSeismic() > 3)
+	{
+		FNeonRegionState* Weakest = nullptr;
+		for (FNeonRegionState& R : Regions)
+		{
+			if (R.SeismicActivity > 0 && (!Weakest || R.SeismicActivity < Weakest->SeismicActivity))
+			{
+				Weakest = &R;
+			}
+		}
+		if (!Weakest)
+		{
+			break;
+		}
+		Weakest->SeismicActivity = 0;
+	}
+	// Brak stref: NEON budzi sejsmikę w regionie o najwyższym zagrożeniu.
+	if (CountSeismic() == 0)
+	{
+		FNeonRegionState* MostDangerous = nullptr;
+		for (FNeonRegionState& R : Regions)
+		{
+			if (!MostDangerous || R.Danger > MostDangerous->Danger)
+			{
+				MostDangerous = &R;
+			}
+		}
+		if (MostDangerous)
+		{
+			MostDangerous->SeismicActivity = 2;
+		}
+	}
+}
+
+int32 UNeonWorldSubsystem::GetSeismicActivity(ELastNeonRegion Region) const
+{
+	return GetRegionState(Region).SeismicActivity;
+}
+
+TArray<ELastNeonRegion> UNeonWorldSubsystem::GetSeismicRegions() const
+{
+	TArray<ELastNeonRegion> Result;
+	for (const FNeonRegionState& R : Regions)
+	{
+		if (R.SeismicActivity > 0)
+		{
+			Result.Add(R.Region);
+		}
+	}
+	return Result;
+}
+
+void UNeonWorldSubsystem::AnnounceEarthquake(ELastNeonRegion Region, float Magnitude, bool bAftershock)
+{
+	FNeonWorldEvent Event;
+	Event.Title = bAftershock ? TEXT("Wstrząs wtórny") : TEXT("Wstrząs sejsmiczny");
+	Event.Description = FString::Printf(
+		TEXT("Ziemia drży pod ruinami regionu %s. Magnituda %.1f. Uciekaj na otwartą przestrzeń — budowle mogą się zawalić."),
+		*GetLastNeonRegionDisplayName(Region), Magnitude);
+	Event.Region = Region;
+	Event.OccurredAt = FDateTime::Now();
+	Event.bSeismic = true;
+	Event.Magnitude = Magnitude;
+	TodaysEvent = Event;
+	OnWorldEvent.Broadcast(Event);
+
+	OnNeonMessage.Broadcast(TEXT("NEON — wstrząs sejsmiczny"), Event.Description);
+	ReportEarthquakeToCore(Region, Magnitude);
+}
+
+void UNeonWorldSubsystem::ReportEarthquakeToCore(ELastNeonRegion Region, float Magnitude)
+{
+	if (NeonCoreEndpoint.IsEmpty())
+	{
+		return; // tryb offline: efekty regionalne stosuje lokalna ewolucja
+	}
+
+	TSharedPtr<FJsonObject> Payload = MakeShareable(new FJsonObject());
+	Payload->SetStringField(TEXT("region"), StaticEnum<ELastNeonRegion>()->GetNameStringByValue(static_cast<int64>(Region)));
+	Payload->SetNumberField(TEXT("magnitude"), Magnitude);
+	Payload->SetStringField(TEXT("timestamp"), FDateTime::UtcNow().ToIso8601());
+
+	FString Body;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Body);
+	FJsonSerializer::Serialize(Payload.ToSharedRef(), Writer);
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(NeonCoreEndpoint + TEXT("/earthquake"));
+	Request->SetVerb(TEXT("POST"));
+	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Request->SetContentAsString(Body);
+	Request->OnProcessRequestComplete().BindUObject(this, &UNeonWorldSubsystem::OnEarthquakeReportResponse);
+	Request->ProcessRequest();
+}
+
+void UNeonWorldSubsystem::OnEarthquakeReportResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful)
+{
+	if (!bWasSuccessful || !Response.IsValid() || Response->GetResponseCode() != 200)
+	{
+		return; // rdzeń niedostępny — świat działa dalej lokalnie
+	}
+	// Rdzeń zmienił region po wstrząsie — pobierz świeży stan świata.
+	RequestWorldStateFromCore();
 }
 
 void UNeonWorldSubsystem::RunEvolutionCycle()
@@ -515,6 +693,7 @@ void UNeonWorldSubsystem::OnCoreWorldStateResponse(FHttpRequestPtr Request, FHtt
 				if ((*Obj)->TryGetNumberField(TEXT("magic_level"), Level)) { State.MagicLevel = FMath::Clamp(static_cast<int32>(Level), 0, 10); }
 				if ((*Obj)->TryGetNumberField(TEXT("danger"), Level)) { State.Danger = FMath::Clamp(static_cast<int32>(Level), 0, 10); }
 				if ((*Obj)->TryGetNumberField(TEXT("vegetation"), Level)) { State.Vegetation = FMath::Clamp(static_cast<int32>(Level), 0, 10); }
+				if ((*Obj)->TryGetNumberField(TEXT("seismic_activity"), Level)) { State.SeismicActivity = FMath::Clamp(static_cast<int32>(Level), 0, 10); }
 			}
 		}
 	}
@@ -534,6 +713,16 @@ void UNeonWorldSubsystem::OnCoreWorldStateResponse(FHttpRequestPtr Request, FHtt
 			{
 				CoreEvent.Region = static_cast<ELastNeonRegion>(RegionValue);
 			}
+		}
+		bool bSeismic = false;
+		if ((*EventObj)->TryGetBoolField(TEXT("seismic"), bSeismic))
+		{
+			CoreEvent.bSeismic = bSeismic;
+		}
+		double EventMagnitude = 0.0;
+		if ((*EventObj)->TryGetNumberField(TEXT("magnitude"), EventMagnitude))
+		{
+			CoreEvent.Magnitude = static_cast<float>(EventMagnitude);
 		}
 		CoreEvent.OccurredAt = FDateTime::Now();
 		if (!CoreEvent.Title.IsEmpty())

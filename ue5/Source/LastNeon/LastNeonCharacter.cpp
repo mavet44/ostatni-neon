@@ -16,6 +16,8 @@
 #include "QuestComponent.h"
 #include "CraftingComponent.h"
 #include "BuildingComponent.h"
+#include "Seismic/SurvivorRubbleActor.h"
+#include "Seismic/TerrainCrackActor.h"
 
 ALastNeonCharacter::ALastNeonCharacter()
 {
@@ -312,6 +314,20 @@ void ALastNeonCharacter::Interact()
 	FHitResult Hit;
 	if (!TraceForward(Hit) || !Hit.GetActor())
 	{
+		return;
+	}
+
+	// Gruzowisko po trzęsieniu: E ratuje ocalałego (plądrowanie = zniszczenie gruzu atakiem).
+	if (ASurvivorRubbleActor* Rubble = Cast<ASurvivorRubbleActor>(Hit.GetActor()))
+	{
+		Rubble->RescueSurvivor(this);
+		return;
+	}
+
+	// Runiczna szczelina terenu: E zbiera pył runiczny.
+	if (ATerrainCrackActor* Crack = Cast<ATerrainCrackActor>(Hit.GetActor()))
+	{
+		Crack->CollectRuneDust(this);
 		return;
 	}
 

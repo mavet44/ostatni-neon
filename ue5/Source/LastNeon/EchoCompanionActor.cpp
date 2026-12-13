@@ -1,6 +1,7 @@
 #include "EchoCompanionActor.h"
 #include "Components/StaticMeshComponent.h"
 #include "SurvivalComponent.h"
+#include "NeonWorldSubsystem.h"
 
 AEchoCompanionActor::AEchoCompanionActor()
 {
@@ -16,6 +17,25 @@ void AEchoCompanionActor::SetFollowTarget(AActor* Target)
 	FollowTarget = Target;
 }
 
+void AEchoCompanionActor::WarnAboutEarthquake(ELastNeonRegion Region, float Magnitude)
+{
+	bSeismicAlert = true;
+	AlertMagnitude = Magnitude;
+	// Alert trwa przez wstrząs główny i chwilę po nim (faza ostrzeżenia + drżenie).
+	SeismicAlertEndTime = GetWorld()->GetTimeSeconds() + 20.0f + Magnitude * 2.0f;
+
+	// Komunikat do Marcusa głosem NEON-a (ten sam kanał co wydarzenia świata).
+	if (UGameInstance* GameInstance = GetWorld()->GetGameInstance())
+	{
+		if (UNeonWorldSubsystem* Neon = GameInstance->GetSubsystem<UNeonWorldSubsystem>())
+		{
+			Neon->OnNeonMessage.Broadcast(TEXT("Echo — ostrzeżenie sejsmiczne"),
+				FString::Printf(TEXT("Wykrywam narastające drgania w regionie %s (magnituda %.1f). Trzymam się blisko ciebie, Marcusie — stań na otwartej przestrzeni, z dala od budowli i ruin."),
+					*GetLastNeonRegionDisplayName(Region), Magnitude));
+		}
+	}
+}
+
 void AEchoCompanionActor::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -26,12 +46,32 @@ void AEchoCompanionActor::Tick(float DeltaTime)
 		return;
 	}
 
-	const FVector TargetLocation = Target->GetActorLocation()
-		- Target->GetActorForwardVector() * FollowDistance
-		+ Target->GetActorRightVector() * 80.0f
-		+ FVector(0.0f, 0.0f, 40.0f);
+	// Alert sejsmiczny kończy się po wstrząsie — Echo wraca do zwykłego podążania.
+	if (bSeismicAlert && GetWorld()->GetTimeSeconds() >= SeismicAlertEndTime)
+	{
+		bSeismicAlert = false;
+	}
 
-	const FVector NewLocation = FMath::VInterpTo(GetActorLocation(), TargetLocation, DeltaTime, 3.0f);
+	FVector TargetLocation;
+	float InterpSpeed = 3.0f;
+	if (bSeismicAlert)
+	{
+		// Bezpieczne miejsce przy Marcusie: tuż obok niego, wyżej i szybciej,
+		// z dala od budowli, które mogłyby się zawalić.
+		TargetLocation = Target->GetActorLocation()
+			+ Target->GetActorRightVector() * 100.0f
+			+ FVector(0.0f, 0.0f, 90.0f);
+		InterpSpeed = 5.0f;
+	}
+	else
+	{
+		TargetLocation = Target->GetActorLocation()
+			- Target->GetActorForwardVector() * FollowDistance
+			+ Target->GetActorRightVector() * 80.0f
+			+ FVector(0.0f, 0.0f, 40.0f);
+	}
+
+	const FVector NewLocation = FMath::VInterpTo(GetActorLocation(), TargetLocation, DeltaTime, InterpSpeed);
 	SetActorLocation(NewLocation);
 
 	SupportTick(DeltaTime);

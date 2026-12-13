@@ -61,6 +61,10 @@ i Google Play; na czas rozwoju gra testowana jest na PC/Mac i urządzeniach.
   - `MarketComponent` — rynek NPC: ceny zależne od regionu i losu gracza
   - `WeatherSubsystem` — pogoda (deszcz/śnieg/burza neonowa), temperatura regionów
   - `Creatures/` — Neonowy wilk (stado), Świetlik runiczny, Rdzawy golem, Kruk runiczny + AIController-y
+  - `World/` — mapa Meta Universum: 5 regionów Polski, biomy, POI, spawny, proceduralne rozmieszczanie i streaming regionów
+  - `Seismic/` — trzęsienia ziemi: tylko regiony sejsmiczne (od pierwszego dnia gry), szczeliny terenu, gruzowiska ratunkowe, wstrząsy wtórne; dom gracza chronią naprawy (30% kosztu) i wzmocnienia antysejsmiczne
+  - `LastNeonPlayerController` — komendy admina Marcusa (`NeonEarthquake Krakow 6.5`, `NeonSeismicStatus`)
+  - `LastNeonGameSession` + `LastNeonPlayerState` — sesje multiplayer, travel między regionami, konto i los gracza
   - `UI/` — widgety HUD (status, tracker zadań, minimapa, hotbar) oraz menu:
     Splash (Amazing Legacy), Title (LAST NEON), Login, Settings, Loading
 - `neon-core-server/` — rdzeń NEON-a jako serwer (Python, port 8777):
@@ -70,11 +74,17 @@ i Google Play; na czas rozwoju gra testowana jest na PC/Mac i urządzeniach.
 - `Config/` — Lumen, Nanite, Virtual Shadow Maps, tylko poziom, 30 FPS
 - `Content/Maps/` — plan mapy Polski Meta Universum
 - `docs/UE5_PLAN.md` — plan przeniesienia z bety webowej i roadmapa
+- `docs/MULTIPLAYER.md` — architektura multiplayer (dedicated server + rdzeń NEON-a), uruchomienie serwera
+- `Source/LastNeonServer.Target.cs` — target serwera dedykowanego
 
 ## Etapy
 
 1. **Prototyp**: mapa Bielska-Białej, postać, HUD, destrukcja, zapis.
 2. **Świat**: cała mapa Polski, lokacje, NPC, zadania, NEON na serwerze.
+   Etap 3 dodał: mapę Meta Universum z proceduralnym rozmieszczaniem,
+   trzęsienia ziemi (tylko regiony sejsmiczne, od pierwszego dnia;
+   dom gracza chronią naprawy i wzmocnienia antysejsmiczne)
+   oraz przygotowanie pod multiplayer.
 3. **Multiplayer**: dedicated server, konta online, synchronizacja świata NEON-a.
 4. **Sklepy**: App Store i Google Play (w przyszłości gra tylko po pobraniu ze sklepów).
 

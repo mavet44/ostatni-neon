@@ -1,10 +1,28 @@
 #include "FateComponent.h"
 #include "NeonWorldSubsystem.h"
 #include "Kismet/GameplayStatics.h"
+#include "Net/UnrealNetwork.h"
 
 UFateComponent::UFateComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+
+	// Multiplayer: wynik moralności widzą klienci, ale zmienia go tylko serwer.
+	SetIsReplicatedByDefault(true);
+}
+
+void UFateComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(UFateComponent, MoralityScore);
+	// DeedHistory celowo NIE jest replikowana: historia czynów żyje na serwerze
+	// (zapis + rdzeń NEON-a), klient potrzebuje tylko wyniku i ścieżki losu.
+}
+
+void UFateComponent::OnRep_MoralityScore()
+{
+	OnFateChanged.Broadcast(GetFatePath(), MoralityScore);
 }
 
 float UFateComponent::GetDeedWeight(ELastNeonDeed Deed)
@@ -21,12 +39,24 @@ float UFateComponent::GetDeedWeight(ELastNeonDeed Deed)
 	case ELastNeonDeed::HarmedSurvivor:		return -14.0f;
 	case ELastNeonDeed::DefiledNeonCore:	return -20.0f;
 	case ELastNeonDeed::FailedQuest:		return -2.0f;
+	case ELastNeonDeed::RescuedFromRubble:	return 10.0f;
+	case ELastNeonDeed::LootedRuins:		return -8.0f;
 	default:								return 0.0f;
 	}
 }
 
 void UFateComponent::RegisterDeed(ELastNeonDeed Deed)
 {
+	// Czyny waliduje serwer: klient nie może sam poprawić sobie losu.
+	// Akcje gracza (pomoc, kradzież itd.) trafią tu przez Server RPC
+	// lub zdarzenia świata po stronie serwera (kolejny etap multiplayer).
+	const AActor* Owner = GetOwner();
+	if (Owner && !Owner->HasAuthority())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("FateComponent: RegisterDeed(%d) odrzucony na kliencie — czyny rejestruje tylko serwer."), static_cast<int32>(Deed));
+		return;
+	}
+
 	DeedHistory.Add(Deed);
 	MoralityScore = FMath::Clamp(MoralityScore + GetDeedWeight(Deed), -100.0f, 100.0f);
 	OnFateChanged.Broadcast(GetFatePath(), MoralityScore);
