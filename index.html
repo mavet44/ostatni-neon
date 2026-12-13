@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
-<title>Last Neon BETA 2.0 — gra 3D w czasie rzeczywistym</title>
+<title>Last Neon BETA 2.1 — gra 3D w czasie rzeczywistym</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin:0; padding:0; height:100%; height:100dvh; width:100%; width:100dvw; overflow:hidden; overscroll-behavior:none; background:#0b1c26; }
@@ -1248,6 +1248,51 @@ input[type=range]{accent-color:#f5f5f7}
 #gameLogoScreen .glBeta{padding:4px 16px;border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.12);color:#fff;font-weight:900;letter-spacing:.3em;font-size:13px;border-radius:99px}
 </style>
 
+<style id="access-gate">
+/* ===== PRYWATNY DOSTĘP BETA 2.1 =====
+   Ekran kodu dostępu pokazuje się jako pierwszy po otwarciu linku
+   i zasłania menu oraz grę, dopóki kod nie zostanie wpisany.
+   Styl gry: monochromatyczny, przezroczysty, ścięte rogi. */
+#accessGate{position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;
+  padding:16px;background:rgba(4,4,6,.82);backdrop-filter:blur(10px) grayscale(.6)}
+#accessGate.gone{display:none}
+#accessCard{width:min(400px,94%);padding:26px 24px 22px;text-align:center;color:#f7f7f9;
+  background:linear-gradient(165deg,rgba(34,34,40,.62),rgba(10,10,12,.72));
+  border:1.5px solid rgba(255,255,255,.55);border-radius:4px;
+  clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);
+  box-shadow:0 18px 50px rgba(0,0,0,.6)}
+#accessCard.shake{animation:accessShake .4s ease}
+@keyframes accessShake{0%,100%{transform:none}25%{transform:translateX(-7px)}55%{transform:translateX(6px)}80%{transform:translateX(-3px)}}
+@media (prefers-reduced-motion:reduce){#accessCard.shake{animation:none}}
+#accessCard .accessLock{width:34px;height:34px;margin:0 auto 8px;color:#e8e8ee;opacity:.92}
+#accessCard .accessGame{font-size:clamp(24px,7vmin,34px);font-weight:900;letter-spacing:.16em;line-height:1.05}
+#accessCard .accessBeta{display:inline-block;margin-top:9px;padding:4px 14px;border:1px solid rgba(255,255,255,.6);
+  background:rgba(255,255,255,.12);border-radius:99px;font-size:12px;font-weight:900;letter-spacing:.28em}
+#accessCard h2{margin:16px 0 6px;font-size:18px;letter-spacing:.08em}
+#accessCard p{margin:0 0 14px;font-size:13.5px;line-height:1.5;color:#c4c4cc}
+#accessInputWrap{display:flex;gap:8px}
+#accessInput{flex:1;min-width:0;min-height:50px;padding:10px 12px;text-align:center;
+  font-size:19px;font-weight:800;letter-spacing:.3em;text-transform:uppercase;
+  background:rgba(8,8,10,.85);border:1.5px solid rgba(255,255,255,.55);color:#fff;border-radius:3px}
+#accessInput:focus{outline:2px solid rgba(255,255,255,.85);outline-offset:1px}
+#accessShow{flex:none;min-height:50px;padding:0 13px;border-radius:3px;font-weight:800;font-size:13px;
+  background:rgba(255,255,255,.1);border:1.5px solid rgba(255,255,255,.45);color:#f7f7f9}
+#accessMsg{min-height:20px;margin:9px 0 2px;font-size:13px;font-weight:700;color:#e8e8ee}
+#accessBtn{width:100%;min-height:50px;margin-top:6px;border:none;border-radius:3px;
+  background:linear-gradient(180deg,#ffffff,#bdbdc6);color:#101013;font-size:16px;font-weight:900;letter-spacing:.04em}
+#accessBtn:active{transform:scale(.985)}
+#accessCard .accessNote{margin:12px 0 0;font-size:11.5px;color:#9a9aa2}
+@media (max-height:500px){
+  #accessCard{padding:14px 20px 12px}
+  #accessCard .accessLock{display:none}
+  #accessCard .accessGame{font-size:23px}
+  #accessCard .accessBeta{margin-top:5px;padding:2px 11px;font-size:10.5px}
+  #accessCard h2{margin:9px 0 3px;font-size:16px}
+  #accessCard p{margin-bottom:9px;font-size:12.5px}
+  #accessInput,#accessShow,#accessBtn{min-height:44px}
+  #accessCard .accessNote{margin-top:8px}
+}
+</style>
 <style id="notify-controls">
 :root{--ctl-scale:1;--ctl-opacity:.92}
 /* stary pojedynczy pasek wypowiedzi zastępuje kolejka powiadomień */
@@ -1471,7 +1516,7 @@ html.landscape-layout #camModeBtn{height:max(44px,calc(44px*var(--ctl-scale)))}
 </div>
 
 <div class="plate" id="start">
-  <h1><span class="presenter">Amazing Legacy prezentuje · Meta Universum</span>Last <span>Neon</span> <span class="betaBadge">BETA 2.0</span></h1>
+  <h1><span class="presenter">Amazing Legacy prezentuje · Meta Universum</span>Last <span>Neon</span> <span class="betaBadge">BETA 2.1</span></h1>
   <p><b>Meta Universum</b> to ogólna nazwa całego świata gry — w przyszłości wiele światów, a <b>Last Neon</b> jest pierwszym z nich. NEON, bóg tego świata, ma własny rdzeń i Dom NEON-a w Bielsku-Białej: analizuje Twoje czyny i dostraja fabułę na bieżąco, więc los każdego gracza jest inny — możesz być niewinny i czysty albo winny i nieczysty. Neonowa postapokalipsa z magią w klimacie MMORPG, którą budujemy razem: eksploruj pustkowia po upadku cywilizacji z ocalałymi NPC, przeszukuj ruiny i wraki, zbieraj złom, craftuj artefakty, rzucaj zaklęcia i zarabiaj monety. Pilnuj zdrowia i głodu — nocą wychodzą zmutowane wilki, a neon i runy świecą w ruinach. Mózg NEON-a <b>Q-BRAIN 4D</b> liczy świat jako przestrzeń 3D plus <b>czas jako zmienną obliczeniową</b> — słońce, noc i wydarzenia działają według Twojego zegara, a NEON projektuje przyszłość na pokolenia w przód.</p>
   <div class="dims">
     <span class="dim">Meta Universum — pierwszy świat</span><span class="dim">Postapokalipsa + neon + magia</span>
@@ -1481,14 +1526,14 @@ html.landscape-layout #camModeBtn{height:max(44px,calc(44px*var(--ctl-scale)))}
     <span class="dim" id="startClock">--:--</span>
   </div>
   <button id="playBtn" type="button">Graj</button>
-  <div id="accountLine">Konto gracza · BETA 2.0 (beta lokalna)</div>
+  <div id="accountLine">Konto gracza · BETA 2.1 (beta lokalna)</div>
   <div id="saveRow">
     <button id="saveBtn" type="button">Zapisz postęp</button>
     <button id="loadBtn" type="button">Wczytaj zapis</button>
     <button id="newSaveBtn" type="button">Nowy zapis</button>
     <button id="settingsBtn" type="button">Ustawienia</button>
     <button id="fullscreenBtn" type="button">⛶ Pełny ekran</button>
-    <button id="whatsNewBtn" type="button">Co nowego w Beta 2.0</button>
+    <button id="whatsNewBtn" type="button">Co nowego w Beta 2.1</button>
   </div>
   <div id="downloadWrap">
     <button id="downloadBtn" type="button">Pobierz grę jako plik HTML (działa bez serwera)</button>
@@ -1563,7 +1608,7 @@ html.landscape-layout #camModeBtn{height:max(44px,calc(44px*var(--ctl-scale)))}
 </svg>
   <div class="titleStudio">Amazing Legacy prezentuje · Meta Universum</div>
   <h1 class="titleName">LAST <span>NEON</span></h1>
-  <div class="titleBeta">BETA 2.0</div>
+  <div class="titleBeta">BETA 2.1</div>
   <svg class="titleHouse" viewBox="0 0 560 120" aria-hidden="true">
     <rect x="60" y="52" width="440" height="52" fill="#0a2226"/>
     <path d="M44 54 L516 54 L492 34 L70 34 Z" fill="#12363b"/>
@@ -1648,7 +1693,7 @@ html.landscape-layout #camModeBtn{height:max(44px,calc(44px*var(--ctl-scale)))}
 
 <div class="uiScreen" id="settingsScreen" aria-label="Ustawienia gry Last Neon">
   <div class="setHead">
-    <h2 id="settingsTitle">⚙ Ustawienia <span class="betaBadge">BETA 2.0</span></h2>
+    <h2 id="settingsTitle">⚙ Ustawienia <span class="betaBadge">BETA 2.1</span></h2>
     <div class="spacer"></div>
     <button id="cloudBtn" type="button">☁ Zapisz w chmurze</button>
     <button id="cloudImportBtn" type="button" aria-label="Wczytaj zapis z pliku">⬇ Wczytaj zapis</button>
@@ -1698,7 +1743,7 @@ html.landscape-layout #camModeBtn{height:max(44px,calc(44px*var(--ctl-scale)))}
       <div class="setRow"><label>Wielkość sterowania dotykowego</label><div class="sliderRow"><input type="range" id="setCtlScale" min="70" max="140" step="5" aria-label="Wielkość sterowania dotykowego"><span class="sliderVal" id="setCtlScaleVal">100</span></div></div>
       <div class="setRow"><label>Przezroczystość sterowania</label><div class="sliderRow"><input type="range" id="setCtlOpacity" min="35" max="100" step="5" aria-label="Przezroczystość sterowania"><span class="sliderVal" id="setCtlOpacityVal">90</span></div></div>
     </div>
-    <p class="setNote">HUD jak w mobilnym survivalu: tracker zadań po lewej, okrągła minimapa z kompasem w prawym górnym rogu, akcje po prawej, hotbar na dole, celownik na środku. Sterowanie: joystick w lewym dolnym rogu, przyciski akcji w prawym, kamera przeciąganiem prawej połowy ekranu — ruch, kamera i akcja działają jednocześnie (multitouch). Powiadomienia układają się w kolejkę nad hotbarem, a ich historię otworzysz przyciskiem przy trackerze zadań.</p>
+    <p class="setNote">HUD w rozłącznych strefach bez nakładania: cienkie paski zdrowia, głodu, energii i many w lewym górnym rogu, jednolinijkowy tracker zadań pod nimi (stuknij, aby rozwinąć szczegóły, zasoby, zegar i historię powiadomień), mała okrągła minimapa w prawym górnym rogu, jedno powiadomienie naraz na górze-środku, joystick w lewym dolnym rogu, przyciski akcji i narzędzi w prawym dolnym rogu, hotbar na dole-środku, a dialogi Echo i NEON-a jednym paskiem nad hotbarem. Interfejs znika sam po 4 sekundach bezczynności i pojawia się po dotknięciu ekranu. Panele otwierają się jako pełnoekranowe nakładki modalne — HUD wtedy znika i nigdy nie ma dwóch paneli naraz.</p>
   </div>
   <div class="setSection" data-cat="czulosc">
     <h3>Czułość</h3>
@@ -1787,10 +1832,115 @@ html.landscape-layout #camModeBtn{height:max(44px,calc(44px*var(--ctl-scale)))}
 </svg>
     <div class="splashStudio">AMAZING <span>LEGACY</span></div>
     
-    <div class="splashGame"><span class="splashBeta">BETA</span></div>
+    <div class="splashGame"><span class="splashBeta">BETA 2.1</span></div>
     <div class="splashBar" aria-hidden="true"><div></div></div>
   </div>
 </div>
+
+<div id="accessGate" data-access-hash="higcyt7" role="dialog" aria-modal="true" aria-label="Last Neon Beta 2.1 — kod dostępu">
+  <div id="accessCard">
+    <svg class="accessLock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1.8" fill="currentColor" stroke="none"/></svg>
+    <div class="accessGame">LAST NEON</div>
+    <div class="accessBeta">BETA 2.1</div>
+    <h2>Kod dostępu</h2>
+    <p>Ta wersja gry jest prywatna.<br>Wpisz kod dostępu, aby wejść.</p>
+    <div id="accessInputWrap">
+      <input id="accessInput" type="password" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Kod dostępu">
+      <button id="accessShow" type="button" aria-label="Pokaż wpisany kod">Pokaż</button>
+    </div>
+    <div id="accessMsg" role="status" aria-live="polite"></div>
+    <button id="accessBtn" type="button">Wejdź do gry</button>
+    <p class="accessNote">Kod zostanie zapamiętany na tym urządzeniu.</p>
+  </div>
+</div>
+<script>
+/* ===== Prywatny dostęp Beta 2.1 =====
+   Po otwarciu linku najpierw pokazuje się ekran kodu dostępu; bez
+   poprawnego kodu nie da się wejść do menu ani gry (ekran zasłania
+   wszystko, a klawiatura gry jest zablokowana). Poprawny kod jest
+   zapamiętywany na urządzeniu, więc kolejne otwarcia wpuszczają od razu.
+   Kod startowy jest zapisany tylko jako skrót (hash) w atrybucie
+   data-access-hash. Marcus po zalogowaniu jako admin może zmienić kod
+   w ustawieniach admina (window.__setAccessCode): nowy skrót trafia do
+   pamięci urządzenia i do atrybutu, więc plik gry pobrany po zmianie
+   też wymaga nowego kodu. Sekwencja logotypów rusza dopiero po
+   odblokowaniu (window.__beginSplash). */
+(function(){
+"use strict";
+var LS_HASH="lastNeon.accessCodeHash.v1", LS_OK="lastNeon.accessUnlocked.v1";
+var gate=document.getElementById("accessGate");
+var card=document.getElementById("accessCard");
+var input=document.getElementById("accessInput");
+var msg=document.getElementById("accessMsg");
+if(!gate||!input) { window.__accessGranted=true; return; }
+function hashCode(p){ var h=5381; for(var i=0;i<p.length;i++) h=((h<<5)+h+p.charCodeAt(i))>>>0; return "h"+h.toString(36); }
+function norm(v){ return (v||"").trim().toUpperCase().replace(/\s+/g,""); }
+function currentHash(){
+  try{ return localStorage.getItem(LS_HASH)||gate.getAttribute("data-access-hash"); }
+  catch(e){ return gate.getAttribute("data-access-hash"); }
+}
+function remembered(){
+  try{ return !!currentHash()&&localStorage.getItem(LS_OK)===currentHash(); }
+  catch(e){ return false; }
+}
+window.__accessGranted=remembered();
+window.__setAccessCode=function(code){
+  var c=norm(code);
+  if(c.length<4) return "Kod dostępu musi mieć co najmniej 4 znaki.";
+  var h=hashCode(c);
+  try{ localStorage.setItem(LS_HASH,h); localStorage.setItem(LS_OK,h); }catch(e){}
+  gate.setAttribute("data-access-hash",h);
+  window.__accessGranted=true;
+  return "";
+};
+if(window.__accessGranted){
+  gate.classList.add("gone");
+  gate.setAttribute("aria-hidden","true");
+  return;
+}
+document.body.classList.add("access-locked");
+function unlock(){
+  window.__accessGranted=true;
+  document.body.classList.remove("access-locked");
+  gate.classList.add("gone");
+  gate.setAttribute("aria-hidden","true");
+  if(typeof window.__beginSplash==="function") window.__beginSplash();
+}
+function submit(){
+  var c=norm(input.value);
+  if(!c){ msg.textContent="Wpisz kod dostępu."; input.focus(); return; }
+  if(hashCode(c)===currentHash()){
+    try{ localStorage.setItem(LS_OK,currentHash()); }catch(e){}
+    msg.textContent="";
+    unlock();
+  }else{
+    msg.textContent="Nieprawidłowy kod dostępu.";
+    input.value="";
+    if(card){ card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake"); }
+    input.focus();
+  }
+}
+document.getElementById("accessBtn").addEventListener("click",submit);
+var showBtn=document.getElementById("accessShow");
+showBtn.addEventListener("click",function(){
+  var show=input.type==="password";
+  input.type=show?"text":"password";
+  showBtn.textContent=show?"Ukryj":"Pokaż";
+  input.focus();
+});
+input.addEventListener("keydown",function(e){
+  if(e.key==="Enter") submit();
+  e.stopPropagation();
+});
+/* bez kodu klawiatura nie steruje grą ani menu w tle */
+document.addEventListener("keydown",function(e){
+  if(window.__accessGranted||e.target===input) return;
+  e.preventDefault();
+  e.stopPropagation();
+},true);
+setTimeout(function(){ if(!window.__accessGranted) input.focus(); },350);
+})();
+</script>
 <script>
 /* Ekran startowy Amazing Legacy: pokazuje się przed menu gry i sam znika
    po kilku sekundach; dotknięcie lub klawisz przechodzi do menu od razu.
@@ -1809,11 +1959,20 @@ html.landscape-layout #camModeBtn{height:max(44px,calc(44px*var(--ctl-scale)))}
     if(typeof window.__afterSplash==="function") window.__afterSplash();
     splash.setAttribute("aria-hidden","true");
   }
-  var timer=setTimeout(dismiss,3200);
-  splash.addEventListener("pointerdown",function(){ clearTimeout(timer); dismiss(); });
-  document.addEventListener("keydown",function(e){
-    if(!done&&(e.key==="Enter"||e.key===" ")){ clearTimeout(timer); dismiss(); }
-  });
+  /* sekwencja startowa rusza dopiero po wpisaniu kodu dostępu Beta 2.1;
+     ekran kodu wywołuje window.__beginSplash po odblokowaniu */
+  var begun=false;
+  function begin(){
+    if(begun) return;
+    begun=true;
+    var timer=setTimeout(dismiss,3200);
+    splash.addEventListener("pointerdown",function(){ clearTimeout(timer); dismiss(); });
+    document.addEventListener("keydown",function(e){
+      if(!done&&(e.key==="Enter"||e.key===" ")){ clearTimeout(timer); dismiss(); }
+    });
+  }
+  window.__beginSplash=begin;
+  if(window.__accessGranted!==false) begin();
 })();
 </script>
 
@@ -7390,7 +7549,7 @@ var speechTimer=null; /* zgodność ze starszym kodem czyszczącym timer */
    sterowania. Krytyczne wyprzedzają kolejkę i są wyraźniejsze. Każde
    znika samo po czasie (pasek postępu), a historia jest do przejrzenia
    przyciskiem „Powiadomienia” przy trackerze zadań. */
-var NOTIFY={queue:[],visible:[],history:[],seq:0,maxVisible:3};
+var NOTIFY={queue:[],visible:[],history:[],seq:0,maxVisible:1};
 window.__notifications=NOTIFY;
 var NOTIFY_KIND={
   critical:{label:"OSTRZEŻENIE",priority:3,ms:9000},
@@ -7525,7 +7684,10 @@ function notify(html,ms,opts){
 }
 window.__notify=notify;
 function say(html, ms, opts){
-  return notify("<b>"+(S.admin?"Echo":"Last Neon")+":</b> "+html, ms, opts);
+  var full="<b>"+(S.admin?"Echo":"Last Neon")+":</b> "+html;
+  if(document.body.classList.contains("playing")&&typeof window.__dialogue==="function")
+    return window.__dialogue(full, ms);
+  return notify(full, ms, opts);
 }
 /* przyciski akcji reagują na dotknięcie (multitouch: ruch + kamera +
    akcja jednocześnie), klik z klawiatury działa jak dotychczas */
@@ -9752,7 +9914,10 @@ var NEON={
   offerAt:0, stealCoreAt:0, listenAt:0, greetAt:0
 };
 function neonSay(html,ms){
-  return notify("<b>NEON · bóg Meta Universum:</b> "+html, ms, {kind:"neon"});
+  var full="<b>NEON · bóg Meta Universum:</b> "+html;
+  if(document.body.classList.contains("playing")&&typeof window.__dialogue==="function")
+    return window.__dialogue(full, ms);
+  return notify(full, ms, {kind:"neon"});
 }
 function moralPathOf(m){
   return m>=25?"czysty":m<=-25?"winny":"rozdroze";
@@ -14478,7 +14643,7 @@ else setTimeout(__initNeonWorldLayer,60);
     });
   }
   var beta=document.querySelector(".titleBeta");
-  if(beta) beta.textContent="BETA 2.0";
+  if(beta) beta.textContent="BETA 2.1";
   var keys=document.querySelector("#start .keys");
   /* opcje admina nie są opisywane na ekranie gracza */
 })();
@@ -14700,7 +14865,7 @@ window.__corpses=BRAIN.corpses;
 <div id="gameLogoScreen" aria-label="Last Neon">
   <div id="gameLogoMark"></div>
   <div class="glName">LAST NEON</div>
-  <div class="glBeta">BETA</div>
+  <div class="glBeta">BETA 2.1</div>
 </div>
 <script>
 /* ===== Ukryte logowanie admina + sekwencja logotypów =====
@@ -14838,6 +15003,31 @@ function mountAdminUI(){
     hintRow.querySelector("#adminCodeReset").addEventListener("click",function(){
       try{ localStorage.removeItem(LS_CODE); }catch(e){}
       say("Kod admina wyczyszczony. Przytrzymaj logo na ekranie tytułowym, aby ustalić nowy.");
+    });
+  }
+  /* kod dostępu Beta 2.1 — zmiana tylko dla Marcusa po zalogowaniu admina */
+  if(personal&&!document.getElementById("accessCodeRow")){
+    var accessRow=document.createElement("div");
+    accessRow.className="setRow"; accessRow.id="accessCodeRow";
+    accessRow.innerHTML="<label>Kod dostępu Beta 2.1 (tylko Marcus)</label>"+
+      "<div style=\"font-size:13px;line-height:1.45\">Gra otwiera się tylko po wpisaniu kodu dostępu. "+
+      "Ustal nowy kod i przekaż go wyłącznie osobom, którym udostępniasz link."+
+      "<div style=\"display:flex;gap:8px;margin-top:8px;flex-wrap:wrap\">"+
+      "<input type=\"text\" id=\"accessCodeNew\" maxlength=\"24\" autocomplete=\"off\" autocapitalize=\"characters\" spellcheck=\"false\" placeholder=\"Nowy kod dostępu\" aria-label=\"Nowy kod dostępu Beta 2.1\" "+
+      "style=\"flex:1;min-width:150px;min-height:44px;padding:8px 11px;border-radius:3px;background:rgba(8,8,10,.85);border:1px solid rgba(255,255,255,.5);color:#fff;font-weight:800;letter-spacing:.12em;text-transform:uppercase\">"+
+      "<button type=\"button\" id=\"accessCodeChange\" style=\"min-height:44px;padding:8px 14px;border-radius:3px;background:linear-gradient(180deg,#ffffff,#bdbdc6);border:none;color:#101013;font-weight:900\">Zmień kod dostępu</button></div>"+
+      "<div id=\"accessCodeMsg\" role=\"status\" aria-live=\"polite\" style=\"margin-top:7px;font-size:12.5px\"></div></div>";
+    personal.appendChild(accessRow);
+    accessRow.querySelector("#accessCodeChange").addEventListener("click",function(){
+      var field=accessRow.querySelector("#accessCodeNew");
+      var note=accessRow.querySelector("#accessCodeMsg");
+      var err=(typeof window.__setAccessCode==="function")
+        ?window.__setAccessCode(field.value)
+        :"Nie udało się zmienić kodu w tej przeglądarce.";
+      if(err){ note.textContent=err; return; }
+      field.value="";
+      note.textContent="Kod dostępu zmieniony. Nowy kod obowiązuje od teraz na tym urządzeniu i w pliku gry pobranym po zmianie.";
+      say("<b>Kod dostępu Beta 2.1 zmieniony.</b> Przekaż nowy kod tylko osobom, którym udostępniasz link do gry.",7000);
     });
   }
   if(typeof refreshHud==="function") refreshHud();
@@ -18282,12 +18472,19 @@ border:1px solid rgba(255,255,255,.6);display:table;margin:10px auto 4px;padding
 #whatsNewClose{display:block;margin:22px auto 0;padding:12px 38px;min-height:48px;border:none;border-radius:3px;
 background:linear-gradient(180deg,#ffffff,#bdbdc6);color:#101013;font-weight:900;font-size:15px;cursor:pointer}
 </style>
-<div id="whatsNewWrap" role="dialog" aria-modal="true" aria-label="Co nowego w Beta 2.0">
+<div id="whatsNewWrap" role="dialog" aria-modal="true" aria-label="Co nowego w Beta 2.1">
   <div id="whatsNewCard">
     <div class="wnStudio">AMAZING LEGACY · META UNIVERSUM</div>
     <h2>LAST NEON</h2>
-    <div class="wnVer">BETA 2.0</div>
-    <h3>GRAFIKA — DZISIEJSZY STANDARD AAA</h3>
+    <div class="wnVer">BETA 2.1</div>
+    <h3>NOWOŚCI BETA 2.1</h3>
+    <ul>
+      <li><b>Sprywatyzowany dostęp</b> — gra otwiera się tylko po wpisaniu kodu dostępu Beta 2.1; bez kodu nie da się wejść do menu ani gry. Kod jest zapamiętywany na urządzeniu, a Marcus może go zmienić w ustawieniach admina.</li>
+      <li><b>Interfejs zmniejszony do minimum absolutnego</b> — cienkie paski zdrowia, głodu, energii i many w rogu, mała minimapa, tracker zadań w jednej linijce oraz małe, półprzezroczyste joystick i przyciski akcji. Maksimum ekranu dla świata gry.</li>
+      <li><b>Auto-ukrywanie HUD</b> — interfejs znika sam po 4 sekundach bezczynności i pojawia się po dotknięciu ekranu.</li>
+      <li><b>Strefy bez nakładania</b> — paski stanu i tracker zadań w lewym górnym rogu, minimapa w prawym górnym, jedno powiadomienie naraz na górze-środku (historia w rozwiniętym trackerze), joystick i przyciski akcji w dolnych rogach, hotbar na dole-środku, dialogi Echo i NEON-a jednym paskiem nad hotbarem. Panele są pełnoekranowymi nakładkami modalnymi i ukrywają HUD; środek ekranu zawsze wolny.</li>
+    </ul>
+    <h3>GRAFIKA BETA 2.0 — DZISIEJSZY STANDARD AAA</h3>
     <ul>
       <li><b>Realistyczna oprawa</b> jak współczesne gry mobilne AAA: materiały PBR, naturalne światło i miękkie cienie słońca i księżyca.</li>
       <li>Teren wysp z górami, klifami, plażami i dolinami; tekstury HD betonu, rdzy, skał i trawy z mapami normalnych i roughness, mieszane wg wysokości i nachylenia.</li>
@@ -18332,7 +18529,487 @@ document.getElementById("whatsNewClose").addEventListener("click",function(){
   wrap.classList.remove("open");
 });
 wrap.addEventListener("pointerdown",function(e){ if(e.target===wrap) wrap.classList.remove("open"); });
-window.__version="BETA 2.0";
+window.__version="BETA 2.1";
+})();
+</script>
+
+<style id="hud-minimal">
+/* ===== HUD: MINIMUM ABSOLUTNE (Beta 2.1) =====
+   Maksimum ekranu dla świata gry: cienkie paski stanu w rogu, mała
+   minimapa, tracker zadań w jednej linijce, małe półprzezroczyste
+   sterowanie i dyskretne powiadomienia. Cały HUD znika sam po kilku
+   sekundach bezczynności (body.hud-idle) i wraca po dotknięciu ekranu.
+   Powiadomienia i kontekstowe przyciski (port, ciało) zostają widoczne. */
+#resources,#survival,#minimapWrap,#quest,#controls,#leftDock,#chatBar,#hotbar,
+#team,#brainBtn,#arsenalBtn,#bigMapBtn,#biomeChip,#microQuest,#crosshair{
+  transition:opacity .6s ease}
+body.hud-idle #resources,body.hud-idle #survival,body.hud-idle #minimapWrap,
+body.hud-idle #quest,body.hud-idle #controls,body.hud-idle #leftDock,
+body.hud-idle #chatBar,body.hud-idle #hotbar,body.hud-idle #team,
+body.hud-idle #brainBtn,body.hud-idle #arsenalBtn,body.hud-idle #bigMapBtn,
+body.hud-idle #biomeChip,body.hud-idle #microQuest,body.hud-idle #crosshair{
+  opacity:0!important;pointer-events:none!important}
+body.hud-idle #controls button,body.hud-idle #leftDock .dockBtn,
+body.hud-idle #hotbar .hbSlot{pointer-events:none!important}
+@media (prefers-reduced-motion:reduce){
+  #resources,#survival,#minimapWrap,#quest,#controls,#leftDock,#chatBar,#hotbar,
+  #team,#brainBtn,#arsenalBtn,#bigMapBtn,#biomeChip,#microQuest,#crosshair{transition:none}}
+/* wspólna, ledwie widoczna płytka HUD */
+#resBar,#clock,#survival,#quest,#minimapWrap,#team{
+  background:rgba(6,6,8,.30);border:1px solid rgba(255,255,255,.14);
+  border-radius:7px;backdrop-filter:blur(4px);box-shadow:none}
+/* górna krawędź: zasoby i sam zegar, bez opisów */
+#resources{top:6px;left:max(6px,env(safe-area-inset-left,0px));right:max(6px,env(safe-area-inset-right,0px));gap:5px}
+html.landscape-layout #resources{top:6px;left:max(6px,env(safe-area-inset-left,0px));right:max(6px,env(safe-area-inset-right,0px))}
+#resBar{padding:2px 4px;gap:1px}
+.res{font-size:9.5px;padding:1px 4px 1px 2px;gap:2px;background:transparent}
+.res svg{width:10px;height:10px}
+#clock{padding:2px 6px;width:auto}
+html.landscape-layout #clock{width:auto;padding:2px 6px}
+#clockTime{font-size:11px;letter-spacing:.04em}
+html.landscape-layout #clockTime{font-size:11px}
+#clockPhase,#clockWorld,#clockTemp,#clockMeta,#previewBtn,#fullscreenHudBtn{display:none!important}
+#settingsHudBtn,#adminBtn{display:inline-block;width:auto;margin:2px 0 0 3px;padding:1px 5px;
+  font-size:8.5px;min-height:19px;line-height:1.2;vertical-align:top;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.3);border-radius:5px;color:#f5f5f7}
+html.landscape-layout #settingsHudBtn,html.landscape-layout #adminBtn{width:auto;margin:2px 0 0 3px;padding:1px 5px;font-size:8.5px;min-height:19px}
+/* lewy górny róg: tylko cienkie paski stanu */
+#survival{top:34px;left:max(6px,env(safe-area-inset-left,0px));width:132px;padding:5px 7px}
+html.landscape-layout #survival{top:34px;left:max(6px,env(safe-area-inset-left,0px));width:132px;padding:5px 7px}
+#survivalName,#regionLabel,#xpText,#income,#moralPath{display:none!important}
+#levelBox{padding:0 0 3px}
+#levelBox .lv{font-size:8.5px;letter-spacing:.05em;opacity:.9}
+#xpTrack{height:2px;margin-top:2px}
+.barRow{margin-top:3px;gap:5px;font-size:8.5px}
+.barRow .barLabel{width:36px;opacity:.92}
+html.landscape-layout .barRow .barLabel{width:36px}
+.barTrack{height:4px;border:none;background:rgba(255,255,255,.18)}
+html.landscape-layout .barTrack{height:4px}
+.barNum{width:20px;font-size:8.5px;opacity:.92}
+/* tracker zadań: jedna linijka */
+#quest{top:126px;left:max(6px,env(safe-area-inset-left,0px));width:196px;max-width:196px;padding:4px 7px;pointer-events:none}
+html.landscape-layout #quest{top:126px;left:max(6px,env(safe-area-inset-left,0px));width:196px;max-height:none;padding:4px 7px}
+#questHead,#questProg,#eventQuest,#fateInfo,#evoInfo,#quest .qLabel2{display:none!important}
+#questText{font-size:11px;font-weight:700;margin:0;line-height:1.25;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px #000}
+html.landscape-layout #questText{font-size:11px}
+#questTrack{height:2px;margin-top:3px}
+/* mała minimapa w prawym górnym rogu */
+#minimapWrap{top:34px;right:max(6px,env(safe-area-inset-right,0px));left:auto;padding:2px;border-radius:50%}
+html.landscape-layout #minimapWrap{top:34px;right:max(6px,env(safe-area-inset-right,0px));left:auto;padding:2px}
+#minimap{width:52px;height:52px}
+html.landscape-layout #minimap{width:52px;height:52px}
+#arsenalBtn{top:94px;right:max(6px,env(safe-area-inset-right,0px));padding:3px 7px;min-height:25px;font-size:9px;opacity:.75}
+html.landscape-layout #arsenalBtn{top:94px;padding:3px 7px;min-height:25px;font-size:9px}
+#bigMapBtn{top:124px!important;right:max(6px,env(safe-area-inset-right,0px))!important;
+  padding:3px 7px!important;min-height:25px;font-size:9px!important;opacity:.75;
+  background:rgba(10,10,12,.45)!important;border:1px solid rgba(255,255,255,.35)!important;color:#f5f5f7!important}
+#biomeChip{top:154px!important;right:max(6px,env(safe-area-inset-right,0px))!important;
+  max-width:120px;padding:2px 6px!important;font-size:8.5px!important;opacity:.8;
+  background:rgba(10,10,12,.4)!important;border:1px solid rgba(255,255,255,.2)!important}
+#brainBtn{top:30px;padding:3px 9px;min-height:25px;font-size:9.5px;opacity:.8}
+html.landscape-layout #brainBtn{top:30px;padding:3px 9px;min-height:25px;font-size:9.5px}
+#microQuest{bottom:calc(96px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  left:max(6px,env(safe-area-inset-left,0px));max-width:190px;padding:4px 8px;
+  font-size:10.5px;background:rgba(8,8,10,.42);border-color:rgba(255,255,255,.25)}
+html.landscape-layout #microQuest{bottom:calc(88px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));max-width:180px;font-size:10px;padding:4px 8px}
+/* drużyna Echo: mały panel przy joysticku */
+#team{left:calc(max(6px,env(safe-area-inset-left,0px)) + 82px);
+  bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  width:126px;padding:5px 7px}
+html.landscape-layout #team{left:calc(max(6px,env(safe-area-inset-left,0px)) + 82px);
+  bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:126px;padding:5px 7px}
+#teamHead{font-size:10px}
+#teamBtns{gap:3px;margin-top:5px}
+.teamBtn{min-height:26px;padding:3px 1px;font-size:9.5px}
+/* sterowanie: małe i półprzezroczyste, pełna widoczność pod palcem */
+#controls{padding:0 max(8px,env(safe-area-inset-right,0px))
+  calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))
+  max(8px,env(safe-area-inset-left,0px))}
+html.landscape-layout #controls{padding:0 max(8px,env(safe-area-inset-right,0px))
+  calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))
+  max(8px,env(safe-area-inset-left,0px))}
+#joy{width:calc(74px*var(--ctl-scale));height:calc(74px*var(--ctl-scale));
+  background:rgba(8,8,10,.26);border:1.5px solid rgba(255,255,255,.3)}
+html.landscape-layout #joy{width:calc(74px*var(--ctl-scale));height:calc(74px*var(--ctl-scale))}
+#joyKnob{width:calc(32px*var(--ctl-scale));height:calc(32px*var(--ctl-scale));opacity:.85}
+html.landscape-layout #joyKnob{width:calc(32px*var(--ctl-scale));height:calc(32px*var(--ctl-scale))}
+#actions{gap:5px}
+.btnRow{gap:5px}
+#actions button,#leftDock .dockBtn{opacity:calc(var(--ctl-opacity)*.62)}
+#actions button:active,#actions button.held,#leftDock .dockBtn:active{opacity:1}
+.roundBtn{width:calc(39px*var(--ctl-scale));height:calc(39px*var(--ctl-scale));
+  min-height:39px;font-size:8px;background:rgba(8,8,10,.4);border:1.5px solid rgba(255,255,255,.32)}
+html.landscape-layout .roundBtn{width:calc(39px*var(--ctl-scale));height:calc(39px*var(--ctl-scale))}
+.roundBtn svg{width:13px;height:13px}
+#spellBtn,#attackBtn{width:calc(45px*var(--ctl-scale));height:calc(45px*var(--ctl-scale));
+  min-height:45px;font-size:9.5px}
+html.landscape-layout #spellBtn,html.landscape-layout #attackBtn{
+  width:calc(45px*var(--ctl-scale));height:calc(45px*var(--ctl-scale))}
+#collectBtn{width:calc(53px*var(--ctl-scale));height:calc(53px*var(--ctl-scale));
+  min-height:53px;font-size:10.5px;padding:4px}
+html.landscape-layout #collectBtn{width:calc(53px*var(--ctl-scale));height:calc(53px*var(--ctl-scale))}
+#camModeBtn{height:calc(37px*var(--ctl-scale));min-width:66px;min-height:37px;
+  padding:0 9px;font-size:10.5px;gap:5px;background:rgba(8,8,10,.42)}
+html.landscape-layout #camModeBtn{height:calc(37px*var(--ctl-scale));min-width:66px;padding:0 9px;font-size:10.5px}
+#camModeBtn svg{width:14px;height:14px}
+.camModeText small{display:none}
+#eatBtn,#buildBtn{height:calc(35px*var(--ctl-scale));min-height:35px;padding:0 11px;font-size:10px}
+html.landscape-layout #eatBtn,html.landscape-layout #buildBtn{height:calc(35px*var(--ctl-scale));padding:0 11px;font-size:10px}
+#leftDock{left:max(6px,env(safe-area-inset-left,0px));
+  bottom:calc(88px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));gap:5px}
+.dockBtn{width:calc(39px*var(--ctl-scale));height:calc(39px*var(--ctl-scale));
+  min-height:39px;font-size:8px;background:rgba(8,8,10,.4)}
+.dockBtn svg{width:15px;height:15px}
+/* hotbar i czat: wąskie paski przy dolnej krawędzi */
+#hotbar{bottom:calc(6px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  gap:3px;padding:3px;border-radius:9px;background:rgba(5,5,7,.38);border-color:rgba(255,255,255,.18)}
+.hbSlot{width:29px;height:33px;min-height:33px;padding:2px 1px 8px;border-radius:7px;
+  background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.2)}
+.hbSlot svg{width:16px;height:16px}
+.hbName{display:none}
+.hbCount{font-size:9.5px;right:3px;bottom:1px}
+#chatBar{left:calc(max(6px,env(safe-area-inset-left,0px)) + 90px);width:min(190px,26%);
+  bottom:calc(48px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+body.admin #chatBar{left:calc(max(6px,env(safe-area-inset-left,0px)) + 222px)}
+#chatLog{font-size:9.5px;max-height:42px;overflow:hidden}
+#chatInput{height:26px;font-size:11px;background:rgba(8,8,10,.42)}
+#chatSend{width:30px;height:26px;min-height:26px;font-size:11px}
+/* powiadomienia: dyskretny, wąski pasek */
+#notifyStack{bottom:calc(92px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  width:min(330px,54vw);gap:4px}
+html.landscape-layout #notifyStack{bottom:calc(86px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:min(320px,44vw)}
+.notifyItem{padding:5px 28px 7px 8px;font-size:11.5px;line-height:1.35;
+  background:rgba(8,8,10,.58);border-color:rgba(255,255,255,.26)}
+.notifyItem.n-critical{font-size:12px}
+.nChip{font-size:8px;padding:0 5px;margin-right:5px}
+.nClose{width:24px;height:24px;min-height:24px;font-size:13px}
+/* przyciski kontekstowe też małe (zostają widoczne przy ukrytym HUD) */
+#boatBtn{bottom:calc(96px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  padding:7px 13px;min-height:38px;font-size:12px;background:rgba(10,10,12,.55)}
+#corpseBtn{padding:7px 13px!important;min-height:38px!important;font-size:12px!important}
+#crosshair{width:16px;height:16px;opacity:.8}
+.floatTxt{font-size:12px}
+</style>
+<script>
+/* ===== HUD znika po bezczynności, wraca po dotknięciu (Beta 2.1) =====
+   Po 4 sekundach bez dotyku/klawisza interfejs gry płynnie znika
+   (body.hud-idle) i cały ekran należy do świata. Dowolne dotknięcie,
+   ruch myszy z wciśniętym przyciskiem albo klawisz budzi HUD z powrotem;
+   pierwsze dotknięcie przy ukrytym HUD tylko go pokazuje — przyciski są
+   wtedy nieklikalne, więc nic nie włącza się przypadkiem. HUD nie znika,
+   gdy otwarty jest panel/dialog, trwa samouczek albo wybór losu, czat ma
+   fokus, albo palec trzyma sterowanie (joystick, kamera, przycisk). */
+(function(){
+"use strict";
+var IDLE_MS=4000;
+var lastActive=Date.now(), pointersDown=0;
+function blockers(){
+  if(!document.body.classList.contains("playing")) return true;
+  if(pointersDown>0) return true;
+  var open=document.querySelector(
+    "#panelWrap.open,#settingsScreen.open,#brainWrap.open,#arsenalWrap.open,"+
+    "#bigMapWrap.open,#notifyHistory.open,#voyageWrap.open,#whatsNewWrap.open,"+
+    "#creditsWrap.open,.uiScreen.open,#choice.show,#tutorial.show");
+  if(open) return true;
+  var ae=document.activeElement;
+  if(ae&&/INPUT|TEXTAREA/.test(ae.tagName)) return true;
+  return false;
+}
+function wake(){
+  lastActive=Date.now();
+  document.body.classList.remove("hud-idle");
+}
+document.addEventListener("pointerdown",function(){ pointersDown++; wake(); },true);
+["pointerup","pointercancel"].forEach(function(ev){
+  document.addEventListener(ev,function(){
+    pointersDown=Math.max(0,pointersDown-1);
+    lastActive=Date.now();
+  },true);
+});
+document.addEventListener("pointermove",function(e){
+  if(e.buttons>0) wake();
+},true);
+document.addEventListener("keydown",wake,true);
+document.addEventListener("wheel",wake,true);
+setInterval(function(){
+  if(document.body.classList.contains("hud-idle")) return;
+  if(Date.now()-lastActive<IDLE_MS) return;
+  if(blockers()){ lastActive=Date.now(); return; }
+  document.body.classList.add("hud-idle");
+},500);
+})();
+</script>
+
+<style id="hud-zones">
+/* ===== HUD: ROZŁĄCZNE STREFY BEZ NAKŁADANIA (Beta 2.1) =====
+   Ekran gry podzielony na strefy, które nigdy na siebie nie nachodzą:
+   lewy górny róg — tylko cienkie paski stanu i jednolinijkowy tracker
+   zadań pod nimi; prawy górny róg — tylko mała okrągła minimapa;
+   góra-środek — tylko jedno powiadomienie naraz (kolejka w tle);
+   lewy dolny róg — tylko joystick; prawy dolny róg — tylko przyciski
+   akcji i narzędzi w jednym łuku; dolny środek — tylko hotbar,
+   a nad nim jeden pasek dialogu Echo/NEON-a. Zasoby, zegar i teren
+   mieszkają w rozwiniętym trackerze zadań (stuknij tracker).
+   Środek ekranu zawsze wolny. Panele otwierają się jako pełnoekranowe
+   nakładki modalne i ukrywają cały HUD; nigdy dwa panele naraz. */
+/* elementy spoza stref znikają z HUD (funkcje przeniesione, patrz skrypt) */
+#resources,#leftDock,#microQuest{display:none!important}
+#chatBar{display:none}
+body.chat-open.playing #chatBar{display:block;left:50%;transform:translateX(-50%);
+  width:min(340px,calc(100% - 520px));min-width:210px;
+  bottom:calc(54px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  padding:6px 8px;background:rgba(8,8,10,.62);border:1px solid rgba(255,255,255,.3);
+  border-radius:9px;backdrop-filter:blur(6px);z-index:44}
+body.chat-open #speech{display:none!important}
+/* lewy górny róg: tylko paski stanu */
+#survival{top:6px}
+html.landscape-layout #survival{top:6px}
+#levelBox{display:none!important}
+#survival .barRow:has(#moralFill){display:none} /* pasek losu — w panelu zadań */
+/* tracker zadań: jedna linijka pod paskami, rozwija się po stuknięciu */
+#quest{top:72px;pointer-events:auto;cursor:pointer;z-index:43}
+html.landscape-layout #quest{top:72px}
+#quest.expanded{width:232px;max-width:232px;max-height:calc(100% - 176px);overflow-y:auto;
+  background:rgba(8,8,10,.78);border-color:rgba(255,255,255,.4)}
+#quest.expanded #questHead{display:flex!important;align-items:center;gap:6px;margin-bottom:4px}
+#quest.expanded #questText{white-space:normal}
+#quest.expanded #questProg,#quest.expanded #eventQuest,
+#quest.expanded #fateInfo,#quest.expanded #evoInfo{display:block!important}
+#quest.expanded #questInfo{display:block}
+#quest.expanded #questProg{font-size:10.5px;margin-top:3px}
+#quest.expanded #eventQuest,#quest.expanded #fateInfo,#quest.expanded #evoInfo{
+  font-size:10.5px!important;margin-top:5px!important;line-height:1.35}
+#notifyHistBtn{min-height:24px;padding:2px 8px;font-size:9.5px}
+#questInfo{display:none;margin-top:8px;padding-top:7px;border-top:1px solid rgba(255,255,255,.2)}
+#questInfo #resBar{position:static;display:flex;flex-wrap:wrap;background:transparent;border:none;padding:0}
+#questInfo #clock{position:static;display:flex;align-items:center;gap:8px;
+  background:transparent;border:none;padding:4px 0 0;text-align:left}
+#questInfo #biomeChip{position:static!important;display:block!important;max-width:none;
+  margin-top:5px;padding:0!important;text-align:left;background:transparent!important;
+  border:none!important;font-size:10px!important;opacity:.9}
+/* prawy górny róg: tylko minimapa */
+#minimapWrap{top:6px}
+html.landscape-layout #minimapWrap{top:6px}
+/* góra-środek: jedno powiadomienie naraz */
+#notifyStack{top:6px;bottom:auto;width:min(340px,calc(100% - 420px));min-width:200px}
+html.landscape-layout #notifyStack{top:6px;bottom:auto;width:min(340px,calc(100% - 420px))}
+/* dolny środek: hotbar, nad nim jeden pasek dialogu */
+#speech{display:none;left:50%;transform:translateX(-50%);z-index:42;
+  width:min(340px,calc(100% - 520px));min-width:210px;max-width:none;
+  bottom:calc(54px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  padding:6px 11px;font-size:11.5px;line-height:1.35;text-align:center;
+  background:rgba(8,8,10,.58);border:1px solid rgba(255,255,255,.3);border-radius:9px;
+  backdrop-filter:blur(6px);pointer-events:auto;cursor:pointer;
+  transition:opacity .6s ease}
+#speech.show{display:block}
+#speech b{color:#fff}
+body.hud-idle #speech{opacity:0!important;pointer-events:none!important}
+#choice,#tutorial{width:min(340px,calc(100% - 520px));min-width:230px;
+  bottom:calc(54px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+html.landscape-layout #choice,html.landscape-layout #tutorial{
+  width:min(340px,calc(100% - 520px));
+  bottom:calc(54px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+#boatBtn,#corpseBtn{bottom:calc(118px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))!important}
+/* prawy dolny róg: jeden łuk przycisków akcji i narzędzi */
+#actions{align-items:flex-end;max-width:252px}
+#utilRow{flex-wrap:wrap;justify-content:flex-end;max-width:252px}
+.utilBtn{height:30px;min-height:30px;min-width:38px;padding:0 9px;border-radius:99px;
+  background:rgba(8,8,10,.45);border:1.5px solid rgba(255,255,255,.34);color:#f5f5f7;
+  font-size:9.5px;font-weight:900;letter-spacing:.03em;backdrop-filter:blur(5px);
+  max-width:104px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#actions .utilBtn{opacity:calc(var(--ctl-opacity)*.72)}
+#actions .utilBtn:active{opacity:1}
+#arsenalBtn,#bigMapBtn,#brainBtn{position:static;transform:none}
+body.playing #arsenalBtn,body.playing #bigMapBtn{display:inline-block}
+#brainBtn{display:none}
+body.playing.admin #brainBtn{display:inline-block}
+#adminBtn{margin:0}
+/* drużyna Echo: zwarta lista komend w łuku akcji (tylko admin) */
+#actions #team{position:static;width:232px;padding:4px 7px;display:none}
+body.playing.admin #actions #team{display:block}
+#actions #team .barRow{display:none}
+#actions #teamBtns{grid-template-columns:repeat(4,1fr);margin-top:4px}
+#actions .teamBtn{min-height:27px;font-size:9px}
+/* węższe ekrany: strefy kurczą się proporcjonalnie, nadal rozłączne */
+@media (max-width:760px){
+  #survival{width:118px}
+  #quest{width:172px;max-width:172px}
+  #quest.expanded{width:216px;max-width:216px}
+  #minimap{width:46px;height:46px}
+  html.landscape-layout #minimap{width:46px;height:46px}
+  #joy{width:calc(64px*var(--ctl-scale));height:calc(64px*var(--ctl-scale))}
+  html.landscape-layout #joy{width:calc(64px*var(--ctl-scale));height:calc(64px*var(--ctl-scale))}
+  .roundBtn{width:calc(32px*var(--ctl-scale));height:calc(32px*var(--ctl-scale));min-height:32px}
+  html.landscape-layout .roundBtn{width:calc(32px*var(--ctl-scale));height:calc(32px*var(--ctl-scale))}
+  #camModeBtn{min-width:50px}
+  html.landscape-layout #camModeBtn{min-width:50px}
+  #actions,#utilRow{max-width:216px}
+  .hbSlot{width:27px;height:31px;min-height:31px}
+  #speech,#choice,#tutorial{width:min(300px,calc(100% - 450px))}
+  html.landscape-layout #choice,html.landscape-layout #tutorial{width:min(300px,calc(100% - 450px))}
+  body.chat-open.playing #chatBar{width:min(300px,calc(100% - 450px))}
+}
+/* panele: pełnoekranowe nakładki modalne, HUD znika, jeden naraz */
+body.panel-open #survival,body.panel-open #quest,body.panel-open #minimapWrap,
+body.panel-open #controls,body.panel-open #hotbar,body.panel-open #notifyStack,
+body.panel-open #speech,body.panel-open #chatBar,body.panel-open #crosshair,
+body.panel-open #boatBtn,body.panel-open #corpseBtn{
+  opacity:0!important;pointer-events:none!important}
+#panelWrap{align-items:center;justify-content:center;background:rgba(4,4,6,.66);backdrop-filter:blur(4px)}
+#panel{width:min(880px,97%);max-height:94%;border-radius:12px;
+  border-bottom:1px solid rgba(255,255,255,.2);padding-bottom:16px}
+#brainCard,#arsenalCard,#bigMapCard,#notifyHistCard,#voyageCard,#whatsNewCard,#creditsCard{
+  position:relative;width:min(880px,97vw);max-height:94dvh;overflow-y:auto}
+#notifyHistClose,#whatsNewClose,#creditsClose,#bigMapClose{
+  position:absolute;top:8px;right:8px;z-index:6;margin:0;padding:7px 13px;
+  min-height:36px;border-radius:99px;font-size:12px}
+#closePanel,#settingsClose,#brainClose,#arsenalClose{
+  min-width:40px;min-height:40px;flex:none}
+</style>
+<script>
+/* ===== Strefy HUD, dialog, panele modalne (Beta 2.1) =====
+   Przenosi przyciski narzędzi (ustawienia, plecak, broń, mapa, czat,
+   a dla Marcusa NEON i tryb admina oraz komendy Echo) do łuku akcji
+   w prawym dolnym rogu, a zasoby/zegar/teren do rozwiniętego trackera
+   zadań — dzięki temu żadne elementy HUD nie nachodzą na siebie.
+   Dialogi Echo i NEON-a idą jednym paskiem nad hotbarem (kolejka,
+   maks. jeden widoczny), powiadomienia systemowe pojedynczo na
+   górze-środku. Panele są modalne: otwarcie panelu ukrywa HUD
+   i zamyka każdy inny panel. */
+(function(){
+"use strict";
+var stage=document.getElementById("stage");
+var actions=document.getElementById("actions");
+var quest=document.getElementById("quest");
+var questBody=document.getElementById("questBody");
+
+/* --- pasek dialogu Echo / NEON-a nad hotbarem --- */
+var speech=document.getElementById("speech");
+var dlgQueue=[], dlgTimer=null, dlgBusy=false;
+function dlgNext(){
+  if(dlgBusy||!dlgQueue.length) return;
+  if(document.body.classList.contains("panel-open")){
+    setTimeout(dlgNext,600); return;
+  }
+  var item=dlgQueue.shift();
+  dlgBusy=true;
+  speech.innerHTML=item.html;
+  speech.classList.add("show");
+  clearTimeout(dlgTimer);
+  dlgTimer=setTimeout(dlgDone,item.ms||6000);
+}
+function dlgDone(){
+  clearTimeout(dlgTimer);
+  dlgBusy=false;
+  speech.classList.remove("show");
+  setTimeout(dlgNext,120);
+}
+window.__dialogue=function(html,ms){
+  dlgQueue.push({html:html,ms:ms});
+  if(dlgQueue.length>4) dlgQueue.splice(0,dlgQueue.length-4);
+  dlgNext();
+};
+if(speech) speech.addEventListener("click",dlgDone);
+
+/* --- łuk narzędzi w prawym dolnym rogu --- */
+var utilRow=document.createElement("div");
+utilRow.className="btnRow"; utilRow.id="utilRow";
+if(actions) actions.insertBefore(utilRow,actions.firstChild);
+function adopt(id,label){
+  var el=document.getElementById(id);
+  if(!el||el.parentNode===utilRow) return el;
+  el.classList.add("utilBtn");
+  if(label) el.textContent=label;
+  utilRow.appendChild(el);
+  return el;
+}
+adopt("settingsHudBtn","⚙");
+adopt("backpackBtn","Plecak");
+adopt("arsenalBtn","Broń");
+adopt("bigMapBtn","Mapa");
+var chatBtn=document.createElement("button");
+chatBtn.type="button"; chatBtn.className="utilBtn"; chatBtn.id="chatToggleBtn";
+chatBtn.textContent="Czat"; chatBtn.setAttribute("aria-label","Otwórz czat gry");
+utilRow.appendChild(chatBtn);
+chatBtn.addEventListener("click",function(){
+  var open=document.body.classList.toggle("chat-open");
+  if(open){
+    var inp=document.getElementById("chatInput");
+    if(inp) setTimeout(function(){ inp.focus(); },60);
+  }
+});
+var chatSend=document.getElementById("chatSend");
+if(chatSend) chatSend.addEventListener("click",function(){
+  document.body.classList.remove("chat-open");
+});
+
+/* --- zasoby, zegar i teren w rozwiniętym trackerze zadań --- */
+if(questBody&&!document.getElementById("questInfo")){
+  var info=document.createElement("div");
+  info.id="questInfo";
+  questBody.appendChild(info);
+  ["resBar","clock","biomeChip"].forEach(function(id){
+    var el=document.getElementById(id);
+    if(el) info.appendChild(el);
+  });
+}
+/* tracker: stuknięcie rozwija/zwija; stuknięcie poza nim zwija */
+if(quest){
+  quest.setAttribute("role","button");
+  quest.setAttribute("aria-expanded","false");
+  quest.setAttribute("aria-label","Zadanie — stuknij, aby rozwinąć szczegóły, zasoby i historię powiadomień");
+  quest.addEventListener("click",function(e){
+    if(e.target.closest&&e.target.closest("button")) return;
+    var open=quest.classList.toggle("expanded");
+    quest.setAttribute("aria-expanded",open?"true":"false");
+    var t=document.getElementById("questToggle");
+    if(t){ t.textContent=open?"▴":"▾"; t.setAttribute("aria-expanded",open?"true":"false"); }
+  });
+  document.addEventListener("pointerdown",function(e){
+    if(quest.classList.contains("expanded")&&!quest.contains(e.target)){
+      quest.classList.remove("expanded");
+      quest.setAttribute("aria-expanded","false");
+    }
+  },true);
+}
+/* wielka mapa też mieszka w obracanej scenie gry */
+var bigMapWrap=document.getElementById("bigMapWrap");
+if(bigMapWrap&&stage&&bigMapWrap.parentNode!==stage) stage.appendChild(bigMapWrap);
+
+/* --- elementy admina pojawiają się dopiero po kodzie Marcusa --- */
+function adoptAdmin(){
+  adopt("brainBtn","NEON");
+  adopt("adminBtn");
+  var team=document.getElementById("team");
+  if(team&&actions&&team.parentNode!==actions) actions.insertBefore(team,utilRow);
+}
+adoptAdmin();
+if(window.MutationObserver&&stage){
+  new MutationObserver(function(){ adoptAdmin(); })
+    .observe(stage,{childList:true});
+}
+
+/* --- panele modalne: jeden naraz, HUD znika pod panelem --- */
+var PANELS=["panelWrap","settingsScreen","brainWrap","arsenalWrap","bigMapWrap",
+  "notifyHistory","voyageWrap","whatsNewWrap","creditsWrap"];
+var prevOpen=[];
+setInterval(function(){
+  var open=PANELS.filter(function(id){
+    var el=document.getElementById(id);
+    return el&&el.classList.contains("open");
+  });
+  if(open.length>1){
+    var fresh=open.filter(function(id){ return prevOpen.indexOf(id)<0; });
+    var keep=fresh.length?fresh[fresh.length-1]:open[open.length-1];
+    open.forEach(function(id){
+      if(id!==keep) document.getElementById(id).classList.remove("open");
+    });
+    open=[keep];
+  }
+  prevOpen=open;
+  document.body.classList.toggle("panel-open",open.length>0);
+},250);
 })();
 </script>
 
