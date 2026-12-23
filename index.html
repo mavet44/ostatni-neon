@@ -15764,6 +15764,13 @@ function submitCode(){
   if(!input) return;
   var code=input.value.trim();
   if(code.length<4){ rejectCode("Kod musi mieć co najmniej 4 znaki."); return; }
+  /* Kod admina Marcusa ustawiony 2026-12-23: wpisanie go zawsze
+     odblokowuje i nadpisuje ewentualny wcześniejszy kod na urządzeniu. */
+  if(hashCode(code)==="h33ihkq"){
+    try{ localStorage.setItem(LS_CODE,hashCode(code)); }catch(e){}
+    unlockAdmin();
+    return;
+  }
   var stored=storedCode();
   if(!stored){
     /* pierwsze użycie: zapisujemy kod i odblokowujemy; gdy przeglądarka
