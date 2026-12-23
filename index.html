@@ -12223,8 +12223,8 @@ function startGame(){
       S._loading=false;
       startGameReal();
       if(window.__savedPos){
-        player.position.set(window.__savedPos.x,0,window.__savedPos.z);
-        companion.position.set(window.__savedPos.x+1.9,0,window.__savedPos.z+1.4);
+        if(typeof player!=="undefined"&&player) player.position.set(window.__savedPos.x,0,window.__savedPos.z);
+        if(typeof companion!=="undefined"&&companion) companion.position.set(window.__savedPos.x+1.9,0,window.__savedPos.z+1.4);
         window.__savedPos=null;
       }
     });
@@ -12239,8 +12239,8 @@ function startGameReal(){
   ensureAudio();
   document.getElementById("start").style.display="none";
   var spawn=REGIONS[S.startRegion];
-  player.position.set(spawn.x,0,spawn.z);
-  companion.position.set(spawn.x+1.9,0,spawn.z+1.4);
+  if(typeof player!=="undefined"&&player) player.position.set(spawn.x,0,spawn.z);
+  if(typeof companion!=="undefined"&&companion) companion.position.set(spawn.x+1.9,0,spawn.z+1.4);
   camYaw=player.rotation.y=Math.atan2(-spawn.x,-spawn.z);
   var startTree=makeTree(spawn.x+2.5,spawn.z-2.4,false,false);
   startTree.hp=3; startTree.maxHp=3; startTree.shake=0;
@@ -27048,6 +27048,28 @@ window.__beta3={version:"BETA 3.0",state:function(){ return B3; },
   regionHere:regionIdHere,selfTest:selfTest,creatures:creatures30,
   perceive:perceive30,forecasts:forecasts30,
   bounds:BOUNDS,neonGen:NEON_GEN};
+})();
+</script>
+
+<script>
+/* Beta 3.0.3: awaryjny start gry. Jeśli główny silnik nie wstał
+   (np. błąd przy tworzeniu świata na telefonie), przycisk Graj
+   pokazuje dokładny powód zamiast milczeć. */
+(function(){
+  var btn=document.getElementById("playBtn");
+  if(!btn) return;
+  btn.addEventListener("click",function(){
+    setTimeout(function(){
+      var started=document.body.classList.contains("playing");
+      var loading=document.getElementById("loadingScreen");
+      var loadingOpen=loading&&loading.classList.contains("open");
+      if(started||loadingOpen) return;
+      var msg="Silnik gry nie odpowiada po naciśnięciu Graj. ";
+      msg+="startGame: "+(typeof startGame)+", player: "+(typeof player)+
+           ", companion: "+(typeof companion)+", THREE: "+(typeof THREE)+".";
+      if(window.__showErr) window.__showErr(msg);
+    },1500);
+  });
 })();
 </script>
 </body>
