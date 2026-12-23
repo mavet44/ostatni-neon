@@ -9758,6 +9758,7 @@ function asikComment(text,cooldownMs){
   say(text,5200);
 }
 function updateCompanion(dt,t){
+  if(typeof companion==="undefined"||!companion) return;
   if(!S.admin){ companion.visible=false; return; }
   companion.visible=true;
   var pos=companion.position;
@@ -10558,7 +10559,7 @@ function setAdmin(on,announce){
   if(on&&!window.__adminUnlocked) on=false;
   S.admin=!!on;
   document.body.classList.toggle("admin",S.admin);
-  companion.visible=S.admin;
+  if(typeof companion!=="undefined"&&companion) companion.visible=S.admin;
   var badge=document.getElementById("adminBadge");
   if(badge) badge.style.display=S.admin?"inline":"none";
   var hudBtn=document.getElementById("adminBtn");
@@ -10573,7 +10574,7 @@ function setAdmin(on,announce){
   });
   if(S.admin){
     if(!S.started) selectClass("hybryda");
-    companion.position.set(player.position.x+1.9,0,player.position.z+1.4);
+    if(typeof companion!=="undefined"&&companion&&typeof player!=="undefined"&&player) companion.position.set(player.position.x+1.9,0,player.position.z+1.4);
     ASIK.hp=Math.max(ASIK.hp,70);
     if(announce&&S.started) say("Tryb admina włączony. Jestem Echo — gramy razem, Marcus. Wydawaj mi polecenia przyciskami drużyny albo klawiszami 1–4.",6500);
   } else {
@@ -10586,7 +10587,7 @@ function setAdmin(on,announce){
 }
 /* Przyciski admina nie istnieją w interfejsie gracza: tworzy je dopiero
    odblokowanie kodem (mountAdminUI w sekcji ukrytego logowania). */
-companion.visible=false;
+if(typeof companion!=="undefined"&&companion) companion.visible=false;
 
 /* tutorial krok po kroku */
 var TUTORIAL=[

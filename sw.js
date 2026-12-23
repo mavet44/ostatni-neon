@@ -1,6 +1,6 @@
 /* Last Neon — service worker: pozwala zainstalować grę jako aplikację (Android/Chrome).
    Plik musi leżeć OBOK index.html gry (ten sam katalog), np. w repozytorium GitHub Pages. */
-var CACHE = 'last-neon-beta-3-0-1';
+var CACHE = 'last-neon-beta-3-0-2';
 self.addEventListener('install', function (e) { self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
