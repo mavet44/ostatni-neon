@@ -28783,3 +28783,118 @@ try{
 }catch(e){}
 })();
 </script>
+
+<!-- ===== BETA 3.5.6 „KOLUMNA W SCENIE TELEFONU" =====
+     Zrzut iPhone 23:29: pola i przyciski widoczne, ale tytulu LAST NEON
+     i naglowka panelu brak, panel przy krawedzi sceny. W kadrze desktopowym
+     1920x959 wszystko poprawne — problem tylko niskiej sceny telefonicznej.
+     Dwie przyczyny: (1) kolumna wejsca wyzsza niz scena ~340-390 px,
+     (2) ukrywanie dekoracji opieralo sie o @media (max-height), ktore
+     patrzy na FIZYCZNY viewport (telefon w pionie ~700-844 px), a nie na
+     wysokosc obróconej sceny — dekoracje nigdy sie nie chowaly na telefonie.
+     Naprawa: klasa html.ln356-low ustawiana z rzeczywistej wysokosci sceny
+     (__viewH<=460), zwarta kolumna z budzetem wysokosci (patrz raport),
+     dekoracje ukryte na niskiej scenie zamiast sciskania tresci.
+     Geometria sceny (3.5.4), id/handlery, klawiatura, admin bez zmian. -->
+<style id="beta356-entry">
+/* --- niska scena telefoniczna: zwarta kolumna, budzet <= ~255 px --- */
+html.ln356-low #titleScreen{padding:4px 10px!important;justify-content:center!important;
+ align-items:center!important;overflow:hidden}
+html.ln356-low #titleScreen .titleName{font-size:24px!important;line-height:1.0!important;
+ letter-spacing:.14em!important;margin:0 auto!important;white-space:nowrap;max-width:96%}
+html.ln356-low #titleScreen.login-open .titleName{font-size:22px!important}
+html.ln356-low .ln35-powered{font-size:9px!important;line-height:1.2!important;
+ margin-top:1px!important;letter-spacing:.30em!important}
+html.ln356-low #titleScreen .titleBeta{font-size:9px!important;line-height:1.2!important;
+ padding:1px 10px!important;margin-top:3px!important}
+html.ln356-low #titleScreen .logoMark{display:none!important}
+html.ln356-low #verifyWrap{margin-top:6px!important;width:min(430px,80%)!important}
+/* panel: naglowek zawsze widoczny, opis ukryty na niskiej scenie */
+html.ln356-low #loginPanel{width:min(400px,calc(var(--ln352-sw)*.60),94%)!important;
+ max-height:calc(var(--ln352-sh) - 84px)!important;min-height:0;overflow:auto;
+ margin:5px auto 0!important;padding:8px 12px!important;box-sizing:border-box}
+html.ln356-low #loginPanel h2{font-size:13px!important;line-height:1.15!important;
+ margin:0 0 2px!important;letter-spacing:.20em!important;white-space:nowrap}
+html.ln356-low #loginPanel p{display:none!important}
+html.ln356-low #loginPanel label{font-size:10px!important;line-height:1.2!important;
+ margin-top:4px!important}
+html.ln356-low #loginPanel input{height:30px!important;min-height:30px!important;
+ margin-top:2px!important;font-size:14px!important;padding:0 10px!important}
+html.ln356-low .loginBtns{margin-top:6px!important;gap:6px!important;flex-wrap:nowrap!important}
+html.ln356-low .loginBtns button{min-height:34px!important;font-size:11px!important;
+ letter-spacing:.14em!important;padding:4px 6px!important}
+html.ln356-low #loginMsg{min-height:0!important;margin-top:3px!important;
+ font-size:11px!important;line-height:1.25!important}
+/* dekoracje: ukryte na niskiej scenie, nie zaslaniaja kolumny */
+html.ln356-low #titleScreen>.ln35-map,
+html.ln356-low #titleScreen>.ln35-side,
+html.ln356-low #titleScreen>.ln351-slogan,
+html.ln356-low #titleScreen>.ln351-brand,
+html.ln356-low #titleScreen>.ln35-corner{display:none!important}
+html.ln356-low #titleScreen>.ln351-mavet{opacity:.35!important;
+ width:min(180px,calc(var(--ln352-sw)*.20))!important;height:min(64%,300px)!important}
+html.ln356-low #installBtn{font-size:10px!important;padding:4px 10px!important;
+ right:6px;bottom:6px}
+/* kod dostepu: ta sama zwarta kolumna */
+html.ln356-low #accessGate{padding:4px 10px!important}
+html.ln356-low #accessCard{width:min(400px,calc(var(--ln352-sw)*.60),94%)!important;
+ max-height:calc(var(--ln352-sh) - 16px)!important;padding:10px 14px!important;
+ margin:auto!important;box-sizing:border-box}
+html.ln356-low #accessCard .accessGame{font-size:24px!important;line-height:1.0!important;
+ white-space:nowrap}
+html.ln356-low #accessCard p{display:none!important}
+/* plyta startowa po zalogowaniu tez miesci sie w niskiej scenie */
+html.ln356-low #start{max-height:calc(var(--ln352-sh) - 16px)!important;overflow:auto;
+ padding:10px 16px!important;box-sizing:border-box}
+html.ln356-low #start h1{font-size:22px!important;line-height:1.05!important;margin:0!important}
+</style>
+<script id="beta356-entry-js">
+(function(){
+"use strict";
+/* Niska scena wykrywana z wysokosci SCENY (__viewH z warstwy 3.5.4),
+   nie z fizycznego viewportu: telefon w pionie ma viewport ~700-844 px,
+   a obrócona scena tylko ~340-390 px wysokosci. */
+function markLow356(){
+  var sh=window.__viewH||0;
+  if(!sh){
+    var v=getComputedStyle(document.documentElement).getPropertyValue("--ln352-sh");
+    sh=parseFloat(v)||0;
+  }
+  document.documentElement.classList.toggle("ln356-low",!!sh&&sh<=460);
+}
+markLow356();
+window.addEventListener("resize",markLow356);
+window.addEventListener("orientationchange",function(){
+  markLow356(); setTimeout(markLow356,300); setTimeout(markLow356,700);
+});
+[300,900,2000,4000].forEach(function(ms){ setTimeout(markLow356,ms); });
+try{
+  document.querySelectorAll(".betaBadge,.titleBeta,.glBeta,.splashBeta,.accessBeta,.wnVer,.sbVer")
+    .forEach(function(el){ el.textContent="BETA 3.5.6"; });
+  var wn=document.getElementById("whatsNewBtn");
+  if(wn) wn.textContent="Co nowego w Beta 3.5.6";
+  var acc=document.getElementById("accountLine");
+  if(acc) acc.textContent=acc.textContent.replace(/BETA [0-9.]+/,"BETA 3.5.6");
+  var gate=document.getElementById("accessGate");
+  if(gate) gate.setAttribute("aria-label","Last Neon Beta 3.5.6 — kod dostępu");
+  document.title=document.title.replace(/BETA [0-9.]+/,"BETA 3.5.6");
+  window.__version="BETA 3.5.6";
+  if(window.__beta3) window.__beta3.version="BETA 3.5.6";
+  var tries=0, iv=setInterval(function(){
+    tries++;
+    var h=document.getElementById("wn34");
+    if(h&&h.nextSibling&&h.nextSibling.tagName==="UL"&&!document.getElementById("wn356")){
+      var li=document.createElement("li"); li.id="wn356";
+      li.innerHTML="<b>Beta 3.5.6 — Kolumna wejścia w scenie telefonu:</b> "
+        +"tytuł LAST NEON, nagłówek i panel logowania mieszczą się w całości "
+        +"w niskiej scenie telefonu (zwarta kolumna, dekoracje ukryte na "
+        +"małym ekranie zamiast wypychać treść poza kadr). "
+        +"Funkcje i sterowanie bez zmian.";
+      h.nextSibling.insertBefore(li,h.nextSibling.firstChild);
+      clearInterval(iv);
+    }
+    if(tries>40) clearInterval(iv);
+  },500);
+}catch(e){}
+})();
+</script>
