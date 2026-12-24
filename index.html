@@ -28544,5 +28544,159 @@ try{
 }catch(e){}
 })();
 </script>
+
+<!-- ===== BETA 3.5.4 „SCENA WYŚRODKOWANA" =====
+     Radykalna naprawa u źródła, nie kolejna łata układu panelu.
+     Przyczyna (zrzut 23:17): #stage był centrowany left:50%/top:50%
+     względem LAYOUT viewportu, a w przeglądarce w aplikacji widoczny
+     obszar (visualViewport, między paskami UI) ma inny środek i rozmiar.
+     Do tego kolumna wejścia była wyższa niż scena: flex ściskał panel
+     logowania (overflow:auto => automatyczne minimum 0) do wąskiego
+     paska przy krawędzi, a tytuł wypadał poza scenę.
+     Naprawa: geometria sceny liczona w JS z visualViewport
+     (offsetLeft/offsetTop + width/height), scena ustawiana dokładnie
+     na środku WIDOCZNEGO obszaru w obu orientacjach; kolumna wejścia
+     zwarta, bez ściskania flex, mieszcząca się w wysokości sceny.
+     Dotyk: transform sceny ten sam rodzaj (translate+rotate90 w pionie),
+     __viewW/__viewH = wymiary sceny, mapowanie joysticka bez zmian. -->
+<style id="beta354-entry">
+/* kolumna wejścia: nic się nie ściska, całość mieści się w scenie */
+#titleScreen{justify-content:center!important;align-items:center!important;
+ padding:6px 10px!important;box-sizing:border-box;overflow:hidden}
+#titleScreen>.titleName,#titleScreen>.ln35-powered,#titleScreen>.titleBeta,
+#titleScreen>#loginPanel,#titleScreen>#verifyWrap{flex:0 0 auto}
+#titleScreen .titleName{font-size:min(calc(34px*var(--ln352-scale)),calc(var(--ln352-sw)*.07))!important;
+ line-height:1.05;white-space:nowrap;max-width:96%;text-align:center;margin:0 auto}
+#titleScreen.login-open .titleName{font-size:min(calc(30px*var(--ln352-scale)),calc(var(--ln352-sw)*.062))!important}
+.ln35-powered{font-size:max(8px,calc(10.5px*var(--ln352-scale)))!important;margin-top:2px!important}
+#titleScreen .titleBeta{margin-top:4px!important;font-size:max(8px,calc(10.5px*var(--ln352-scale)))!important;padding:2px 12px!important}
+#loginPanel{width:min(400px,calc(var(--ln352-sw)*.60),94%)!important;
+ max-height:calc(var(--ln352-sh)*.66)!important;min-height:0;overflow:auto;
+ margin:7px auto 0!important;padding:calc(10px*var(--ln352-scale)) calc(14px*var(--ln352-scale))!important;
+ box-sizing:border-box}
+#loginPanel p{font-size:max(10px,calc(11px*var(--ln352-scale)))!important;line-height:1.35!important;margin-bottom:4px!important}
+#loginPanel label{margin-top:5px!important}
+#loginPanel input{height:calc(34px*var(--ln352-scale))!important;min-height:30px}
+.loginBtns{margin-top:8px!important}
+.loginBtns button{min-height:calc(38px*var(--ln352-scale))!important}
+#loginMsg{min-height:14px!important;margin-top:5px!important}
+/* instalacja poza kolumną: nie wypycha panelu poza scenę */
+#installBtn{position:absolute!important;left:auto;right:10px;bottom:calc(8px*var(--ln352-scale));
+ transform:none;z-index:6;margin:0!important;white-space:nowrap;
+ font-size:max(10px,calc(12px*var(--ln352-scale)))!important;padding:6px 14px!important;min-height:0!important}
+/* kod dostępu: ta sama zwarta, nieściskana kolumna */
+#accessGate{align-items:center!important;justify-content:center!important;padding:8px 10px!important;box-sizing:border-box}
+#accessCard{flex:0 0 auto;width:min(400px,calc(var(--ln352-sw)*.60),94%)!important;
+ max-height:calc(var(--ln352-sh)*.94)!important;overflow:auto;margin:auto!important;box-sizing:border-box}
+#accessCard .accessGame{font-size:min(calc(32px*var(--ln352-scale)),calc(var(--ln352-sw)*.066))!important;white-space:nowrap}
+/* dekoracje tylko tło, mniejsze, bez wpływu na układ */
+.ln35-map{width:min(calc(110px*var(--ln352-scale)),calc(var(--ln352-sw)*.16))!important;left:8px!important;top:6%!important;opacity:.8}
+.ln351-mavet{width:min(calc(240px*var(--ln352-scale)),calc(var(--ln352-sw)*.27))!important;height:min(68%,420px)!important;opacity:.9}
+</style>
+<script id="beta354-entry-js">
+(function(){
+"use strict";
+var stage=document.getElementById("stage");
+if(!stage) return;
+/* Geometria sceny z WIDOCZNEGO obszaru: visualViewport niesie
+   offsetLeft/offsetTop względem layout viewportu, więc środek sceny
+   ustawiamy dokładnie na środku tego, co widać między paskami UI.
+   W pionie scena obrócona o 90 stopni (poziomy układ gry), w poziomie
+   bez obrotu. Wymiary sceny = wymiary widocznego obszaru (zamienione
+   w pionie), więc scena nigdy nie wystaje poza kadr. */
+var lastKey="", applying=false;
+function fitStage354(){
+  if(applying) return;
+  var vv=window.visualViewport;
+  var w=vv?vv.width:(window.innerWidth||document.documentElement.clientWidth);
+  var h=vv?vv.height:(window.innerHeight||document.documentElement.clientHeight);
+  var ox=vv?(vv.offsetLeft||0):0, oy=vv?(vv.offsetTop||0):0;
+  if(!w||!h) return;
+  var ae=document.activeElement;
+  var typing=ae&&(ae.tagName==="INPUT"||ae.tagName==="TEXTAREA");
+  /* klawiatura systemowa kurczy visualViewport: nie przesuwaj sceny
+     podczas wpisywania, chyba ze orientacja naprawde sie zmienila */
+  if(typing&&lastKey){
+    var parts=lastKey.split("x");
+    var lastForced=parseFloat(parts[1])>parseFloat(parts[0]);
+    if((h>w)===lastForced&&h<parseFloat(parts[1])*0.78) return;
+  }
+  var key=[w,h,ox,oy].join("x");
+  if(key===lastKey) return;
+  lastKey=key;
+  var forced=h>w;
+  var sw=Math.round(forced?h:w), sh=Math.round(forced?w:h);
+  var root=document.documentElement;
+  root.style.setProperty("--ln352-sw",sw+"px");
+  root.style.setProperty("--ln352-sh",sh+"px");
+  var scale=Math.max(0.55,Math.min(1.15,Math.min(sw/844,sh/390)));
+  root.style.setProperty("--ln352-scale",scale.toFixed(4));
+  stage.style.position="fixed";
+  stage.style.left=(ox+w/2)+"px";
+  stage.style.top=(oy+h/2)+"px";
+  stage.style.right="auto";
+  stage.style.bottom="auto";
+  stage.style.width=sw+"px";
+  stage.style.height=sh+"px";
+  stage.style.transformOrigin="center center";
+  stage.style.transform=forced
+    ? "translate(-50%,-50%) rotate(90deg)"
+    : "translate(-50%,-50%)";
+  window.__viewW=sw; window.__viewH=sh; window.__forcedLandscape=forced;
+  root.classList.toggle("forced-landscape",forced);
+  root.classList.toggle("landscape-layout",sh<=560);
+  applying=true;
+  try{ window.dispatchEvent(new Event("resize")); }catch(e){}
+  applying=false;
+  /* warstwy 3.5.2/3.5.3 tez sluchaja resize i moga nadpisac zmienne:
+     przywroc geometrie 3.5.4 jako ostatnie slowo */
+  root.style.setProperty("--ln352-sw",sw+"px");
+  root.style.setProperty("--ln352-sh",sh+"px");
+  root.style.setProperty("--ln352-scale",scale.toFixed(4));
+  window.__viewW=sw; window.__viewH=sh; window.__forcedLandscape=forced;
+  root.classList.toggle("forced-landscape",forced);
+  root.classList.toggle("landscape-layout",sh<=560);
+}
+fitStage354();
+window.addEventListener("resize",fitStage354);
+window.addEventListener("orientationchange",function(){
+  lastKey=""; fitStage354(); setTimeout(fitStage354,250); setTimeout(fitStage354,600);
+});
+if(window.visualViewport){
+  window.visualViewport.addEventListener("resize",fitStage354);
+  window.visualViewport.addEventListener("scroll",fitStage354);
+}
+[300,900,2000,4000].forEach(function(ms){ setTimeout(fitStage354,ms); });
+try{
+  document.querySelectorAll(".betaBadge,.titleBeta,.glBeta,.splashBeta,.accessBeta,.wnVer,.sbVer")
+    .forEach(function(el){ el.textContent="BETA 3.5.4"; });
+  var wn=document.getElementById("whatsNewBtn");
+  if(wn) wn.textContent="Co nowego w Beta 3.5.4";
+  var acc=document.getElementById("accountLine");
+  if(acc) acc.textContent=acc.textContent.replace(/BETA [0-9.]+/,"BETA 3.5.4");
+  var gate=document.getElementById("accessGate");
+  if(gate) gate.setAttribute("aria-label","Last Neon Beta 3.5.4 — kod dostępu");
+  document.title=document.title.replace(/BETA [0-9.]+/,"BETA 3.5.4");
+  window.__version="BETA 3.5.4";
+  if(window.__beta3) window.__beta3.version="BETA 3.5.4";
+  var tries=0, iv=setInterval(function(){
+    tries++;
+    var h=document.getElementById("wn34");
+    if(h&&h.nextSibling&&h.nextSibling.tagName==="UL"&&!document.getElementById("wn354")){
+      var li=document.createElement("li"); li.id="wn354";
+      li.innerHTML="<b>Beta 3.5.4 — Scena wyśrodkowana:</b> "
+        +"geometria sceny gry liczona z rzeczywistego widocznego obszaru "
+        +"przeglądarki (visualViewport z offsetami pasków UI), scena dokładnie "
+        +"na środku kadru w pionie i w poziomie; zwarta kolumna wejścia "
+        +"(tytuł LAST NEON i panel logowania w kadrze, bez ściskania). "
+        +"Funkcje i sterowanie bez zmian.";
+      h.nextSibling.insertBefore(li,h.nextSibling.firstChild);
+      clearInterval(iv);
+    }
+    if(tries>40) clearInterval(iv);
+  },500);
+}catch(e){}
+})();
+</script>
 </body>
 </html>
