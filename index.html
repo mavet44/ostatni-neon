@@ -28001,5 +28001,112 @@ try{
 }catch(e){}
 })();
 </script>
+<!-- ===== BETA 3.5.1 (cd.) „MAVET I KOT" =====
+     Druga grafika wzorcowa Marcusa (2026-12-24 22:59): tytul i logowanie
+     po prawej, Mavet w kapturze z Okiem Horusa i kotem po lewej (sylwetki
+     SVG), fioletowy neon NEON, hasla METASeed/ONE WORLD, pasek ladowania
+     z etapami podpiety pod istniejacy loadingScreen (loadPct). Lekkie
+     CSS/SVG, funkcje i id bez zmian. -->
+<style id="beta351b-panel">
+#titleScreen{align-items:flex-end;padding-right:min(58px,6vw)}
+html.forced-landscape #titleScreen{padding-right:min(58px,6dvh)}
+#titleScreen .titleName .ln35-neon{background:linear-gradient(92deg,#c084fc 0%,#a855f7 38%,#e879f9 78%,#f0abfc 100%);
+ -webkit-background-clip:text;background-clip:text;color:transparent;
+ filter:drop-shadow(0 0 18px rgba(168,85,247,.75))}
+#loginBtn{background:linear-gradient(90deg,rgba(168,85,247,.55),rgba(124,58,237,.35));
+ border-color:#c084fc;box-shadow:0 0 20px rgba(168,85,247,.55),inset 0 0 16px rgba(168,85,247,.25)}
+#accessBtn{background:linear-gradient(90deg,rgba(168,85,247,.5),rgba(232,121,249,.3));border-color:#c084fc;
+ box-shadow:0 0 20px rgba(168,85,247,.5),inset 0 0 16px rgba(168,85,247,.22)}
+#titleScreen .titleBeta{border-color:rgba(192,132,252,.8);color:#e9d5ff;
+ box-shadow:0 0 14px rgba(168,85,247,.4),inset 0 0 12px rgba(168,85,247,.16)}
+.ln35-studio{left:auto;right:max(16px,env(safe-area-inset-right,0px));text-align:right;flex-direction:row-reverse}
+.ln35-neonai{right:auto;left:max(16px,env(safe-area-inset-left,0px));text-align:left}
+.ln35-side{display:none!important}
+.ln35-map{right:auto;left:14px;top:11%;width:min(150px,19vw);opacity:.92}
+html.forced-landscape .ln35-map{width:min(150px,19dvh)}
+.ln351-mavet{position:absolute;left:0;bottom:0;width:min(430px,38vw);height:min(86%,560px);
+ z-index:1;pointer-events:none}
+html.forced-landscape .ln351-mavet{width:min(430px,38dvh)}
+.ln351-mavet svg{width:100%;height:100%}
+.ln351-slogan{position:absolute;right:max(18px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));
+ z-index:3;color:#e9d5ff;font-weight:800;letter-spacing:.34em;font-size:clamp(8px,1.6vw,12px);
+ text-transform:uppercase;text-shadow:0 0 12px rgba(168,85,247,.65);pointer-events:none;text-align:right}
+html.forced-landscape .ln351-slogan{font-size:clamp(8px,1.6dvh,12px)}
+.ln351-brand{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));
+ z-index:3;color:#eafffa;font-weight:900;letter-spacing:.28em;font-size:clamp(8px,1.6vw,12px);
+ text-transform:uppercase;text-shadow:0 0 12px rgba(46,230,255,.5);pointer-events:none;text-align:left;line-height:1.7}
+.ln351-brand small{display:block;color:#aef2ff;letter-spacing:.4em;font-size:.78em}
+html.forced-landscape .ln351-brand{font-size:clamp(8px,1.6dvh,12px)}
+#loadingScreen .ln351-loadbar{width:min(520px,72%);height:12px;margin:14px auto 6px;
+ border:1px solid rgba(192,132,252,.65);border-radius:99px;background:rgba(20,8,40,.75);
+ overflow:hidden;box-shadow:0 0 18px rgba(168,85,247,.35)}
+#loadingScreen .ln351-loadfill{height:100%;width:0%;border-radius:99px;
+ background:linear-gradient(90deg,#7c3aed,#a855f7,#e879f9);box-shadow:0 0 16px rgba(232,121,249,.8);
+ transition:width .35s ease}
+#loadingScreen .ln351-loadstage{color:#e9d5ff;font-weight:800;letter-spacing:.26em;
+ font-size:clamp(10px,2vw,13px);text-transform:uppercase;text-shadow:0 0 12px rgba(168,85,247,.6);text-align:center}
+@media (max-height:520px){.ln35-map{width:min(118px,18vw)}.ln351-mavet{width:min(300px,34vw)}}
+</style>
+<script id="beta351b-panel-js">
+(function(){
+"use strict";
+var MAVET='<svg viewBox="0 0 430 560" preserveAspectRatio="xMinYMax meet" aria-hidden="true">'
+/* sztandar z Okiem Horusa */
++'<g><rect x="26" y="30" width="7" height="330" fill="#0a0f1c"/>'
++'<path d="M33 44 h96 l-14 118 h-82 Z" fill="rgba(10,8,24,.88)" stroke="rgba(245,197,66,.5)"/>'
++'<g stroke="#f5c542" stroke-width="4" fill="none" stroke-linecap="round">'
++'<path d="M48 96 q33-30 66 0 q-33 26-66 0Z"/><circle cx="81" cy="94" r="9" fill="#f5c542" stroke="none"/>'
++'<path d="M66 112 v34 M96 110 q4 22-14 30"/></g></g>'
+/* skala */
++'<path d="M0 560 L60 470 L170 442 L300 462 L430 520 L430 560 Z" fill="#05080f"/>'
++'<path d="M60 470 L170 442 L300 462" stroke="rgba(192,132,252,.45)" stroke-width="3" fill="none"/>'
+/* Mavet w kapturze, Oko Horusa na plecach */
++'<g><path d="M196 452 q-58 6-104-18 q52-16 74-58 q-30 4-52-8 q44-30 58-92 q6-58 34-92 q10-34 40-40 q32 6 40 42 '
++'q30 66 26 128 q22 30 18 74 q26 26 30 64 q-52-14-78-6 q-40 8-86 6Z" fill="#04060d"/>'
++'<path d="M206 184 q40-52 80 0 q-12-52-40-56 q-28 4-40 56Z" fill="#0b1224"/>'
++'<path d="M196 452 q-20-90 6-168 M300 446 q14-84-8-160" stroke="rgba(168,85,247,.8)" stroke-width="3.5" fill="none"/>'
++'<g stroke="#f5c542" stroke-width="4" fill="none" stroke-linecap="round">'
++'<path d="M214 250 q32-28 64 0 q-32 24-64 0Z"/><circle cx="246" cy="248" r="8.5" fill="#f5c542" stroke="none"/>'
++'<path d="M232 264 v30 M262 262 q4 20-12 27"/></g>'
++'<path d="M214 452 l-8 34 h30 l4-34 M272 452 l6 34 h30 l-10-34" fill="#04060d"/></g>'
+/* kot siedzacy obok */
++'<g fill="#04060d"><path d="M330 486 q-4-44 14-66 l-4-26 18 14 q14-6 26 2 l16-12 -2 26 q16 24 12 62 q26 4 30 18 '
++'q-54 12-110-2 q-8-12 0-16Z"/><path d="M408 492 q34 2 36-22" stroke="#04060d" stroke-width="9" fill="none" stroke-linecap="round"/></g>'
++'<circle cx="356" cy="424" r="3" fill="#e879f9"/><circle cx="376" cy="424" r="3" fill="#e879f9"/>'
++'</svg>';
+try{
+  var ts=document.getElementById("titleScreen");
+  if(ts&&!ts.querySelector(".ln351-mavet")){
+    var m=document.createElement("div"); m.className="ln351-mavet"; m.setAttribute("aria-hidden","true");
+    m.innerHTML=MAVET; ts.appendChild(m);
+    var sl=document.createElement("div"); sl.className="ln351-slogan"; sl.setAttribute("aria-hidden","true");
+    sl.textContent="One World · Infinite Possibilities"; ts.appendChild(sl);
+    var br=document.createElement("div"); br.className="ln351-brand"; br.setAttribute("aria-hidden","true");
+    br.innerHTML="Amazing Legacy<small>Play · Create · Evolve</small>"; ts.appendChild(br);
+  }
+  var pw=document.querySelector(".ln35-powered");
+  if(pw) pw.innerHTML="<b>METASeed</b> · NEON · Your World";
+  /* pasek ladowania z etapami pod istniejacy loadingScreen */
+  var ls=document.getElementById("loadingScreen");
+  if(ls&&!ls.querySelector(".ln351-loadbar")){
+    var bar=document.createElement("div"); bar.className="ln351-loadbar"; bar.setAttribute("aria-hidden","true");
+    bar.innerHTML='<div class="ln351-loadfill"></div>'; ls.appendChild(bar);
+    var st=document.createElement("div"); st.className="ln351-loadstage"; st.setAttribute("aria-hidden","true");
+    st.textContent="Ładowanie świata…"; ls.appendChild(st);
+    var fill=bar.firstChild;
+    setInterval(function(){
+      if(!ls.classList.contains("open")) return;
+      var pctEl=document.getElementById("loadPct");
+      var pct=pctEl?parseInt(pctEl.textContent,10):NaN;
+      if(isNaN(pct)) pct=0;
+      pct=Math.max(0,Math.min(100,pct));
+      fill.style.width=pct+"%";
+      st.textContent=(pct<35?"Ładowanie świata…":pct<65?"Inicjalizacja modułów…":
+        pct<90?"Synchronizacja danych…":"Finalizacja…")+" "+pct+"%";
+    },300);
+  }
+}catch(e){}
+})();
+</script>
 </body>
 </html>
