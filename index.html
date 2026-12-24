@@ -1663,7 +1663,7 @@ html.landscape-layout #camModeBtn{height:max(44px,calc(44px*var(--ctl-scale)))}
 
 
 <div class="uiScreen" id="titleScreen" aria-label="Last Neon — ekran tytułowy i logowanie">
-  <svg class="logoMark" viewBox="0 0 240 240" role="img" aria-label="Logo Last Neon: runiczny krąg z literą N, ogień i woda" style="width:min(190px,34vw);height:auto;filter:drop-shadow(0 0 14px rgba(46,230,255,.35)) drop-shadow(0 6px 18px rgba(0,0,0,.8))">
+  <svg class="logoMark" style="display:none" viewBox="0 0 240 240" role="img" aria-label="Logo Last Neon: runiczny krąg z literą N, ogień i woda" style="width:min(190px,34vw);height:auto;filter:drop-shadow(0 0 14px rgba(46,230,255,.35)) drop-shadow(0 6px 18px rgba(0,0,0,.8))">
   <defs>
     <linearGradient id="lnFire" x1="0" y1="1" x2="0" y2="0">
       <stop offset="0" stop-color="#7a1400"/><stop offset=".55" stop-color="#ff5a1d"/><stop offset="1" stop-color="#ffd24d"/>
@@ -1743,7 +1743,7 @@ html.landscape-layout #camModeBtn{height:max(44px,calc(44px*var(--ctl-scale)))}
 </div>
 
 <div class="uiScreen" id="loadingScreen" aria-label="Last Neon — ładowanie świata">
-  <svg class="logoMark" viewBox="0 0 240 240" role="img" aria-label="Logo Last Neon: runiczny krąg z literą N, ogień i woda" style="width:min(190px,34vw);height:auto;filter:drop-shadow(0 0 14px rgba(46,230,255,.35)) drop-shadow(0 6px 18px rgba(0,0,0,.8))">
+  <svg class="logoMark" style="display:none" viewBox="0 0 240 240" role="img" aria-label="Logo Last Neon: runiczny krąg z literą N, ogień i woda" style="width:min(190px,34vw);height:auto;filter:drop-shadow(0 0 14px rgba(46,230,255,.35)) drop-shadow(0 6px 18px rgba(0,0,0,.8))">
   <defs>
     <linearGradient id="lnFire" x1="0" y1="1" x2="0" y2="0">
       <stop offset="0" stop-color="#7a1400"/><stop offset=".55" stop-color="#ff5a1d"/><stop offset="1" stop-color="#ffd24d"/>
@@ -1908,32 +1908,10 @@ html.landscape-layout #camModeBtn{height:max(44px,calc(44px*var(--ctl-scale)))}
 
 <div id="splash" aria-label="Amazing Legacy — Last Neon, wersja beta.">
   <div class="splashInner">
-    <svg class="logoMark" viewBox="0 0 240 240" role="img" aria-label="Logo studia Amazing Legacy" style="width:min(190px,34vw);height:auto;filter:drop-shadow(0 0 14px rgba(255,90,29,.3)) drop-shadow(0 6px 18px rgba(0,0,0,.8))">
-  <defs>
-    <linearGradient id="alFire" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#7a1400"/><stop offset=".55" stop-color="#ff5a1d"/><stop offset="1" stop-color="#ffd24d"/>
-    </linearGradient>
-    <linearGradient id="alWater" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#7dfcff"/><stop offset=".55" stop-color="#0e9ec4"/><stop offset="1" stop-color="#062a4a"/>
-    </linearGradient>
-    <linearGradient id="alStone" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#3a3a40"/><stop offset=".5" stop-color="#141418"/><stop offset="1" stop-color="#26262c"/>
-    </linearGradient>
-  </defs>
-  <path d="M30 226 L52 26 L188 26 L210 226 Z" fill="url(#alStone)" stroke="#55555e" stroke-width="3"/>
-  <path d="M52 26 L188 26 L194 66 L46 66 Z" fill="#0c0c0f" opacity=".65"/>
-  <!-- brutalistyczna litera A: ogień / neon / woda -->
-  <path d="M120 52 L74 196 L98 196 L120 128 L142 196 L166 196 Z" fill="#f5f5f7"/>
-  <path d="M120 52 L74 196 L98 196 L120 128 Z" fill="url(#alFire)"/>
-  <path d="M120 52 L166 196 L142 196 L120 128 Z" fill="url(#alWater)"/>
-  <path d="M88 162 H152" stroke="#ff3fd4" stroke-width="6"/>
-  <circle cx="120" cy="104" r="10" fill="#0c0c0f" stroke="#f5f5f7" stroke-width="3"/>
-  <path d="M48 212 l24-8 14 10 24-12" fill="none" stroke="#ff5a1d" stroke-width="4" stroke-linecap="round"/>
-  <path d="M128 214 q14-12 28 0 q14 12 28 0" fill="none" stroke="#2ee6ff" stroke-width="4" stroke-linecap="round"/>
-</svg>
-    <div class="splashStudio">AMAZING <span>LEGACY</span></div>
-    
-    <div class="splashGame"><span class="splashBeta">BETA 3.5</span></div>
+    <div class="ln352-splash-studio">Amazing Legacy<small>Game Studio</small></div>
+    <div class="ln352-splash-name">LAST <b>NEON</b></div>
+    <div class="ln352-splash-sub">METASeed · NEON · Your World</div>
+    <div><span class="splashBeta">BETA 3.5.2</span></div>
     <div class="splashBar" aria-hidden="true"><div></div></div>
   </div>
 </div>
@@ -15647,9 +15625,10 @@ window.__corpses=BRAIN.corpses;
 
 
 <div id="gameLogoScreen" aria-label="Last Neon">
-  <div id="gameLogoMark"></div>
-  <div class="glName">LAST NEON</div>
-  <div class="glBeta">BETA 3.5</div>
+  <div id="gameLogoMark" style="display:none"></div>
+  <div class="glName">LAST <b>NEON</b></div>
+  <div class="ln352-gl-sub" aria-hidden="true">METASeed · NEON · Your World</div>
+  <div class="glBeta">BETA 3.5.2</div>
 </div>
 <script>
 /* ===== Ukryte logowanie admina + sekwencja logotypów =====
@@ -28192,6 +28171,264 @@ try{
         openSince=0;
       }
     } else openSince=0;
+  },500);
+}catch(e){}
+})();
+</script>
+<!-- ===== BETA 3.5.2 „NOWE WEJŚCIE, WSZYSTKO W POZIOMIE" =====
+     Poprawki po zrzutach Marcusa z iPhone'a (2026-12-24 23:05):
+     „ma być nowe nie stare last neon i nie może być przeskoku do pionu
+     w lądowaniu gry, wszystko w poziomie".
+     Przyczyny: (1) ekran logo gry #gameLogoScreen i komunikat trybu
+     oszczędnego żyły POZA sceną #stage, więc nie obracały się do poziomu
+     i pokazywały stary srebrny branding; (2) splash studia miał stary
+     branding i rozmiar liczony z vmin/dvh fizycznego ekranu, więc w
+     wymuszonym poziomie tekst wychodził poza kadr; (3) scena liczona
+     100dvh/100dvw potrafi być większa niż widoczny obszar przeglądarki
+     w aplikacji, przez co panel logowania był ucinany.
+     Ta warstwa: scena i całe wejście liczone z rzeczywistego widocznego
+     obszaru (visualViewport), wszystkie ekrany wejścia w #stage, nowy
+     branding splash/logo, toast w scenie. Id i handlery bez zmian. -->
+<style id="beta352-entry">
+html{--ln352-sw:844px;--ln352-sh:390px;--ln352-scale:1}
+html.forced-landscape #stage{width:var(--ln352-sw);height:var(--ln352-sh)}
+/* stare logo N nie pokazuje się już nigdzie w wejściu do gry */
+#titleScreen .logoMark,#loadingScreen .logoMark,#splash .logoMark,
+#gameLogoMark{display:none!important}
+/* --- panel tytułowy / logowanie: rozmiar względem sceny, nie ekranu --- */
+#titleScreen{padding:calc(8px*var(--ln352-scale)) calc(58px*var(--ln352-scale))
+ calc(8px*var(--ln352-scale)) calc(14px*var(--ln352-scale));justify-content:center}
+#titleScreen .titleName{font-size:calc(52px*var(--ln352-scale))!important;
+ letter-spacing:.12em;max-width:calc(var(--ln352-sw)*.56);text-align:center}
+#titleScreen.login-open .titleName{font-size:calc(38px*var(--ln352-scale))!important}
+.ln35-powered{font-size:max(8px,calc(12px*var(--ln352-scale)));letter-spacing:.3em;
+ max-width:calc(var(--ln352-sw)*.56);text-align:center}
+#titleScreen .titleBeta{font-size:max(9px,calc(12px*var(--ln352-scale)));margin-top:calc(7px*var(--ln352-scale))}
+.ln35-corner{font-size:max(8px,calc(12px*var(--ln352-scale)))}
+.ln35-map{width:calc(150px*var(--ln352-scale));left:calc(14px*var(--ln352-scale));top:11%}
+.ln351-mavet{width:calc(360px*var(--ln352-scale));height:min(88%,560px)}
+.ln351-slogan,.ln351-brand{font-size:max(8px,calc(11px*var(--ln352-scale)))}
+#loginPanel{width:min(430px,calc(var(--ln352-sw)*.52));
+ max-height:calc(var(--ln352-sh)*.68);overflow:auto;
+ padding:calc(12px*var(--ln352-scale)) calc(16px*var(--ln352-scale));
+ margin-top:calc(9px*var(--ln352-scale))}
+#loginPanel h2{font-size:calc(15px*var(--ln352-scale))}
+#loginPanel p{font-size:max(10px,calc(11.5px*var(--ln352-scale)))}
+#loginPanel input{height:calc(38px*var(--ln352-scale));font-size:15px}
+.loginBtns button{min-height:calc(42px*var(--ln352-scale));
+ font-size:max(10.5px,calc(12.5px*var(--ln352-scale)))}
+#verifyWrap{width:min(430px,calc(var(--ln352-sw)*.52))}
+/* --- kod dostępu --- */
+#accessGate{padding:calc(10px*var(--ln352-scale)) calc(58px*var(--ln352-scale))
+ calc(10px*var(--ln352-scale)) calc(14px*var(--ln352-scale))}
+#accessCard{width:min(430px,calc(var(--ln352-sw)*.52));
+ max-height:calc(var(--ln352-sh)*.92);overflow:auto;
+ padding:calc(16px*var(--ln352-scale)) calc(20px*var(--ln352-scale))}
+#accessCard .accessGame{font-size:calc(40px*var(--ln352-scale));letter-spacing:.14em;white-space:nowrap}
+#accessCard .accessGame b{font-weight:300;background:linear-gradient(92deg,#c084fc,#a855f7 45%,#e879f9);
+ -webkit-background-clip:text;background-clip:text;color:transparent}
+/* --- splash studia: NOWY branding, w scenie, w poziomie --- */
+#splash{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
+ background:radial-gradient(ellipse 60% 52% at 50% 24%,rgba(168,85,247,.24),transparent 68%),
+ radial-gradient(ellipse 44% 36% at 84% 80%,rgba(46,230,255,.13),transparent 70%),
+ linear-gradient(180deg,#05030f 0%,#0d0620 48%,#070b1e 80%,#03040c 100%)!important}
+.splashInner{text-align:center;padding:10px 16px;max-width:96%}
+.ln352-splash-studio{color:#eafffa;font-weight:900;letter-spacing:.34em;text-transform:uppercase;
+ font-size:max(9px,calc(13px*var(--ln352-scale)));text-shadow:0 0 12px rgba(46,230,255,.55)}
+.ln352-splash-studio small{display:block;color:#aef2ff;letter-spacing:.46em;font-size:.78em;margin-top:3px}
+.ln352-splash-name{margin-top:calc(12px*var(--ln352-scale));color:#f4feff;font-weight:300;
+ letter-spacing:.16em;white-space:nowrap;line-height:1.05;
+ font-size:calc(64px*var(--ln352-scale));
+ text-shadow:0 0 20px rgba(168,85,247,.85),0 0 48px rgba(168,85,247,.45)}
+.ln352-splash-name b{font-weight:300;background:linear-gradient(92deg,#c084fc,#a855f7 45%,#e879f9);
+ -webkit-background-clip:text;background-clip:text;color:transparent}
+.ln352-splash-sub{margin-top:calc(8px*var(--ln352-scale));color:#e9d5ff;font-weight:800;
+ letter-spacing:.38em;text-transform:uppercase;white-space:nowrap;
+ font-size:max(8px,calc(12px*var(--ln352-scale)));text-shadow:0 0 12px rgba(168,85,247,.65)}
+#splash .splashBeta{display:inline-block;margin-top:calc(12px*var(--ln352-scale));
+ border:1px solid rgba(192,132,252,.8);color:#e9d5ff;background:rgba(168,85,247,.14);
+ border-radius:3px;padding:4px 14px;font-weight:900;letter-spacing:.28em;
+ font-size:max(9px,calc(12px*var(--ln352-scale)))}
+#splash .splashBar{margin:calc(16px*var(--ln352-scale)) auto 0;
+ width:min(420px,calc(var(--ln352-sw)*.55));height:6px;border-radius:99px;
+ background:rgba(255,255,255,.14);overflow:hidden}
+#splash .splashBar div{height:100%;border-radius:99px;
+ background:linear-gradient(90deg,#7c3aed,#a855f7,#e879f9,#2ee6ff)!important}
+/* --- ekran logo gry: w scenie, NOWY branding --- */
+#gameLogoScreen{position:absolute;inset:0;z-index:66;display:none;flex-direction:column;
+ align-items:center;justify-content:center;gap:calc(10px*var(--ln352-scale));
+ background:radial-gradient(ellipse 60% 52% at 50% 24%,rgba(168,85,247,.24),transparent 68%),
+ radial-gradient(ellipse 44% 36% at 16% 82%,rgba(46,230,255,.12),transparent 70%),
+ linear-gradient(180deg,#05030f 0%,#0d0620 48%,#070b1e 80%,#03040c 100%)}
+#gameLogoScreen.open{display:flex}
+#gameLogoScreen .glName{font-size:calc(64px*var(--ln352-scale));font-weight:300;
+ letter-spacing:.16em;line-height:1.05;white-space:nowrap;color:#f4feff;
+ background:none;-webkit-background-clip:initial;background-clip:initial;
+ text-shadow:0 0 20px rgba(168,85,247,.85),0 0 48px rgba(168,85,247,.45)}
+#gameLogoScreen .glName b{font-weight:300;background:linear-gradient(92deg,#c084fc,#a855f7 45%,#e879f9);
+ -webkit-background-clip:text;background-clip:text;color:transparent}
+#gameLogoScreen .glBeta{border:1px solid rgba(192,132,252,.8);color:#e9d5ff;
+ background:rgba(168,85,247,.14);border-radius:3px;padding:4px 14px;font-weight:900;
+ letter-spacing:.28em;font-size:max(9px,calc(12px*var(--ln352-scale)))}
+.ln352-gl-sub{color:#e9d5ff;font-weight:800;letter-spacing:.38em;text-transform:uppercase;
+ white-space:nowrap;font-size:max(8px,calc(12px*var(--ln352-scale)));
+ text-shadow:0 0 12px rgba(168,85,247,.65)}
+/* --- ładowanie: rozmiar względem sceny --- */
+.ln351-loadlogo{font-size:calc(48px*var(--ln352-scale))}
+.ln351-loadsub,.ln351-loadstudio{font-size:max(8px,calc(11.5px*var(--ln352-scale)))}
+#loadTipTitle{font-size:calc(22px*var(--ln352-scale))!important}
+#loadTipText{font-size:max(11px,calc(15px*var(--ln352-scale)))!important;
+ max-width:calc(var(--ln352-sw)*.72)!important}
+#loadRing{width:calc(84px*var(--ln352-scale))!important;height:calc(84px*var(--ln352-scale))!important}
+#loadingScreen .ln351-loadbar{width:min(560px,calc(var(--ln352-sw)*.66))}
+#loadingScreen .ln351-loadstage{font-size:max(10px,calc(13.5px*var(--ln352-scale)))}
+/* --- komunikat trybu oszczędnego: w scenie, w poziomie, nowy styl --- */
+#safeModeToast{position:absolute!important;left:50%!important;
+ bottom:calc(14px*var(--ln352-scale))!important;transform:translateX(-50%)!important;
+ z-index:210!important;width:min(560px,calc(var(--ln352-sw)*.72))!important;
+ max-width:none!important;text-align:center;pointer-events:none;
+ background:linear-gradient(165deg,rgba(20,8,40,.94),rgba(6,18,36,.94))!important;
+ color:#f5f3ff!important;border:1px solid rgba(192,132,252,.7)!important;border-radius:4px!important;
+ clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);
+ padding:calc(10px*var(--ln352-scale)) calc(16px*var(--ln352-scale))!important;
+ font:700 calc(13px*var(--ln352-scale))/1.45 system-ui,sans-serif!important;
+ box-shadow:0 0 22px rgba(168,85,247,.4),0 10px 34px rgba(0,0,0,.55)!important}
+</style>
+<script id="beta352-entry-js">
+(function(){
+"use strict";
+var stage=document.getElementById("stage");
+if(!stage) return;
+/* 1) Scena liczona z rzeczywistego widocznego obszaru.
+   visualViewport odzwierciedla to, co naprawdę widać w przeglądarce
+   w aplikacji (paski interfejsu), w przeciwieństwie do 100dvh.
+   Skok wysokości przy otwartej klawiaturze systemowej ignorujemy,
+   żeby scena nie przeskakiwała podczas wpisywania. */
+var lastW=0,lastH=0;
+function fitStage352(){
+  var vv=window.visualViewport;
+  var w=vv?vv.width:(window.innerWidth||document.documentElement.clientWidth);
+  var h=vv?vv.height:(window.innerHeight||document.documentElement.clientHeight);
+  if(!w||!h) return;
+  var ae=document.activeElement;
+  var typing=ae&&(ae.tagName==="INPUT"||ae.tagName==="TEXTAREA");
+  if(typing&&lastH&&Math.abs(w-lastW)<2&&h<lastH*0.78) return;
+  if(Math.abs(w-lastW)<1&&Math.abs(h-lastH)<1) return;
+  lastW=w; lastH=h;
+  var forced=h>w;
+  var sw=Math.round(forced?h:w), sh=Math.round(forced?w:h);
+  var root=document.documentElement;
+  root.style.setProperty("--ln352-sw",sw+"px");
+  root.style.setProperty("--ln352-sh",sh+"px");
+  var scale=Math.max(0.55,Math.min(1.15,Math.min(sw/844,sh/390)));
+  root.style.setProperty("--ln352-scale",scale.toFixed(4));
+  window.__viewW=sw; window.__viewH=sh; window.__forcedLandscape=forced;
+  root.classList.toggle("forced-landscape",forced);
+  root.classList.toggle("landscape-layout",sh<=560);
+  /* silnik gry (fitScreen) słucha resize i czyta __viewW/__viewH */
+  try{ window.dispatchEvent(new Event("resize")); }catch(e){}
+  root.classList.toggle("forced-landscape",forced);
+  root.classList.toggle("landscape-layout",sh<=560);
+}
+fitStage352();
+window.addEventListener("resize",fitStage352);
+window.addEventListener("orientationchange",function(){
+  fitStage352(); setTimeout(fitStage352,250); setTimeout(fitStage352,600);
+});
+if(window.visualViewport){
+  window.visualViewport.addEventListener("resize",fitStage352);
+}
+/* paski przeglądarki potrafią zniknąć chwilę po starcie */
+[300,900,2000,4000].forEach(function(ms){ setTimeout(fitStage352,ms); });
+
+/* 2) Wszystkie ekrany wejścia i komunikaty mieszkają w #stage,
+   więc obracają się razem z grą — zero przeskoku do pionu. */
+var STAGE_IDS=["gameLogoScreen","safeModeToast","ctxLostMsg","swUpdateBtn",
+ "bigMapBtn","biomeChip","bigMapWrap","adminCodeWrap","vignette32"];
+function moveToStage(el){
+  if(el&&el.parentNode!==stage) stage.appendChild(el);
+}
+STAGE_IDS.forEach(function(id){ moveToStage(document.getElementById(id)); });
+try{
+  var mo=new MutationObserver(function(muts){
+    muts.forEach(function(m){
+      m.addedNodes.forEach(function(n){
+        if(n.nodeType===1&&STAGE_IDS.indexOf(n.id)>=0) moveToStage(n);
+      });
+    });
+  });
+  mo.observe(document.body,{childList:true});
+}catch(e){}
+
+/* 3) NOWY branding splash studia (stare logo i srebrny napis znikają). */
+try{
+  var splash=document.getElementById("splash");
+  if(splash){
+    splash.innerHTML='<div class="splashInner">'
+      +'<div class="ln352-splash-studio">Amazing Legacy<small>Game Studio</small></div>'
+      +'<div class="ln352-splash-name">LAST <b>NEON</b></div>'
+      +'<div class="ln352-splash-sub">METASeed · NEON · Your World</div>'
+      +'<div><span class="splashBeta">BETA 3.5.2</span></div>'
+      +'<div class="splashBar" aria-hidden="true"><div></div></div></div>';
+  }
+  var gl=document.getElementById("gameLogoScreen");
+  if(gl){
+    var name=gl.querySelector(".glName");
+    if(name) name.innerHTML="LAST <b>NEON</b>";
+    if(!gl.querySelector(".ln352-gl-sub")){
+      var sub=document.createElement("div");
+      sub.className="ln352-gl-sub"; sub.setAttribute("aria-hidden","true");
+      sub.textContent="METASeed · NEON · Your World";
+      var beta=gl.querySelector(".glBeta");
+      if(beta) gl.insertBefore(sub,beta); else gl.appendChild(sub);
+    }
+  }
+  var accGame=document.querySelector("#accessCard .accessGame");
+  if(accGame) accGame.innerHTML="LAST <b>NEON</b>";
+}catch(e){}
+
+/* 4) Komunikat trybu oszczędnego: zawsze w scenie i w nowym stylu. */
+try{
+  var origToast=window.__safeToast;
+  if(typeof origToast==="function"&&!origToast.__ln352){
+    var wrapped=function(text){
+      origToast(text);
+      var el=document.getElementById("safeModeToast");
+      if(el){ moveToStage(el); el.style.display="block"; }
+    };
+    wrapped.__ln352=true;
+    window.__safeToast=wrapped;
+  }
+}catch(e){}
+
+/* 5) Znaczniki wersji BETA 3.5.2 wszędzie + notka whatsNew. */
+try{
+  document.querySelectorAll(".betaBadge,.titleBeta,.glBeta,.splashBeta,.accessBeta,.wnVer,.sbVer")
+    .forEach(function(el){ el.textContent="BETA 3.5.2"; });
+  var wn=document.getElementById("whatsNewBtn");
+  if(wn) wn.textContent="Co nowego w Beta 3.5.2";
+  var acc=document.getElementById("accountLine");
+  if(acc) acc.textContent=acc.textContent.replace(/BETA [0-9.]+/,"BETA 3.5.2");
+  var gate=document.getElementById("accessGate");
+  if(gate) gate.setAttribute("aria-label","Last Neon Beta 3.5.2 — kod dostępu");
+  document.title=document.title.replace(/BETA [0-9.]+/,"BETA 3.5.2");
+  window.__version="BETA 3.5.2";
+  if(window.__beta3) window.__beta3.version="BETA 3.5.2";
+  var tries=0, iv=setInterval(function(){
+    tries++;
+    var h=document.getElementById("wn34");
+    if(h&&h.nextSibling&&h.nextSibling.tagName==="UL"&&!document.getElementById("wn352")){
+      var li=document.createElement("li"); li.id="wn352";
+      li.innerHTML="<b>Beta 3.5.2 — Nowe wejście, wszystko w poziomie:</b> "
+        +"stare ekrany startowe zastąpione nowym brandingiem Last Neon "
+        +"(fioletowy NEON, METASeed · NEON · Your World), cały proces wejścia "
+        +"— kod dostępu, logowanie, ładowanie i komunikaty — odbywa się w "
+        +"poziomie bez przeskoku do pionu, a panel logowania mieści się w "
+        +"kadrze telefonu. Funkcje bez zmian.";
+      h.nextSibling.insertBefore(li,h.nextSibling.firstChild);
+      clearInterval(iv);
+    }
+    if(tries>40) clearInterval(iv);
   },500);
 }catch(e){}
 })();
