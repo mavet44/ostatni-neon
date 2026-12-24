@@ -28108,5 +28108,93 @@ try{
 }catch(e){}
 })();
 </script>
+<!-- ===== BETA 3.5.1 (cd.) „WEJŚCIE DO GRY" =====
+     Decyzja Marcusa (2026-12-24 23:01): panele ladowania i caly proces
+     przed zagraniem na ostatni guzik. Ekran ladowania w stylu grafiki
+     wzorcowej: logo LAST NEON, fioletowy pasek z procentami i etapami
+     (Ladowanie swiata / Inicjalizacja modulow / Synchronizacja danych /
+     Finalizacja) podpiety pod rzeczywisty postep showLoading (loadPct),
+     Amazing Legacy Game Studio. Pasek niczego nie opoznia: postep gry
+     konczy sie twardo w showLoading, a straznik zamyka ekran ladowania
+     po 10 s, gdyby cokolwiek zawislo. Id i handlery bez zmian. -->
+<style id="beta351c-entry">
+#accessGate{justify-content:flex-end;padding-right:min(58px,6vw)}
+html.forced-landscape #accessGate{padding-right:min(58px,6dvh)}
+#loadingScreen{justify-content:center;align-items:center;text-align:center;padding:14px;
+ background:radial-gradient(ellipse 60% 48% at 50% 20%,rgba(168,85,247,.22),transparent 68%),
+ radial-gradient(ellipse 44% 34% at 84% 78%,rgba(46,230,255,.13),transparent 70%),
+ linear-gradient(180deg,#05030f 0%,#0d0620 46%,#070b1e 78%,#03040c 100%)!important}
+#loadingScreen .logoMark{width:min(74px,13vw)!important;height:auto;margin:0 auto 2px}
+html.forced-landscape #loadingScreen .logoMark{width:min(74px,13dvh)!important}
+.ln351-loadlogo{color:#f4feff;font-weight:300;letter-spacing:.2em;white-space:nowrap;
+ font-size:clamp(26px,6vw,52px);line-height:1.05;
+ text-shadow:0 0 18px rgba(168,85,247,.8),0 0 44px rgba(168,85,247,.4)}
+html.forced-landscape .ln351-loadlogo{font-size:clamp(26px,6dvh,52px)}
+.ln351-loadlogo b{font-weight:300;background:linear-gradient(92deg,#c084fc,#a855f7 45%,#e879f9);
+ -webkit-background-clip:text;background-clip:text;color:transparent}
+.ln351-loadsub{color:#e9d5ff;font-weight:800;letter-spacing:.4em;text-transform:uppercase;
+ font-size:clamp(8px,1.7vw,12px);margin-top:4px;text-shadow:0 0 12px rgba(168,85,247,.6)}
+html.forced-landscape .ln351-loadsub{font-size:clamp(8px,1.7dvh,12px)}
+#loadTipTitle{font-size:clamp(16px,3.6vw,24px)!important;margin-top:14px;color:#eafffa!important;
+ text-shadow:0 0 14px rgba(46,230,255,.5)}
+html.forced-landscape #loadTipTitle{font-size:clamp(16px,3.6dvh,24px)!important}
+#loadTipText{max-width:min(620px,86%)!important;font-size:clamp(12px,2.6vw,16px)!important;color:#dbeafe!important}
+html.forced-landscape #loadTipText{font-size:clamp(12px,2.6dvh,16px)!important}
+.loadTipBtns{margin-top:10px}
+.loadTipBtns button{background:rgba(20,8,40,.72)!important;border:1px solid rgba(192,132,252,.6)!important;
+ color:#e9d5ff!important;border-radius:3px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;
+ clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+#loadRing{position:relative!important;right:auto!important;bottom:auto!important;
+ width:92px!important;height:92px!important;margin-top:14px}
+#loadRingFill{stroke:#c084fc!important}
+#loadPct{color:#f5f3ff!important;text-shadow:0 0 14px rgba(168,85,247,.8)}
+#loadStage{display:none!important}
+#loadingScreen .ln351-loadbar{width:min(560px,78%);height:13px;margin-top:14px}
+#loadingScreen .ln351-loadstage{margin-top:8px;font-size:clamp(11px,2.2vw,14px)}
+html.forced-landscape #loadingScreen .ln351-loadstage{font-size:clamp(11px,2.2dvh,14px)}
+.ln351-loadstudio{margin-top:16px;color:#cfeeff;font-weight:800;letter-spacing:.36em;
+ text-transform:uppercase;font-size:clamp(8px,1.7vw,11.5px);text-shadow:0 0 10px rgba(46,230,255,.5)}
+html.forced-landscape .ln351-loadstudio{font-size:clamp(8px,1.7dvh,11.5px)}
+@media (max-height:520px){
+ #loadingScreen .logoMark{display:none}
+ #loadRing{width:70px!important;height:70px!important;margin-top:8px}
+ #loadTipTitle{margin-top:8px}
+ .ln351-loadstudio{margin-top:10px}
+}
+</style>
+<script id="beta351c-entry-js">
+(function(){
+"use strict";
+try{
+  var ls=document.getElementById("loadingScreen");
+  if(ls&&!ls.querySelector(".ln351-loadlogo")){
+    var logo=document.createElement("div"); logo.className="ln351-loadlogo"; logo.setAttribute("aria-hidden","true");
+    logo.innerHTML="LAST <b>NEON</b>";
+    var sub=document.createElement("div"); sub.className="ln351-loadsub"; sub.setAttribute("aria-hidden","true");
+    sub.textContent="METASeed · NEON · Your World";
+    var tip=document.getElementById("loadTipTitle");
+    if(tip){ ls.insertBefore(logo,tip); ls.insertBefore(sub,tip); }
+    var studio=document.createElement("div"); studio.className="ln351-loadstudio"; studio.setAttribute("aria-hidden","true");
+    studio.textContent="Amazing Legacy Game Studio";
+    ls.appendChild(studio);
+  }
+  /* Straznik wejscia: ekran ladowania nie moze wisiec dluzej niz 10 s.
+     Normalny postep konczy sie w showLoading po ok. 2 s; straznik tylko
+     zamyka ekran i odblokowuje interfejs, niczego nie opoznia. */
+  var openSince=0;
+  setInterval(function(){
+    if(!ls) return;
+    if(ls.classList.contains("open")){
+      if(!openSince) openSince=Date.now();
+      else if(Date.now()-openSince>10000){
+        ls.classList.remove("open");
+        document.body.classList.remove("ui-paused");
+        openSince=0;
+      }
+    } else openSince=0;
+  },500);
+}catch(e){}
+})();
+</script>
 </body>
 </html>
