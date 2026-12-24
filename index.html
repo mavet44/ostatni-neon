@@ -27905,5 +27905,101 @@ try{
 }catch(e){}
 })();
 </script>
+<!-- ===== BETA 3.5.1 „DOSZLIFOWANIE PANELU STARTOWEGO" =====
+     Poprawki po zrzucie Marcusa z iPhone'a (2026-12-24 22:57):
+     w wymuszonym poziomie (telefon w pionie, #stage obrocony o 90 stopni)
+     jednostki vw/vmin odnosza sie do pionowego ekranu, wiec tytul i mapa
+     skalowaly sie zle (uciety tytul, logo na literze O, mapa-wielokat).
+     Ta warstwa skaluje panel wzgledem sceny gry: w forced-landscape
+     szerokosc sceny = 100dvh, wysokosc = 100dvw. Funkcje bez zmian. -->
+<style id="beta351-panel">
+#titleScreen{padding:8px 14px;justify-content:center}
+#titleScreen .titleName{font-size:clamp(30px,7vw,66px)!important;letter-spacing:.15em;
+ white-space:nowrap;max-width:97%;line-height:1.08;margin:0;text-align:center}
+html.forced-landscape #titleScreen .titleName{font-size:clamp(30px,7dvh,66px)!important}
+#titleScreen.login-open .titleName{font-size:clamp(25px,5.4vw,46px)!important}
+html.forced-landscape #titleScreen.login-open .titleName{font-size:clamp(25px,5.4dvh,46px)!important}
+#titleScreen .logoMark{width:min(62px,10.5vw)!important;height:auto;margin:4px auto 0;display:block}
+html.forced-landscape #titleScreen .logoMark{width:min(62px,10.5dvh)!important}
+#titleScreen.login-open .logoMark{display:none!important}
+.ln35-powered{letter-spacing:.32em;font-size:clamp(8px,1.7vw,12.5px);white-space:nowrap;max-width:97%}
+html.forced-landscape .ln35-powered{font-size:clamp(8px,1.7dvh,12.5px)}
+#titleScreen .titleBeta{margin-top:7px}
+.ln35-corner{font-size:clamp(9px,1.7vw,13px)}
+html.forced-landscape .ln35-corner{font-size:clamp(9px,1.7dvh,13px)}
+.ln35-map{top:15%;right:14px;width:min(196px,24vw)}
+html.forced-landscape .ln35-map{width:min(196px,24dvh)}
+.ln35-side{top:30%;font-size:clamp(9px,1.6vw,12px);line-height:2.05}
+html.forced-landscape .ln35-side{font-size:clamp(9px,1.6dvh,12px)}
+.ln35-bg svg{width:100%;height:100%}
+.ln35-fog{bottom:3%;height:22%}
+#loginPanel{width:min(430px,94%);max-height:66vh;overflow:auto;padding:12px 16px;margin-top:9px}
+html.forced-landscape #loginPanel{width:min(430px,64dvh);max-height:66dvw}
+#loginPanel h2{font-size:15px;letter-spacing:.24em}
+#loginPanel p{font-size:11.5px;line-height:1.4;margin-bottom:6px}
+#loginPanel label{margin-top:6px;font-size:10.5px}
+#loginPanel input{height:38px;font-size:15px}
+.loginBtns{gap:8px;margin-top:10px}
+.loginBtns button{min-height:42px;font-size:12.5px;letter-spacing:.13em;padding:6px 4px;white-space:normal}
+#accessCard{width:min(430px,94%);max-height:88vh;overflow:auto}
+html.forced-landscape #accessCard{width:min(430px,64dvh);max-height:88dvw}
+#accessCard .accessGame{white-space:nowrap;font-size:clamp(24px,5.6vw,42px);letter-spacing:.16em}
+html.forced-landscape #accessCard .accessGame{font-size:clamp(24px,5.6dvh,42px)}
+@media (max-height:520px){
+ .ln35-side{display:none}
+ .ln35-map{display:block;width:min(138px,22vw);top:13%}
+ #titleScreen .logoMark{width:min(46px,9vw)!important}
+ #titleScreen.login-open .logoMark{display:none!important}
+ #loginPanel{max-height:62vh}
+}
+@media (max-width:640px){.ln35-map{width:min(150px,34vw);top:14%}}
+html.forced-landscape .ln35-side{display:block}
+</style>
+<script id="beta351-panel-js">
+/* Beta 3.5.1: prawdziwy kontur Polski na mapie + znaczniki wersji.
+   Tylko wyglad: id, handlery, kod dostepu, admin long-press na tytule
+   i awaryjny listener Graj (5000 ms) dzialaja jak w BETA 3.5. */
+(function(){
+"use strict";
+var MAP='<svg viewBox="0 0 220 205" aria-hidden="true">'
++'<path d="M9 33 L35 25 L61 13 L92 6 L100 12 L94 17 L97 20 L112 26 L121 19 L145 20 L170 21 L183 27 '
++'L190 40 L202 57 L196 72 L194 81 L198 100 L196 116 L204 126 L192 142 L179 157 L178 179 L158 176 '
++'L138 171 L123 174 L112 168 L105 164 L97 158 L88 149 L80 140 L78 132 L64 138 L57 140 L49 128 '
++'L36 125 L24 116 L20 104 L18 92 L15 80 L17 73 L15 60 L15 47 L9 40 Z" '
++'fill="rgba(6,20,38,.55)" stroke="rgba(125,252,255,.9)" stroke-width="2" stroke-linejoin="round"/>'
++'<g stroke="rgba(125,252,255,.28)"><path d="M61 13 L123 149 M121 19 L105 156 M15 80 L196 116"/></g>'
++'<text x="110" y="66" text-anchor="middle" font-size="14" letter-spacing="5" fill="#cfeeff" font-weight="800">POLSKA</text>'
++'<circle cx="123" cy="149" r="5" fill="#ff3fd4"/><circle cx="123" cy="149" r="11" fill="none" stroke="rgba(255,63,212,.65)"/>'
++'<text x="138" y="154" font-size="12" letter-spacing="1.5" fill="#ffd7f4" font-weight="800">KRAKÓW</text>'
++'<circle cx="105" cy="156" r="4.5" fill="#2ee6ff"/><circle cx="105" cy="156" r="9" fill="none" stroke="rgba(46,230,255,.6)"/>'
++'<text x="96" y="172" text-anchor="end" font-size="10.5" letter-spacing="1" fill="#aef2ff" font-weight="800">BIELSKO-BIAŁA</text></svg>';
+try{
+  document.querySelectorAll(".ln35-map").forEach(function(el){ el.innerHTML=MAP; });
+  document.querySelectorAll(".ln35-bg svg").forEach(function(el){
+    el.setAttribute("preserveAspectRatio","xMidYMid slice");
+  });
+  document.querySelectorAll(".betaBadge,.titleBeta,.glBeta,.splashBeta,.accessBeta,.wnVer,.sbVer")
+    .forEach(function(el){ el.textContent="BETA 3.5.1"; });
+  var wn=document.getElementById("whatsNewBtn");
+  if(wn) wn.textContent="Co nowego w Beta 3.5.1";
+  var acc=document.getElementById("accountLine");
+  if(acc) acc.textContent=acc.textContent.replace(/BETA [0-9.]+/,"BETA 3.5.1");
+  document.title=document.title.replace(/BETA [0-9.]+/,"BETA 3.5.1");
+  window.__version="BETA 3.5.1";
+  if(window.__beta3) window.__beta3.version="BETA 3.5.1";
+  var tries=0, iv=setInterval(function(){
+    tries++;
+    var h=document.getElementById("wn34");
+    if(h&&h.nextSibling&&h.nextSibling.tagName==="UL"&&!document.getElementById("wn351")){
+      var li=document.createElement("li"); li.id="wn351";
+      li.innerHTML="<b>Beta 3.5.1 — Doszlifowanie panelu startowego:</b> tytuł LAST NEON mieści się w całości w kadrze i nic go nie zasłania, mapa Polski ma prawdziwy kontur z pełnymi etykietami Kraków i Bielsko-Biała, tło i przyciski skomponowane pod ekran telefonu w poziomie i w pionie. Funkcje bez zmian.";
+      h.nextSibling.insertBefore(li,h.nextSibling.firstChild);
+      clearInterval(iv);
+    }
+    if(tries>40) clearInterval(iv);
+  },500);
+}catch(e){}
+})();
+</script>
 </body>
 </html>
