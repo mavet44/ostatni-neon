@@ -28433,5 +28433,116 @@ try{
 }catch(e){}
 })();
 </script>
+
+<!-- ===== BETA 3.5.3 „PANEL WEJŚCIA W KADRZE" =====
+     Beta 3.5.2 nie naprawila panelu na iPhonie Marcusa (zrzut 23:14):
+     panel logowania przy prawej krawedzi, w wiekszosci poza kadrem,
+     tytulu nie widac. Przyczyna: uklad wyrownany do prawej krawedzi
+     sceny (align-items:flex-end z warstwy 3.5.1b + padding-right),
+     a scena liczona z visualViewport, ktory w przegladarce w aplikacji
+     potrafi przekraczac rzeczywiscie widoczny obszar — prawa kolumna
+     wypada wtedy poza ekran. Naprawa: kompozycja wejscia WYSRODKOWANA
+     (tytul u gory, panel na srodku), scena z minimum kilku miar
+     viewportu, dekoracje absolutne bez wplywu na uklad. Funkcje bez zmian. -->
+<style id="beta353-entry">
+#titleScreen{align-items:center!important;justify-content:center!important;
+ padding:calc(8px*var(--ln352-scale)) 12px!important;box-sizing:border-box}
+#titleScreen .titleName{font-size:min(calc(42px*var(--ln352-scale)),calc(var(--ln352-sw)*.085))!important;
+ letter-spacing:.12em;white-space:nowrap;max-width:96%;text-align:center;margin:0 auto}
+#titleScreen.login-open .titleName{font-size:min(calc(36px*var(--ln352-scale)),calc(var(--ln352-sw)*.075))!important}
+.ln35-powered{max-width:96%;text-align:center;margin-left:auto;margin-right:auto}
+#titleScreen .titleBeta{margin-left:auto;margin-right:auto}
+#loginPanel{width:min(400px,calc(var(--ln352-sw)*.62),94%)!important;
+ max-height:calc(var(--ln352-sh)*.54)!important;overflow:auto;
+ margin-left:auto;margin-right:auto;box-sizing:border-box}
+#verifyWrap{width:min(560px,calc(var(--ln352-sw)*.8),94%)!important;margin-left:auto;margin-right:auto}
+#installBtn{margin-left:auto;margin-right:auto}
+#accessGate{align-items:center!important;justify-content:center!important;padding:10px 12px!important;box-sizing:border-box}
+#accessCard{width:min(400px,calc(var(--ln352-sw)*.62),94%)!important;
+ max-height:calc(var(--ln352-sh)*.92)!important;overflow:auto;margin:auto;box-sizing:border-box}
+/* dekoracje: absolutne, male, nigdy nie przesuwaja ukladu */
+.ln35-map{width:min(calc(128px*var(--ln352-scale)),calc(var(--ln352-sw)*.2))!important;
+ left:10px!important;right:auto!important;top:8%!important;opacity:.85}
+.ln351-mavet{width:min(calc(280px*var(--ln352-scale)),calc(var(--ln352-sw)*.32))!important;
+ height:min(74%,460px)!important;left:0;bottom:0;opacity:.95}
+.ln35-corner{top:10px}
+.ln351-slogan{right:12px;bottom:10px}
+.ln351-brand{left:12px;bottom:10px}
+@media (max-height:520px){.ln35-map{display:block}}
+</style>
+<script id="beta353-entry-js">
+(function(){
+"use strict";
+var stage=document.getElementById("stage");
+if(!stage) return;
+/* Scena z MINIMUM miar viewportu: visualViewport w przegladarce
+   w aplikacji potrafi byc wiekszy niz widoczny obszar (paski UI),
+   a scena wieksza niz ekran wypycha tresc poza kadr. */
+var lastW=0,lastH=0;
+function fitStage353(){
+  var vv=window.visualViewport;
+  var candW=[window.innerWidth,document.documentElement.clientWidth];
+  var candH=[window.innerHeight,document.documentElement.clientHeight];
+  if(vv){ candW.push(vv.width); candH.push(vv.height); }
+  candW=candW.filter(function(v){return v>0;});
+  candH=candH.filter(function(v){return v>0;});
+  if(!candW.length||!candH.length) return;
+  var w=Math.min.apply(null,candW), h=Math.min.apply(null,candH);
+  var ae=document.activeElement;
+  var typing=ae&&(ae.tagName==="INPUT"||ae.tagName==="TEXTAREA");
+  if(typing&&lastH&&Math.abs(w-lastW)<2&&h<lastH*0.78) return;
+  if(Math.abs(w-lastW)<1&&Math.abs(h-lastH)<1) return;
+  lastW=w; lastH=h;
+  var forced=h>w;
+  var sw=Math.round(forced?h:w), sh=Math.round(forced?w:h);
+  var root=document.documentElement;
+  root.style.setProperty("--ln352-sw",sw+"px");
+  root.style.setProperty("--ln352-sh",sh+"px");
+  var scale=Math.max(0.55,Math.min(1.15,Math.min(sw/844,sh/390)));
+  root.style.setProperty("--ln352-scale",scale.toFixed(4));
+  window.__viewW=sw; window.__viewH=sh; window.__forcedLandscape=forced;
+  root.classList.toggle("forced-landscape",forced);
+  root.classList.toggle("landscape-layout",sh<=560);
+  try{ window.dispatchEvent(new Event("resize")); }catch(e){}
+  root.classList.toggle("forced-landscape",forced);
+  root.classList.toggle("landscape-layout",sh<=560);
+}
+fitStage353();
+window.addEventListener("resize",fitStage353);
+window.addEventListener("orientationchange",function(){
+  fitStage353(); setTimeout(fitStage353,250); setTimeout(fitStage353,600);
+});
+if(window.visualViewport) window.visualViewport.addEventListener("resize",fitStage353);
+[300,900,2000,4000].forEach(function(ms){ setTimeout(fitStage353,ms); });
+try{
+  document.querySelectorAll(".betaBadge,.titleBeta,.glBeta,.splashBeta,.accessBeta,.wnVer,.sbVer")
+    .forEach(function(el){ el.textContent="BETA 3.5.3"; });
+  var wn=document.getElementById("whatsNewBtn");
+  if(wn) wn.textContent="Co nowego w Beta 3.5.3";
+  var acc=document.getElementById("accountLine");
+  if(acc) acc.textContent=acc.textContent.replace(/BETA [0-9.]+/,"BETA 3.5.3");
+  var gate=document.getElementById("accessGate");
+  if(gate) gate.setAttribute("aria-label","Last Neon Beta 3.5.3 — kod dostępu");
+  document.title=document.title.replace(/BETA [0-9.]+/,"BETA 3.5.3");
+  window.__version="BETA 3.5.3";
+  if(window.__beta3) window.__beta3.version="BETA 3.5.3";
+  var tries=0, iv=setInterval(function(){
+    tries++;
+    var h=document.getElementById("wn34");
+    if(h&&h.nextSibling&&h.nextSibling.tagName==="UL"&&!document.getElementById("wn353")){
+      var li=document.createElement("li"); li.id="wn353";
+      li.innerHTML="<b>Beta 3.5.3 — Panel wejścia w kadrze:</b> "
+        +"kompozycja wejścia wyśrodkowana (tytuł LAST NEON i panel logowania "
+        +"na środku sceny, dekoracje w tle), scena liczona z rzeczywistego "
+        +"widocznego obszaru przeglądarki — panel nie wypada już poza ekran "
+        +"telefonu w pionie ani w poziomie. Funkcje bez zmian.";
+      h.nextSibling.insertBefore(li,h.nextSibling.firstChild);
+      clearInterval(iv);
+    }
+    if(tries>40) clearInterval(iv);
+  },500);
+}catch(e){}
+})();
+</script>
 </body>
 </html>
