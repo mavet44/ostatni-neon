@@ -28700,3 +28700,86 @@ try{
 </script>
 </body>
 </html>
+<!-- ===== BETA 3.5.5 „TYTUL WIDOCZNY" =====
+     Test w przegladarce (kadr 540x1169): panel logowania w kadrze,
+     ale tytul LAST NEON znikal po splashu, lewa polowe zajmowala
+     wielka jasna elipsa z fragmentem postaci, naglowek panelu poza
+     kadrem. Przyczyna: dekoracje .ln351-mavet/.ln351-slogan/.ln351-brand
+     nie byly na liscie elementow absolutnych z warstwy 3.5, wiec regula
+     #titleScreen>* (position:relative;z-index:4) wygrywala z ich
+     position:absolute i robila z nich elementy kolumny flex ekranu
+     tytulowego — wielka sylwetka Maveta w przeplywie wypychala tytul
+     i naglowek panelu poza scene. Naprawa u zrodla: dekoracje znow
+     absolutne, pod trescia, przyciemnione; tytul bez starego srebrnego
+     tla background-clip:text, zawsze w kolumnie nad panelem. -->
+<style id="beta355-entry">
+/* dekoracje: absolutne, pod trescia, nigdy w kolumnie flex */
+#titleScreen>.ln351-mavet{position:absolute!important;left:0;bottom:0;z-index:1!important;
+ width:min(calc(230px*var(--ln352-scale)),calc(var(--ln352-sw)*.24))!important;
+ height:min(72%,420px)!important;opacity:.55;pointer-events:none}
+#titleScreen>.ln351-slogan{position:absolute!important;z-index:2!important;pointer-events:none;
+ right:12px;bottom:10px;max-width:44%;text-align:right}
+#titleScreen>.ln351-brand{position:absolute!important;z-index:2!important;pointer-events:none;
+ left:12px;bottom:10px;max-width:44%}
+#titleScreen>.ln35-bg{position:absolute!important;z-index:0!important}
+#titleScreen>.fog{display:none!important}
+.ln35-fog{opacity:.5}
+/* tytul: trwale w kolumnie nad panelem, bez starego srebrnego tla */
+#titleScreen>.titleName{position:relative;z-index:5!important;display:block!important;
+ visibility:visible!important;opacity:1!important;flex:0 0 auto;
+ background:none!important;-webkit-background-clip:initial!important;background-clip:initial!important;
+ color:#f4feff!important}
+#titleScreen>.ln35-powered,#titleScreen>.titleBeta{position:relative;z-index:5!important;flex:0 0 auto}
+#accessCard .accessGame{background:none!important;-webkit-background-clip:initial!important;
+ background-clip:initial!important;color:#f4feff!important}
+/* panel: naglowek i opis w calosci w kadrze */
+#loginPanel{position:relative;z-index:5!important;box-sizing:border-box!important}
+#loginPanel h2{white-space:normal!important;overflow-wrap:break-word;text-align:left;
+ font-size:max(12px,calc(15px*var(--ln352-scale)))!important;letter-spacing:.22em!important}
+#loginPanel p{overflow-wrap:break-word;max-width:100%}
+/* rogi i mapa: wewnatrz sceny, bez przyciecia napisow */
+#titleScreen>.ln35-corner{position:absolute!important;z-index:3!important;max-width:34%;
+ top:8px!important;pointer-events:none}
+#titleScreen>.ln35-studio{right:12px!important;left:auto!important}
+#titleScreen>.ln35-neonai{left:12px!important;right:auto!important}
+#titleScreen>.ln35-map{position:absolute!important;z-index:2!important;pointer-events:none;
+ left:10px!important;right:auto!important;top:12%!important;
+ width:min(calc(104px*var(--ln352-scale)),calc(var(--ln352-sw)*.15))!important;opacity:.85}
+@media (max-height:430px){
+ #titleScreen>.ln35-map{display:none!important}
+ #titleScreen>.ln351-mavet{opacity:.4}
+}
+</style>
+<script id="beta355-entry-js">
+(function(){
+"use strict";
+try{
+  document.querySelectorAll(".betaBadge,.titleBeta,.glBeta,.splashBeta,.accessBeta,.wnVer,.sbVer")
+    .forEach(function(el){ el.textContent="BETA 3.5.5"; });
+  var wn=document.getElementById("whatsNewBtn");
+  if(wn) wn.textContent="Co nowego w Beta 3.5.5";
+  var acc=document.getElementById("accountLine");
+  if(acc) acc.textContent=acc.textContent.replace(/BETA [0-9.]+/,"BETA 3.5.5");
+  var gate=document.getElementById("accessGate");
+  if(gate) gate.setAttribute("aria-label","Last Neon Beta 3.5.5 — kod dostępu");
+  document.title=document.title.replace(/BETA [0-9.]+/,"BETA 3.5.5");
+  window.__version="BETA 3.5.5";
+  if(window.__beta3) window.__beta3.version="BETA 3.5.5";
+  var tries=0, iv=setInterval(function(){
+    tries++;
+    var h=document.getElementById("wn34");
+    if(h&&h.nextSibling&&h.nextSibling.tagName==="UL"&&!document.getElementById("wn355")){
+      var li=document.createElement("li"); li.id="wn355";
+      li.innerHTML="<b>Beta 3.5.5 — Tytuł widoczny:</b> "
+        +"tytuł LAST NEON trwale widoczny nad panelem logowania "
+        +"(dekoracje Maveta i haseł nie wypychają już kolumny wejścia "
+        +"poza kadr), nagłówek i opis panelu w całości w kadrze, "
+        +"mapa i napisy rogów bez przycięcia. Funkcje bez zmian.";
+      h.nextSibling.insertBefore(li,h.nextSibling.firstChild);
+      clearInterval(iv);
+    }
+    if(tries>40) clearInterval(iv);
+  },500);
+}catch(e){}
+})();
+</script>
