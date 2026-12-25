@@ -28898,3 +28898,100 @@ try{
 }catch(e){}
 })();
 </script>
+
+<!-- ===== BETA 3.5.7 „TYTUL W JEDNEJ LINII, ZWARTY PANEL" =====
+     Zrzut iPhone 2026-12-25 10:56 (Beta 3.5.6): tytul rozjechany
+     „LAST NE N" (litera O z NEON niewidoczna), panel ogromny, pola
+     rozciagniete, kompozycja niewysrodkowana.
+     Przyczyny: (1) span NEON mial color:transparent z gradientowym
+     background-clip:text z warstw mono-UI — na iPhonie gradient nie
+     pokrywal calej litery O, wiec znikala; (2) panel szeroki
+     min(400px,60% sceny) z polami na cala szerokosc wygladal na
+     rozciagniety na niskiej scenie; (3) tytul z letter-spacing .14em
+     i max-width 96% przy overflow:hidden byl przycinany.
+     Naprawa: tytul w jednej linii, pelne kolory liter (bez clip-text),
+     zwarty wyśrodkowany panel, pola 36px, przyciski w jednym rzedzie.
+     Budzet kolumny: tytul 28 + podpis 12 + badge 18 + panel ~210
+     = ~268px przy scenie 340-390px. Funkcje/id/handlery bez zmian. -->
+<style id="beta357-entry">
+/* tytul: jedna linia, wszystkie litery, pelne kolory */
+#titleScreen>.titleName{white-space:nowrap!important;overflow:visible!important;
+ max-width:none!important;width:auto!important;align-self:center!important;
+ text-align:center!important;margin:0 auto!important;letter-spacing:.08em!important;
+ background:none!important;-webkit-background-clip:initial!important;
+ background-clip:initial!important;color:#f4feff!important;
+ text-shadow:0 0 18px rgba(34,211,238,.55)!important;z-index:6!important}
+#titleScreen .titleName span,#titleScreen .titleName .ln35-neon{
+ color:#d8b4fe!important;background:none!important;
+ -webkit-background-clip:initial!important;background-clip:initial!important;
+ -webkit-text-fill-color:#d8b4fe!important;
+ text-shadow:0 0 18px rgba(168,85,247,.8)!important}
+#titleScreen.login-open .titleName{font-size:min(30px,calc(var(--ln352-sw)*.052))!important;
+ line-height:1.05!important}
+#titleScreen>.ln35-powered,#titleScreen>.titleBeta{align-self:center!important;
+ text-align:center!important;margin-left:auto!important;margin-right:auto!important;
+ z-index:6!important}
+/* panel: zwarty, wyśrodkowany, nic rozciagniete */
+#loginPanel{width:min(360px,92%)!important;align-self:center!important;
+ margin:8px auto 0!important;padding:12px 16px!important;
+ max-height:calc(var(--ln352-sh) - 96px)!important;overflow:auto!important;
+ box-sizing:border-box!important;z-index:6!important}
+#loginPanel h2{font-size:14px!important;line-height:1.15!important;
+ margin:0 0 4px!important;letter-spacing:.20em!important;white-space:nowrap!important;
+ text-align:center!important}
+#loginPanel label{display:block!important;font-size:10px!important;
+ line-height:1.2!important;margin-top:6px!important}
+#loginPanel input{display:block!important;width:100%!important;
+ height:36px!important;min-height:36px!important;max-height:36px!important;
+ margin-top:2px!important;font-size:14px!important;padding:0 10px!important;
+ box-sizing:border-box!important}
+.loginBtns{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;
+ gap:6px!important;margin-top:8px!important}
+.loginBtns button{flex:1 1 0!important;min-height:38px!important;height:38px!important;
+ font-size:11px!important;letter-spacing:.10em!important;padding:4px 2px!important;
+ white-space:nowrap!important}
+#loginMsg{min-height:0!important;margin-top:4px!important;font-size:11px!important}
+/* kolumna wyśrodkowana w scenie */
+#titleScreen{flex-direction:column!important;align-items:center!important;
+ justify-content:center!important;overflow:hidden!important}
+/* niska scena: jeszcze zwarciej, dekoracje tylko tlo */
+html.ln356-low #titleScreen.login-open .titleName{font-size:min(26px,calc(var(--ln352-sw)*.046))!important}
+html.ln356-low #loginPanel{width:min(340px,92%)!important;
+ max-height:calc(var(--ln352-sh) - 82px)!important;padding:10px 14px!important}
+html.ln356-low #loginPanel input{height:34px!important;min-height:34px!important;
+ max-height:34px!important}
+html.ln356-low .loginBtns button{min-height:36px!important;height:36px!important}
+html.ln356-low #titleScreen>.ln351-mavet{opacity:.25!important;z-index:1!important}
+</style>
+<script id="beta357-entry-js">
+(function(){
+"use strict";
+try{
+  document.querySelectorAll(".betaBadge,.titleBeta,.glBeta,.splashBeta,.accessBeta,.wnVer,.sbVer")
+    .forEach(function(el){ el.textContent="BETA 3.5.7"; });
+  var wn=document.getElementById("whatsNewBtn");
+  if(wn) wn.textContent="Co nowego w Beta 3.5.7";
+  var acc=document.getElementById("accountLine");
+  if(acc) acc.textContent=acc.textContent.replace(/BETA [0-9.]+/,"BETA 3.5.7");
+  var gate=document.getElementById("accessGate");
+  if(gate) gate.setAttribute("aria-label","Last Neon Beta 3.5.7 — kod dostępu");
+  document.title=document.title.replace(/BETA [0-9.]+/,"BETA 3.5.7");
+  window.__version="BETA 3.5.7";
+  if(window.__beta3) window.__beta3.version="BETA 3.5.7";
+  var tries=0, iv=setInterval(function(){
+    tries++;
+    var h=document.getElementById("wn34");
+    if(h&&h.nextSibling&&h.nextSibling.tagName==="UL"&&!document.getElementById("wn357")){
+      var li=document.createElement("li"); li.id="wn357";
+      li.innerHTML="<b>Beta 3.5.7 — Tytuł w jednej linii, zwarty panel:</b> "
+        +"tytuł LAST NEON w całości z literą O, wyśrodkowany nad zwartym "
+        +"panelem logowania (pola i przyciski normalnej wielkości, nic "
+        +"rozciągnięte na scenę telefonu). Funkcje i sterowanie bez zmian.";
+      h.nextSibling.insertBefore(li,h.nextSibling.firstChild);
+      clearInterval(iv);
+    }
+    if(tries>40) clearInterval(iv);
+  },500);
+}catch(e){}
+})();
+</script>
